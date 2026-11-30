@@ -23,7 +23,7 @@ Cada escena solo tiene su bootstrap. Todo lo demás (terreno, ciudades, personaj
 Las ciudades (Corinto, Esparta) se generan en la escena `Town` con `Town/TownBuilder.cs`, `CorinthStay.cs` y `CityStay.cs`.
 
 ## Multijugador
-MULTIJUGADOR en el menú principal (o ESC > MULTIJUGADOR en partida): crear una sala o unirse (misma red o Radmin VPN, puerto 7777 TCP). En la sala, el anfitrión elige **Prólogo**, **Camino a Esparta** o **Capítulo I** (hasta 4 jugadores) y entran todos juntos. Al terminar, o con ESC > VOLVER TODOS A LA SALA, vuelven a la sala. Versión de red: **SPARTA-MP1**. Todos tienen que tener la misma versión del juego.
+MULTIJUGADOR en el menú principal (o ESC > MULTIJUGADOR en partida): crear una sala o unirse (misma red o Radmin VPN, puerto 7787 TCP; búsqueda de partidas por UDP 7788). En la sala, el anfitrión elige **Prólogo**, **Camino a Esparta** o **Capítulo I** (hasta 4 jugadores) y entran todos juntos. Al terminar, o con ESC > VOLVER TODOS A LA SALA, vuelven a la sala. Versión de red: **SPARTA-MP1**. Todos tienen que tener la misma versión del juego.
 
 ## Controles
 | Acción | Teclado/Ratón | Mando (Xbox) |

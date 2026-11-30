@@ -217,12 +217,17 @@ namespace Gladiator.EditorTools
             var opts = new BuildPlayerOptions
             {
                 scenes = new[] { CreatorScenePath, TrainingScenePath, ArenaScenePath, TownScenePath },
-                locationPathName = Path.Combine(projectRoot, "Builds", "Win64", "MensajeroEsparta.exe"),
+                locationPathName = Path.Combine(projectRoot, "Builds", "Win64", "RoadToSparta.exe"),
                 target = BuildTarget.StandaloneWindows64,
                 options = BuildOptions.None
             };
             BuildReport report = BuildPipeline.BuildPlayer(opts);
             Debug.Log("[Gladiator] Build result: " + report.summary.result + " errors=" + report.summary.totalErrors);
+            // the players' notes beside the game: how to play online, and the firewall rule
+            string extras = Path.Combine(projectRoot, "BuildExtras");
+            if (report.summary.result == BuildResult.Succeeded && Directory.Exists(extras))
+                foreach (var f in Directory.GetFiles(extras))
+                    File.Copy(f, Path.Combine(Path.GetDirectoryName(opts.locationPathName), Path.GetFileName(f)), true);
             EditorApplication.Exit(report.summary.result == BuildResult.Succeeded ? 0 : 1);
         }
 
