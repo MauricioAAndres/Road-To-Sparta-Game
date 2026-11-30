@@ -1,0 +1,23 @@
+{
+  "task_id": "9d555a30-4d09-4506-a0d5-0de4d74f661e",
+  "original_generation_task_id": "a3d7dfc5-1d89-4d57-9c67-cb2fb0b81431",
+  "original_model_url": "https://openapi-dl.data.tripo3d.com/tcli_af214df3136f4037b860bb82d8a79830/20261119/a3d7dfc5-1d89-4d57-9c67-cb2fb0b81431/tripo_model_a3d7dfc5-1d89-4d57-9c67-cb2fb0b81431.glb?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9vcGVuYXBpLWRsLmRhdGEudHJpcG8zZC5jb20vdGNsaV9hZjIxNGRmMzEzNmY0MDM3Yjg2MGJiODJkOGE3OTgzMC8yMDI2MTExOS9hM2Q3ZGZjNS0xZDg5LTRkNTctOWM2Ny1jYjJmYjBiODE0MzEvdHJpcG9fbW9kZWxfYTNkN2RmYzUtMWQ4OS00ZDU3LTljNjctY2IyZmIwYjgxNDMxLmdsYiIsIkNvbmRpdGlvbiI6eyJEYXRlTGVzc1RoYW4iOnsiQVdTOkVwb2NoVGltZSI6MTc5NTE5Njk0OX19fV19&Signature=Mlkhd5SAytYG-ga-RF4j3PdwqOgdmJ3gh3Ki375V-f1x582g9MzSPjV5nLYtnzjyGKsoK6WtmZeFpp0PMfjEf8GA4SBcFpwkc0SddhsLSjxc11vTVwrvPtvGqiFoN4nbEq0ui0h8dUm23sMbkdxkdmP1TeUL-qs1hp9gIChYoXh2ilYV7DbTgeG4F12-T9ltG5xUnmJ5DKnsn8GZyoywnt68e-2Y-4G1KpGXeKMxp1oswiokKl4d-P4puYA2ZBHeKuAYV9PXqKbrdKC2N0BQxhufD~3MSnSf6yt7Huk44~Yo7CW5~oA8Tge96~HjM7hzRcap-iBaJQhgkWCRUHKcBA__&Key-Pair-Id=K1676C64NMVM2J",
+  "generation_type": "text_to_model",
+  "generation_date": "2026-11-19T14:49:19.376992",
+  "description": "Wide patch of tall dry golden meadow grass and wild oats, dense blades swaying, pasture field clump, flat bottom. Low-poly game prop, PS2 era style, hand-painted texture, single object, no ground plane.",
+  "negative_prompt": "modern, plastic, text, base plate, pot, soil block",
+  "pose_type": "Default",
+  "model_version": "P1-20260311",
+  "pbr": false,
+  "face_limit": 1200,
+  "quad": false,
+  "convert_to_fbx": true,
+  "texture_files": [
+    {
+      "role": "BaseColor",
+      "path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\dry_grass_patch\\dry_grass_patch_BaseColor.jpg",
+      "mime_type": "image/jpeg"
+    }
+  ],
+  "file_path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\dry_grass_patch\\dry_grass_patch.fbx"
+}

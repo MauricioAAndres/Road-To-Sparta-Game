@@ -1,0 +1,23 @@
+{
+  "task_id": "54fcd6df-84d7-4526-a348-d830216d7e95",
+  "original_generation_task_id": "c949e0c3-7aaa-42f3-b917-ae69ab9e7a82",
+  "original_model_url": "https://openapi-dl.data.tripo3d.com/tcli_af214df3136f4037b860bb82d8a79830/20261122/c949e0c3-7aaa-42f3-b917-ae69ab9e7a82/tripo_model_c949e0c3-7aaa-42f3-b917-ae69ab9e7a82.glb?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9vcGVuYXBpLWRsLmRhdGEudHJpcG8zZC5jb20vdGNsaV9hZjIxNGRmMzEzNmY0MDM3Yjg2MGJiODJkOGE3OTgzMC8yMDI2MTEyMi9jOTQ5ZTBjMy03YWFhLTQyZjMtYjkxNy1hZTY5YWI5ZTdhODIvdHJpcG9fbW9kZWxfYzk0OWUwYzMtN2FhYS00MmYzLWI5MTctYWU2OWFiOWU3YTgyLmdsYiIsIkNvbmRpdGlvbiI6eyJEYXRlTGVzc1RoYW4iOnsiQVdTOkVwb2NoVGltZSI6MTc5NTM5ODg1NH19fV19&Signature=U7EZP88AFt8SMwKa4r0incQTgBjs31ke3Uycjg9KqiI4lghz~9v3oD1IKNmBF6G-KQ2VPAPHwb6DDhl5qhCHa2kr3AonQRKqOjvZiuY7z2yYix8Tbgfd1rf787T9rjf3GfqaMREM2GuMrMMEK~tex5YiDwaNKjJgiGZiCgj-Mx7KGePq3fPT~k-rj0inui0-rouxIHUZSrSQ8ufNISJ58MqwFaungEQOOCfox~2Q~XsNUKXopQIYnfb24b-sN2CUV4UQ0eKX4WbSIXADkI82RwIbeef8~CyS1OGdeMbyYcx~LnB~W9SGk4xZEjyLe7OkT85CCNyPaMhy8AlfQdEo3Q__&Key-Pair-Id=K1676C64NMVM2J",
+  "generation_type": "text_to_model",
+  "generation_date": "2026-11-21T22:54:19.940118",
+  "description": "Ancient Greek painted marble statue of Ares god of war standing on a square pedestal, bearded, crested bronze Corinthian helmet, red cloak, round shield and spear, muscular heroic pose. Low-poly game prop, PS2 era style, hand-painted texture, single object, no ground plane.",
+  "negative_prompt": "modern, plastic, text, base plate, ground",
+  "pose_type": "Default",
+  "model_version": "P1-20260311",
+  "pbr": false,
+  "face_limit": 5000,
+  "quad": false,
+  "convert_to_fbx": true,
+  "texture_files": [
+    {
+      "role": "BaseColor",
+      "path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\statue_ares\\statue_ares_BaseColor.jpg",
+      "mime_type": "image/jpeg"
+    }
+  ],
+  "file_path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\statue_ares\\statue_ares.fbx"
+}

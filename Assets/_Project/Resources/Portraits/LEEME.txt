@@ -1,0 +1,5 @@
+Retratos del recuadro de dialogo.
+Un PNG por personaje, con el nombre del personaje: Leonidas.png, Aristodemo.png, Dienekes.png, Eforo.png
+Cuadrado (512x512 ideal), del pecho para arriba, mirando un poco hacia la derecha, fondo liso.
+El juego lo reduce a 96x96 y a menos colores para que combine con el estilo PS2.
+Si falta la imagen, se usa la cara 3D del personaje.

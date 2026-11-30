@@ -1,0 +1,23 @@
+{
+  "task_id": "a014c95e-0097-43ec-988a-12b24a2f8ac3",
+  "original_generation_task_id": "bbe4410e-01dd-41ac-a183-b6b35e7acc7b",
+  "original_model_url": "https://openapi-dl.data.tripo3d.com/tcli_af214df3136f4037b860bb82d8a79830/20261120/bbe4410e-01dd-41ac-a183-b6b35e7acc7b/tripo_model_bbe4410e-01dd-41ac-a183-b6b35e7acc7b.glb?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9vcGVuYXBpLWRsLmRhdGEudHJpcG8zZC5jb20vdGNsaV9hZjIxNGRmMzEzNmY0MDM3Yjg2MGJiODJkOGE3OTgzMC8yMDI2MTEyMC9iYmU0NDEwZS0wMWRkLTQxYWMtYTE4My1iNmIzNWU3YWNjN2IvdHJpcG9fbW9kZWxfYmJlNDQxMGUtMDFkZC00MWFjLWExODMtYjZiMzVlN2FjYzdiLmdsYiIsIkNvbmRpdGlvbiI6eyJEYXRlTGVzc1RoYW4iOnsiQVdTOkVwb2NoVGltZSI6MTc5NTIzMDc1OH19fV19&Signature=DYCix2i-A6DtDV2Xb-obL7yf1ZtJtJGV1rS4q3I68fMLCc8woxzxJjJjsFwcvw5cwTwKk7ghABAiXvd4gcEtmSZfZnEcjXKcWS9ofXIEM4wQsYb~GMEzAoF6dXnWadD~Ynko6W-uI~T3YAmj2zO0dSuNXlHqj~GakXj-85~J4CMGG2MSfk0rgqiYihux29gbWPICQsNb1Sjkbj3NRCw3pypnGrzhjTDRKC~DFmkURzNsI8yewWwXBGIWK8~yyr5a3GHBvisnGN4RDeAjs63FlDX928GLuf6ICYr2z7Kf0Xr3q9q7MutU0uJPmUgO47R1vsA5-RRCyELP~-CdWo2YLw__&Key-Pair-Id=K1676C64NMVM2J",
+  "generation_type": "text_to_model",
+  "generation_date": "2026-11-20T00:12:44.708001",
+  "description": "Simple sturdy wooden A-frame weapon stand: two upright wooden trestles joined by two horizontal crossbars, three long Greek spears standing upright leaning against the top bar, two round bronze hoplite shields hanging on the sides. Clean symmetric design, every weapon resting on the frame. Low-poly game prop, PS2 era style, hand-painted texture, single object, no ground plane.",
+  "negative_prompt": "modern, plastic, text, base plate, sword, floating parts, broken",
+  "pose_type": "Default",
+  "model_version": "P1-20260311",
+  "pbr": false,
+  "face_limit": 3000,
+  "quad": false,
+  "convert_to_fbx": true,
+  "texture_files": [
+    {
+      "role": "BaseColor",
+      "path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\weapon_rack_v2\\weapon_rack_v2_BaseColor.jpg",
+      "mime_type": "image/jpeg"
+    }
+  ],
+  "file_path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\weapon_rack_v2\\weapon_rack_v2.fbx"
+}

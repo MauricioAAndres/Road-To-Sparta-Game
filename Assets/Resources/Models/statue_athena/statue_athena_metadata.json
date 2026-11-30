@@ -1,0 +1,23 @@
+{
+  "task_id": "eb28194b-c3e1-46bf-b181-5ce520b96135",
+  "original_generation_task_id": "a860f2a3-df51-4d22-92cb-e82b63115968",
+  "original_model_url": "https://openapi-dl.data.tripo3d.com/tcli_af214df3136f4037b860bb82d8a79830/20261122/a860f2a3-df51-4d22-92cb-e82b63115968/tripo_model_a860f2a3-df51-4d22-92cb-e82b63115968.glb?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9vcGVuYXBpLWRsLmRhdGEudHJpcG8zZC5jb20vdGNsaV9hZjIxNGRmMzEzNmY0MDM3Yjg2MGJiODJkOGE3OTgzMC8yMDI2MTEyMi9hODYwZjJhMy1kZjUxLTRkMjItOTJjYi1lODJiNjMxMTU5NjgvdHJpcG9fbW9kZWxfYTg2MGYyYTMtZGY1MS00ZDIyLTkyY2ItZTgyYjYzMTE1OTY4LmdsYiIsIkNvbmRpdGlvbiI6eyJEYXRlTGVzc1RoYW4iOnsiQVdTOkVwb2NoVGltZSI6MTc5NTM5ODg4OH19fV19&Signature=Dk4JhN2mRXmToiZHqUlBMW2lIvw4Hy9Zot~pyFnNlRY6vuBzRf~dcUbKoR2Udp0XWKPwRM7Ey-K3cBi-jVjfpi-i1ObQTD8s6zCNYXIy3m8QV2b2og4SpNtRpsaXT0cZcCROECpX6SaU7NTfXgEV7Rwpz8ayooR24qg43bQS2KvwoFUHlGvh~o9S3RBqjNyRyq4ifcMyNRWO~ikm97kUwC615NhHj88Jvvbc9VpEzLRfEb~5V1n9-MkI1JIuytA0KpHO6V3TeeCMIyOgtY54A7h6KCrZMSNEbzHp5DQVDMxRC1uMOsIFuXvgn1RnXAiElNynkGnSQnrNt7k4LkU2RQ__&Key-Pair-Id=K1676C64NMVM2J",
+  "generation_type": "text_to_model",
+  "generation_date": "2026-11-21T22:54:55.463529",
+  "description": "Ancient Greek painted marble statue of the goddess Athena standing on a square pedestal, long peplos robe, tall crested helmet, aegis on the chest, holding a spear and a round shield at her side, serene. Low-poly game prop, PS2 era style, hand-painted texture, single object, no ground plane.",
+  "negative_prompt": "modern, plastic, text, base plate, ground",
+  "pose_type": "Default",
+  "model_version": "P1-20260311",
+  "pbr": false,
+  "face_limit": 5000,
+  "quad": false,
+  "convert_to_fbx": true,
+  "texture_files": [
+    {
+      "role": "BaseColor",
+      "path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\statue_athena\\statue_athena_BaseColor.jpg",
+      "mime_type": "image/jpeg"
+    }
+  ],
+  "file_path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\statue_athena\\statue_athena.fbx"
+}

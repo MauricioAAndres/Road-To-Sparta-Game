@@ -1,0 +1,23 @@
+{
+  "task_id": "703afda5-cc8c-4909-ab91-0669b472d7e4",
+  "original_generation_task_id": "543b4682-3bc5-44e0-98a2-da55e462be6c",
+  "original_model_url": "https://openapi-dl.data.tripo3d.com/tcli_af214df3136f4037b860bb82d8a79830/20261119/543b4682-3bc5-44e0-98a2-da55e462be6c/tripo_model_543b4682-3bc5-44e0-98a2-da55e462be6c.glb?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9vcGVuYXBpLWRsLmRhdGEudHJpcG8zZC5jb20vdGNsaV9hZjIxNGRmMzEzNmY0MDM3Yjg2MGJiODJkOGE3OTgzMC8yMDI2MTExOS81NDNiNDY4Mi0zYmM1LTQ0ZTAtOThhMi1kYTU1ZTQ2MmJlNmMvdHJpcG9fbW9kZWxfNTQzYjQ2ODItM2JjNS00NGUwLTk4YTItZGE1NWU0NjJiZTZjLmdsYiIsIkNvbmRpdGlvbiI6eyJEYXRlTGVzc1RoYW4iOnsiQVdTOkVwb2NoVGltZSI6MTc5NTE4MjIzMH19fV19&Signature=vFX43whAfjC4c9Z4NAYibkzX3ELAXtqoIINeRmrLN10KsHQERWIC9d3rDgWNxfsrGPkUHIFf236vwLwk2Ydm3Nd0zDulfNgugamaS-Ewg8dD70fA7KIEkMO1Dw35MtzTYB7x~ghJWE7Dnq8ZDmWzqqy29X78LNnciHu7RDOovXVlNFda0VdINZP6UoHh3p9g6fY916bMw5TbmeBpbsSUbHwUoPEqa4M6m5ZSZNeVHXRCyOTl3eT4NETRzjkIKW87SCIQfhGFr6U2cMwf1XqYff7Ht1EP5ldDYxlVTqPbmxu9uEZ23bWSS0qSP7aM8S~Byxjilu-~b3sYFzYPrW~hzg__&Key-Pair-Id=K1676C64NMVM2J",
+  "generation_type": "text_to_model",
+  "generation_date": "2026-11-19T10:43:54.607243",
+  "description": "Ancient Greek clay amphora, terracotta orange with black-figure painted band of warriors, two handles, narrow neck, pointed base on a small ring stand. Low-poly game prop, PS2 era style, hand-painted texture.",
+  "negative_prompt": "modern, glass, plastic",
+  "pose_type": "Default",
+  "model_version": "P1-20260311",
+  "pbr": false,
+  "face_limit": 3000,
+  "quad": false,
+  "convert_to_fbx": true,
+  "texture_files": [
+    {
+      "role": "BaseColor",
+      "path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\greek_amphora\\greek_amphora_BaseColor.jpg",
+      "mime_type": "image/jpeg"
+    }
+  ],
+  "file_path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\greek_amphora\\greek_amphora.fbx"
+}

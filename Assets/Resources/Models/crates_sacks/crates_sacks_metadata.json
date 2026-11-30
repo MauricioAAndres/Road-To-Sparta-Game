@@ -1,0 +1,23 @@
+{
+  "task_id": "57e8ad2b-6c44-49dd-bcec-7aa8eb66f9c8",
+  "original_generation_task_id": "987e9263-4095-4055-92f8-b9af1f636894",
+  "original_model_url": "https://openapi-dl.data.tripo3d.com/tcli_af214df3136f4037b860bb82d8a79830/20261119/987e9263-4095-4055-92f8-b9af1f636894/tripo_model_987e9263-4095-4055-92f8-b9af1f636894.glb?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9vcGVuYXBpLWRsLmRhdGEudHJpcG8zZC5jb20vdGNsaV9hZjIxNGRmMzEzNmY0MDM3Yjg2MGJiODJkOGE3OTgzMC8yMDI2MTExOS85ODdlOTI2My00MDk1LTQwNTUtOTJmOC1iOWFmMWY2MzY4OTQvdHJpcG9fbW9kZWxfOTg3ZTkyNjMtNDA5NS00MDU1LTkyZjgtYjlhZjFmNjM2ODk0LmdsYiIsIkNvbmRpdGlvbiI6eyJEYXRlTGVzc1RoYW4iOnsiQVdTOkVwb2NoVGltZSI6MTc5NTE4MjQwNH19fV19&Signature=XP7qf5rXbbW85Dcb~Eq9la4lSxOPRxqg770X7q4YQjGfdjBDT6p1rsIjIY0703VZH6h0sNviJhLGn12Sf-g3XmVBJSTYBO1ADkvbDRbSFgY6EeZZ0YdhcIInmWMvNWEpHq8bcvN01OOcfvnnE7U52nbUKnSFg6qDE0NvjMbV2K17jUnVxaeViqNz06vzed5u0PZ7ojc181l8DkyY2DHosszbnIizeUE40LZC3-SsMQxfinOdeKqrZCqc7ELnd1IwfeFMEHA~2jHi-hVuVYe7tflzG~Z6ftySbtmk40KaOZ4GQ-hjmYggD3f2MJJSa857ckAAvnXupDrJ0ulwK~xxBQ__&Key-Pair-Id=K1676C64NMVM2J",
+  "generation_type": "text_to_model",
+  "generation_date": "2026-11-19T10:46:49.832136",
+  "description": "Pile of wooden crates, burlap grain sacks and a clay jar, market goods stack. Low-poly game prop, PS2 era style, hand-painted texture, single object, no ground plane.",
+  "negative_prompt": "modern, plastic, text, base plate",
+  "pose_type": "Default",
+  "model_version": "P1-20260311",
+  "pbr": false,
+  "face_limit": 2500,
+  "quad": false,
+  "convert_to_fbx": true,
+  "texture_files": [
+    {
+      "role": "BaseColor",
+      "path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\crates_sacks\\crates_sacks_BaseColor.jpg",
+      "mime_type": "image/jpeg"
+    }
+  ],
+  "file_path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\crates_sacks\\crates_sacks.fbx"
+}

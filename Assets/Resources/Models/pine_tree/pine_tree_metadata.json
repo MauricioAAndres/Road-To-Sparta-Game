@@ -1,0 +1,23 @@
+{
+  "task_id": "410ccec3-7546-4ba8-8732-2565f92d4962",
+  "original_generation_task_id": "47c433c1-9991-4524-9385-95d0352fb1ba",
+  "original_model_url": "https://openapi-dl.data.tripo3d.com/tcli_af214df3136f4037b860bb82d8a79830/20261119/47c433c1-9991-4524-9385-95d0352fb1ba/tripo_model_47c433c1-9991-4524-9385-95d0352fb1ba.glb?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9vcGVuYXBpLWRsLmRhdGEudHJpcG8zZC5jb20vdGNsaV9hZjIxNGRmMzEzNmY0MDM3Yjg2MGJiODJkOGE3OTgzMC8yMDI2MTExOS80N2M0MzNjMS05OTkxLTQ1MjQtOTM4NS05NWQwMzUyZmIxYmEvdHJpcG9fbW9kZWxfNDdjNDMzYzEtOTk5MS00NTI0LTkzODUtOTVkMDM1MmZiMWJhLmdsYiIsIkNvbmRpdGlvbiI6eyJEYXRlTGVzc1RoYW4iOnsiQVdTOkVwb2NoVGltZSI6MTc5NTE4Nzg1Nn19fV19&Signature=LKZ2-HCP1Xua0joVWerNbVKTbP42061rRf7Gltr0krh2i9dts3oLVGc1um79ZZr7CG26Er~j99Z8ByN3x3qYiANype1rZafG5lvZyg-WGRHoR5bzesDZAWDpByZwx0Mv02JpIOpHIgzWI5iuh1-JA6FrOftIQwHVHtCcmJBeVrk5nWgqFIVFRTA6GYiPQGKxT9c0wzSTPjhxnwMPmPC6kBZL-XRHI-8f7dAaSkS3zWaSG1La1cTEFG6gaAt3sc3meg1na-PTXbAeATcZnitFyqFYjVdm5Ut66CN16zqKgJMlGmJ5g~AHqxVfm8PMGQzo4YaTBfHB~klMWaBgMlyq7g__&Key-Pair-Id=K1676C64NMVM2J",
+  "generation_type": "text_to_model",
+  "generation_date": "2026-11-19T12:17:45.675097",
+  "description": "Mediterranean stone pine tree, tall bare reddish-brown trunk, wide flat umbrella-shaped dark green canopy on top. Low-poly game prop, PS2 era style, hand-painted texture, single object, no ground plane.",
+  "negative_prompt": "modern, plastic, text, base plate",
+  "pose_type": "Default",
+  "model_version": "P1-20260311",
+  "pbr": false,
+  "face_limit": 4000,
+  "quad": false,
+  "convert_to_fbx": true,
+  "texture_files": [
+    {
+      "role": "BaseColor",
+      "path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\pine_tree\\pine_tree_BaseColor.jpg",
+      "mime_type": "image/jpeg"
+    }
+  ],
+  "file_path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\pine_tree\\pine_tree.fbx"
+}

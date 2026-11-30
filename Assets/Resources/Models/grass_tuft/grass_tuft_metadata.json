@@ -1,0 +1,23 @@
+{
+  "task_id": "8625e8fc-e487-4388-ac04-5a3b43887879",
+  "original_generation_task_id": "d9eee25a-349c-4b6b-8331-d9b343ade980",
+  "original_model_url": "https://openapi-dl.data.tripo3d.com/tcli_af214df3136f4037b860bb82d8a79830/20261119/d9eee25a-349c-4b6b-8331-d9b343ade980/tripo_model_d9eee25a-349c-4b6b-8331-d9b343ade980.glb?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9vcGVuYXBpLWRsLmRhdGEudHJpcG8zZC5jb20vdGNsaV9hZjIxNGRmMzEzNmY0MDM3Yjg2MGJiODJkOGE3OTgzMC8yMDI2MTExOS9kOWVlZTI1YS0zNDljLTRiNmItODMzMS1kOWIzNDNhZGU5ODAvdHJpcG9fbW9kZWxfZDllZWUyNWEtMzQ5Yy00YjZiLTgzMzEtZDliMzQzYWRlOTgwLmdsYiIsIkNvbmRpdGlvbiI6eyJEYXRlTGVzc1RoYW4iOnsiQVdTOkVwb2NoVGltZSI6MTc5NTE5Njk0OH19fV19&Signature=Ek7GWSZIy7rINl8PyeHIoDuMOz8~X2EC0CFuYIhS0ykBUM2KIvRI7YCcWXpom1jV87IdtKiFtSRfW66yzCxHYr0kc4wAZzeJSs0TnvFlcbJW~mAb~j9lltzWcGL3kB3W0q2qtGpKPgmElUnnxdikx59efBrKGfYgQGcdC5Je-yV1lshgcg4lgt4yPeMTxZf-YzA-d8UXqprmcchLCqMNFbB6FGz4PaIwUBK3zoQ84CnBdOPuwYBerzX65~zWTeNdTKE6CsANhPQ6X3UNsnW6vHEXtiRo6mQgH0jIJRh4Jsu-alW3vcku9fgBGjW3K1~t-G~b2Ngrs83G3ZJIORLSzg__&Key-Pair-Id=K1676C64NMVM2J",
+  "generation_type": "text_to_model",
+  "generation_date": "2026-11-19T14:49:14.074546",
+  "description": "Small clump of Mediterranean wild grass, thin blades, green with sun-bleached yellow tips, a few tiny white flowers. Low-poly game prop, PS2 era style, hand-painted texture, single object, no ground plane.",
+  "negative_prompt": "modern, plastic, text, base plate, pot, soil block",
+  "pose_type": "Default",
+  "model_version": "P1-20260311",
+  "pbr": false,
+  "face_limit": 800,
+  "quad": false,
+  "convert_to_fbx": true,
+  "texture_files": [
+    {
+      "role": "BaseColor",
+      "path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\grass_tuft\\grass_tuft_BaseColor.jpg",
+      "mime_type": "image/jpeg"
+    }
+  ],
+  "file_path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\grass_tuft\\grass_tuft.fbx"
+}

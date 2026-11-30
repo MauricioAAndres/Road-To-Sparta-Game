@@ -1,0 +1,23 @@
+{
+  "task_id": "ab2b23e7-8321-495a-a54e-ab3dbdc845eb",
+  "original_generation_task_id": "e86214e0-f0f3-49ff-a57a-b548f7de30e5",
+  "original_model_url": "https://openapi-dl.data.tripo3d.com/tcli_af214df3136f4037b860bb82d8a79830/20261122/e86214e0-f0f3-49ff-a57a-b548f7de30e5/tripo_model_e86214e0-f0f3-49ff-a57a-b548f7de30e5.glb?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9vcGVuYXBpLWRsLmRhdGEudHJpcG8zZC5jb20vdGNsaV9hZjIxNGRmMzEzNmY0MDM3Yjg2MGJiODJkOGE3OTgzMC8yMDI2MTEyMi9lODYyMTRlMC1mMGYzLTQ5ZmYtYTU3YS1iNTQ4ZjdkZTMwZTUvdHJpcG9fbW9kZWxfZTg2MjE0ZTAtZjBmMy00OWZmLWE1N2EtYjU0OGY3ZGUzMGU1LmdsYiIsIkNvbmRpdGlvbiI6eyJEYXRlTGVzc1RoYW4iOnsiQVdTOkVwb2NoVGltZSI6MTc5NTM5ODg0OH19fV19&Signature=bZKpjdhg3gYRTCW1wd~8KwemcuSz2d9y0-beXRQ3BDC9r0SUJEbFuSCo~gbTcG4NVszsYHETo786zUtVDsC8LnTCIF9PkJhrREvMPUkcp83AeacC6ZbvF-hid7LIL4jnOHI7OGAswfsvq00r6-bkKHBm0AcHDo8FDIVE3wgvoN-Gdauw46vVMEpY4WEXzx-GZkU2GFVWmeidl0tmf4flnU7oStDaOXha3wjrvADtlwdopj9FSTCYIHzWUzIT6WdeJ~9lJ~HNcid6Bq71vt0JOE7rZJiq0CQZl1TcoYU4XnIr9HelBiALlktxB7Wt6LWZAiEbBJYSHsIX-FeGc~y8lg__&Key-Pair-Id=K1676C64NMVM2J",
+  "generation_type": "text_to_model",
+  "generation_date": "2026-11-21T22:54:15.749628",
+  "description": "Ancient Greek painted marble statue of the god Apollo standing on a square pedestal, young beardless with long curly hair and laurel wreath, draped himation, holding a lyre, calm pose. Low-poly game prop, PS2 era style, hand-painted texture, single object, no ground plane.",
+  "negative_prompt": "modern, plastic, text, base plate, ground",
+  "pose_type": "Default",
+  "model_version": "P1-20260311",
+  "pbr": false,
+  "face_limit": 5000,
+  "quad": false,
+  "convert_to_fbx": true,
+  "texture_files": [
+    {
+      "role": "BaseColor",
+      "path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\statue_apollo\\statue_apollo_BaseColor.jpg",
+      "mime_type": "image/jpeg"
+    }
+  ],
+  "file_path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\statue_apollo\\statue_apollo.fbx"
+}

@@ -1,0 +1,23 @@
+{
+  "task_id": "2be691ae-633f-4cbe-bc45-07fc05c8f6db",
+  "original_generation_task_id": "00316837-214c-4100-84e3-9e9ee52a4273",
+  "original_model_url": "https://openapi-dl.data.tripo3d.com/tcli_af214df3136f4037b860bb82d8a79830/20261119/00316837-214c-4100-84e3-9e9ee52a4273/tripo_model_00316837-214c-4100-84e3-9e9ee52a4273.glb?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9vcGVuYXBpLWRsLmRhdGEudHJpcG8zZC5jb20vdGNsaV9hZjIxNGRmMzEzNmY0MDM3Yjg2MGJiODJkOGE3OTgzMC8yMDI2MTExOS8wMDMxNjgzNy0yMTRjLTQxMDAtODRlMy05ZTllZTUyYTQyNzMvdHJpcG9fbW9kZWxfMDAzMTY4MzctMjE0Yy00MTAwLTg0ZTMtOWU5ZWU1MmE0MjczLmdsYiIsIkNvbmRpdGlvbiI6eyJEYXRlTGVzc1RoYW4iOnsiQVdTOkVwb2NoVGltZSI6MTc5NTE4Nzg1Nn19fV19&Signature=wf9F-FVCySGcan1EovYsWX4ge5FA2ZtYIWXYTuF8Ifp4wUW8MqERPbHCRGOxomkTKm46P0lQdrtaErEPOIcVeLCuOm3jrhA7WraRL62jJIbMgKN7C6z03rYVV1UjwHATvqS0jf5lCo3TVjaguNJr0bDIALuEZz3y1OnA2sAGm112g3AUeLT667ljh3OwCDB7tiYrx5GP6Ju62uUCC-HuXrS8pyGgLw9sXqCd9wPR7irRZUWxSDSy5JWWSVXTUZGZ7J7cZ2H9yi4MxWXk7wXjOXl26wCgS-z3ojXcMFyEjn3olqskk1drQZFSmb2KRxFvprB5tZNnBjMo09UkezGm6A__&Key-Pair-Id=K1676C64NMVM2J",
+  "generation_type": "text_to_model",
+  "generation_date": "2026-11-19T12:17:45.575673",
+  "description": "Ancient Persian military tent, dark red and ochre striped cloth, conical roof on a central pole, open front flap, ropes and pegs. Low-poly game prop, PS2 era style, hand-painted texture, single object, no ground plane.",
+  "negative_prompt": "modern, plastic, text, base plate",
+  "pose_type": "Default",
+  "model_version": "P1-20260311",
+  "pbr": false,
+  "face_limit": 3000,
+  "quad": false,
+  "convert_to_fbx": true,
+  "texture_files": [
+    {
+      "role": "BaseColor",
+      "path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\persian_tent\\persian_tent_BaseColor.jpg",
+      "mime_type": "image/jpeg"
+    }
+  ],
+  "file_path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\persian_tent\\persian_tent.fbx"
+}

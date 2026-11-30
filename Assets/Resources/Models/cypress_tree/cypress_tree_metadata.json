@@ -1,0 +1,23 @@
+{
+  "task_id": "eb83c398-76e5-4e77-af0c-f4e305807791",
+  "original_generation_task_id": "5ef3f242-dc86-478f-8308-6752924b1eb5",
+  "original_model_url": "https://openapi-dl.data.tripo3d.com/tcli_af214df3136f4037b860bb82d8a79830/20261119/5ef3f242-dc86-478f-8308-6752924b1eb5/tripo_model_5ef3f242-dc86-478f-8308-6752924b1eb5.glb?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9vcGVuYXBpLWRsLmRhdGEudHJpcG8zZC5jb20vdGNsaV9hZjIxNGRmMzEzNmY0MDM3Yjg2MGJiODJkOGE3OTgzMC8yMDI2MTExOS81ZWYzZjI0Mi1kYzg2LTQ3OGYtODMwOC02NzUyOTI0YjFlYjUvdHJpcG9fbW9kZWxfNWVmM2YyNDItZGM4Ni00NzhmLTgzMDgtNjc1MjkyNGIxZWI1LmdsYiIsIkNvbmRpdGlvbiI6eyJEYXRlTGVzc1RoYW4iOnsiQVdTOkVwb2NoVGltZSI6MTc5NTE4MjM0MH19fV19&Signature=W4--UAtaPYJkWLqIHtKd5~RTsLscCPRfI1ImgXO10Nh5FxuoSOA4LLVpv8WTpy20Zjy7PPSMKGTxy7IiTPGofv2e~8x-ajkRDfjkDw0kqjooIsXgb2jKlS8RuyvSG7NBK41VhAmbMtfEZcM~eKat9PXGoKQO0FGhrIZTfS2144UftKd2z2DrPF6AnghqwWnZi6Zbnfu7984vo0BunQA2uxwGb-O3iJrneywt8h6c3DXu7dQYYeMaP1mKosJZrV20ayBOz26g1NF3~mS4qhTrYBa7tzrv~YZaicU8vjz9J6XVy2Mlt6xviykHrRv5whyBtlC0gIdc2hEjdm6dhRy6VA__&Key-Pair-Id=K1676C64NMVM2J",
+  "generation_type": "text_to_model",
+  "generation_date": "2026-11-19T10:45:47.959249",
+  "description": "Tall slender Mediterranean cypress tree, dark green dense columnar foliage, short brown trunk. Low-poly game prop, PS2 era style, hand-painted texture, single object, no ground plane.",
+  "negative_prompt": "modern, plastic, text, base plate",
+  "pose_type": "Default",
+  "model_version": "P1-20260311",
+  "pbr": false,
+  "face_limit": 4000,
+  "quad": false,
+  "convert_to_fbx": true,
+  "texture_files": [
+    {
+      "role": "BaseColor",
+      "path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\cypress_tree\\cypress_tree_BaseColor.jpg",
+      "mime_type": "image/jpeg"
+    }
+  ],
+  "file_path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\cypress_tree\\cypress_tree.fbx"
+}

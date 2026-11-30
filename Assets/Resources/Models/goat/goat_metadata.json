@@ -1,0 +1,23 @@
+{
+  "task_id": "7788576a-338c-478e-ad04-cde4b651daed",
+  "original_generation_task_id": "7e680668-f780-4433-a626-4c92f1061d53",
+  "original_model_url": "https://openapi-dl.data.tripo3d.com/tcli_af214df3136f4037b860bb82d8a79830/20261119/7e680668-f780-4433-a626-4c92f1061d53/tripo_model_7e680668-f780-4433-a626-4c92f1061d53.glb?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9vcGVuYXBpLWRsLmRhdGEudHJpcG8zZC5jb20vdGNsaV9hZjIxNGRmMzEzNmY0MDM3Yjg2MGJiODJkOGE3OTgzMC8yMDI2MTExOS83ZTY4MDY2OC1mNzgwLTQ0MzMtYTYyNi00YzkyZjEwNjFkNTMvdHJpcG9fbW9kZWxfN2U2ODA2NjgtZjc4MC00NDMzLWE2MjYtNGM5MmYxMDYxZDUzLmdsYiIsIkNvbmRpdGlvbiI6eyJEYXRlTGVzc1RoYW4iOnsiQVdTOkVwb2NoVGltZSI6MTc5NTE5NDYwOX19fV19&Signature=mVowtifS3t8zHJYZqR8oqGGN0VR0WvIpINoi~IqewBUg1WT0wnk~51PHs74MFJ6rlgsjmM6v~NIMtp2pas~a6Y~e03ivcyw6fFAmxxRZ0K2JQ8o6M6rtEG9TQ8MZLS6fKKtEwfxgTyiwGY~JGl9jPyk4uuCEAcShbl8W3ZAP4a5bWTrqVMGFJYkbPGup-wGiVWW8Y5lzOXaRB86fCqTNOXN6svEvoKBF5bQCHwKU6CnY8aCMGl9fNwlVB6pyMUNTVrtugTW3eE1wBSPGh9By4s5VJ0oQAPUksezPRPzf5aG~KCCCIsWfu4-mJe3OtEgQ1cuD3XzrQQ954~Wfgviiaw__&Key-Pair-Id=K1676C64NMVM2J",
+  "generation_type": "text_to_model",
+  "generation_date": "2026-11-19T14:10:18.040579",
+  "description": "Mediterranean domestic goat standing on four legs, brown and white coat, short curved horns, small beard, side profile, static pose. Low-poly game prop, PS2 era style, hand-painted texture, single object, no ground plane.",
+  "negative_prompt": "modern, plastic, text, base plate, rider, person",
+  "pose_type": "Default",
+  "model_version": "P1-20260311",
+  "pbr": false,
+  "face_limit": 2500,
+  "quad": false,
+  "convert_to_fbx": true,
+  "texture_files": [
+    {
+      "role": "BaseColor",
+      "path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\goat\\goat_BaseColor.jpg",
+      "mime_type": "image/jpeg"
+    }
+  ],
+  "file_path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\goat\\goat.fbx"
+}

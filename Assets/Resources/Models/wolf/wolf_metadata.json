@@ -1,0 +1,23 @@
+{
+  "task_id": "5dffbd6e-8551-429a-a618-fc51e7e42cc7",
+  "original_generation_task_id": "74d8f3aa-d0e3-48d5-b6ed-fae6858cc832",
+  "original_model_url": "https://openapi-dl.data.tripo3d.com/tcli_af214df3136f4037b860bb82d8a79830/20261120/74d8f3aa-d0e3-48d5-b6ed-fae6858cc832/tripo_model_74d8f3aa-d0e3-48d5-b6ed-fae6858cc832.glb?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9vcGVuYXBpLWRsLmRhdGEudHJpcG8zZC5jb20vdGNsaV9hZjIxNGRmMzEzNmY0MDM3Yjg2MGJiODJkOGE3OTgzMC8yMDI2MTEyMC83NGQ4ZjNhYS1kMGUzLTQ4ZDUtYjZlZC1mYWU2ODU4Y2M4MzIvdHJpcG9fbW9kZWxfNzRkOGYzYWEtZDBlMy00OGQ1LWI2ZWQtZmFlNjg1OGNjODMyLmdsYiIsIkNvbmRpdGlvbiI6eyJEYXRlTGVzc1RoYW4iOnsiQVdTOkVwb2NoVGltZSI6MTc5NTIzNTA2Mn19fV19&Signature=WaV8-q0MYcExs1X2Q9m-c0b8endPWMn-W8CpK8IHwuNPsOBTSw2cq52WeyH41j-n2UiHV5a69hF3-MJhLuSSD0tZ0~m3Zu0MdDeZ~UIcBxmy2R5Q6IiCiKRxpGU3Cy5pVXbja43YLkflDPo~yLigtig1c9ZloR8XjznvwblAP95BDrCwc~vX59QVX3B7gjPAejI6iUaW0J6kOFPon3~OHR3PWD~pduXimJziZ-EjpayiEG8YM9oWFa7o3f0tFbZ-tkTP7WHi3eLaOdMv9jhRnS3q9MIxAHMDBbkSzZXqJEkdqtZ-ciS67ozAl5YEQgYR3GQTsLKnd9gHjkGiqZ3KZA__&Key-Pair-Id=K1676C64NMVM2J",
+  "generation_type": "text_to_model",
+  "generation_date": "2026-11-20T01:24:28.223607",
+  "description": "Grey Greek mountain wolf standing on four legs, lean body, bushy tail held low, pointed ears, snout forward, grey and tawny fur, side profile, static neutral standing pose, legs straight. Low-poly game prop, PS2 era style, hand-painted texture, single object, no ground plane.",
+  "negative_prompt": "modern, plastic, text, base plate, rider, person, sitting, lying, open mouth wide",
+  "pose_type": "Default",
+  "model_version": "P1-20260311",
+  "pbr": false,
+  "face_limit": 3000,
+  "quad": false,
+  "convert_to_fbx": true,
+  "texture_files": [
+    {
+      "role": "BaseColor",
+      "path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\wolf\\wolf_BaseColor.jpg",
+      "mime_type": "image/jpeg"
+    }
+  ],
+  "file_path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\wolf\\wolf.fbx"
+}

@@ -1,0 +1,23 @@
+{
+  "task_id": "233d2054-4662-45c2-be99-bc2c8e1e2ca1",
+  "original_generation_task_id": "3c6b78a3-e81b-4a60-a8ea-786dbd8c05bd",
+  "original_model_url": "https://openapi-dl.data.tripo3d.com/tcli_af214df3136f4037b860bb82d8a79830/20261119/3c6b78a3-e81b-4a60-a8ea-786dbd8c05bd/tripo_model_3c6b78a3-e81b-4a60-a8ea-786dbd8c05bd.glb?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9vcGVuYXBpLWRsLmRhdGEudHJpcG8zZC5jb20vdGNsaV9hZjIxNGRmMzEzNmY0MDM3Yjg2MGJiODJkOGE3OTgzMC8yMDI2MTExOS8zYzZiNzhhMy1lODFiLTRhNjAtYThlYS03ODZkYmQ4YzA1YmQvdHJpcG9fbW9kZWxfM2M2Yjc4YTMtZTgxYi00YTYwLWE4ZWEtNzg2ZGJkOGMwNWJkLmdsYiIsIkNvbmRpdGlvbiI6eyJEYXRlTGVzc1RoYW4iOnsiQVdTOkVwb2NoVGltZSI6MTc5NTE4MjMzNn19fV19&Signature=alutFTvhoPArxDgTsY9tjp85-F2UJrFO-VyczbfxD~w9zI-oPlU9bSrsKdMlYzZ1SoAcRAsinoZrIfEysh-w10Y~~~3AhYgrQONX02tVEqSJ758bv4HZN-YJyalYjASK4FNhrFFzt2i20o39f7ricTTagq2mxxAYkcnrjlZ7x0cCKY5PysMovnXj9Dp-fyLU7s9LEDX3ZpEwVwZWJ0GYXuq27KoS1VwFajLe1xNIHKUgxYu8qld1~Eu4a5BQY-C-I2wXyBjLBPTWSOIMmDAE~6v7235IrGycQ2NmbTCVm2RPYaFw~-bZdIsnytDp84z2P0JuwpPVkCarWkn7GRCRMA__&Key-Pair-Id=K1676C64NMVM2J",
+  "generation_type": "text_to_model",
+  "generation_date": "2026-11-19T10:45:47.528380",
+  "description": "Weathered grey limestone boulder with some moss and cracks, roughly rounded. Low-poly game prop, PS2 era style, hand-painted texture, single object, no ground plane.",
+  "negative_prompt": "modern, plastic, text, base plate",
+  "pose_type": "Default",
+  "model_version": "P1-20260311",
+  "pbr": false,
+  "face_limit": 2500,
+  "quad": false,
+  "convert_to_fbx": true,
+  "texture_files": [
+    {
+      "role": "BaseColor",
+      "path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\boulder_rock\\boulder_rock_BaseColor.jpg",
+      "mime_type": "image/jpeg"
+    }
+  ],
+  "file_path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\boulder_rock\\boulder_rock.fbx"
+}

@@ -1,0 +1,23 @@
+{
+  "task_id": "6eccf7c9-12e2-403b-8b9a-b856dbfc5c18",
+  "original_generation_task_id": "62020066-97be-4823-ae1c-28d6e30a55b1",
+  "original_model_url": "https://openapi-dl.data.tripo3d.com/tcli_af214df3136f4037b860bb82d8a79830/20261119/62020066-97be-4823-ae1c-28d6e30a55b1/tripo_model_62020066-97be-4823-ae1c-28d6e30a55b1.glb?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9vcGVuYXBpLWRsLmRhdGEudHJpcG8zZC5jb20vdGNsaV9hZjIxNGRmMzEzNmY0MDM3Yjg2MGJiODJkOGE3OTgzMC8yMDI2MTExOS82MjAyMDA2Ni05N2JlLTQ4MjMtYWUxYy0yOGQ2ZTMwYTU1YjEvdHJpcG9fbW9kZWxfNjIwMjAwNjYtOTdiZS00ODIzLWFlMWMtMjhkNmUzMGE1NWIxLmdsYiIsIkNvbmRpdGlvbiI6eyJEYXRlTGVzc1RoYW4iOnsiQVdTOkVwb2NoVGltZSI6MTc5NTE4MjQwM319fV19&Signature=io7AY7qadvP-kH1z4Pi9PKf~r0pXLkY1gVWuD4Im2RhQO-Nt7nIbmJiTzlaV~N0XuniDA1AzMOyMCWQNxy1GzvUXUvxJtRKUrEKpsw2rn2T-QrsTHw6niZKXqFK9cYVVFVoMXbj5FgOwBU9n8aL8xkNpD~dqdeagXC1eYuqWjf-D1C8C6cdjcSKabZZp6rLUj7w1uIYXMjkUU9ZPFxVIXfsC3BPGsidrvwpurGHDC65OG3TZVfdTLEICo06Y~AleSGYbfYM0AAKYQrO9kr1s7AFPI0M7ZHtZ~LJWJ-PBalmxOoe15sraG7vNa4ISdEzK8Q0kG5-4qO9QwiYmzAOo5Q__&Key-Pair-Id=K1676C64NMVM2J",
+  "generation_type": "text_to_model",
+  "generation_date": "2026-11-19T10:46:50.097012",
+  "description": "Ruined ancient Greek doric marble column, broken top, standing on a cracked base, with a fallen column drum lying beside it. Low-poly game prop, PS2 era style, hand-painted texture, single object, no ground plane.",
+  "negative_prompt": "modern, plastic, text, base plate",
+  "pose_type": "Default",
+  "model_version": "P1-20260311",
+  "pbr": false,
+  "face_limit": 2500,
+  "quad": false,
+  "convert_to_fbx": true,
+  "texture_files": [
+    {
+      "role": "BaseColor",
+      "path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\broken_column\\broken_column_BaseColor.jpg",
+      "mime_type": "image/jpeg"
+    }
+  ],
+  "file_path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\broken_column\\broken_column.fbx"
+}

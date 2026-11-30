@@ -1,0 +1,23 @@
+{
+  "task_id": "b0105ca9-12a4-43f2-99bc-291caa91f835",
+  "original_generation_task_id": "969da1ce-299e-4a6e-b850-41413ed3a4ef",
+  "original_model_url": "https://openapi-dl.data.tripo3d.com/tcli_af214df3136f4037b860bb82d8a79830/20261119/969da1ce-299e-4a6e-b850-41413ed3a4ef/tripo_model_969da1ce-299e-4a6e-b850-41413ed3a4ef.glb?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9vcGVuYXBpLWRsLmRhdGEudHJpcG8zZC5jb20vdGNsaV9hZjIxNGRmMzEzNmY0MDM3Yjg2MGJiODJkOGE3OTgzMC8yMDI2MTExOS85NjlkYTFjZS0yOTllLTRhNmUtYjg1MC00MTQxM2VkM2E0ZWYvdHJpcG9fbW9kZWxfOTY5ZGExY2UtMjk5ZS00YTZlLWI4NTAtNDE0MTNlZDNhNGVmLmdsYiIsIkNvbmRpdGlvbiI6eyJEYXRlTGVzc1RoYW4iOnsiQVdTOkVwb2NoVGltZSI6MTc5NTE4MjM0OH19fV19&Signature=KYFR90-~PVF6WY0MLqbTFDe4HXn9yKlFrfd8ENg98M4xl3sty~mZ6tQGHMy0X70SHlAQj1eqGZPqz6BDAFAJ0UZqgzjxmbJWXU-YMWE~L5imiU~8-QdlcxFI9TTzGE3N~zuMBxLUmwTg2hsR~vOkqz~3bYfBHb-RIq6MYNX7TjqUeNnUqJgJig7707KtYsbRd-QvPNbFSfzFEQZLMREjLrZ6UNbZOeHvYvQYlAtVOotBY4HlFKOJBHdHmGgwi3kIVcCCQrBKapJ5gazHLlYfqH9suljtP0tE7wWREUk1ewNox2KFKtcvj6SgB7LjrEbfDXKmTqj9MnAK0WLOlrnE2A__&Key-Pair-Id=K1676C64NMVM2J",
+  "generation_type": "text_to_model",
+  "generation_date": "2026-11-19T10:45:57.804079",
+  "description": "Mediterranean olive tree, thick gnarled twisted grey trunk, wide rounded canopy of silvery green leaves. Low-poly game prop, PS2 era style, hand-painted texture, single object, no ground plane.",
+  "negative_prompt": "modern, plastic, text, base plate",
+  "pose_type": "Default",
+  "model_version": "P1-20260311",
+  "pbr": false,
+  "face_limit": 4000,
+  "quad": false,
+  "convert_to_fbx": true,
+  "texture_files": [
+    {
+      "role": "BaseColor",
+      "path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\olive_tree\\olive_tree_BaseColor.jpg",
+      "mime_type": "image/jpeg"
+    }
+  ],
+  "file_path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\olive_tree\\olive_tree.fbx"
+}

@@ -1,0 +1,23 @@
+{
+  "task_id": "25dc7e61-4910-417b-bd44-8f1b13d8b110",
+  "original_generation_task_id": "ce9857f9-dcdf-4bb4-9ef1-9a84d36bc052",
+  "original_model_url": "https://openapi-dl.data.tripo3d.com/tcli_af214df3136f4037b860bb82d8a79830/20261119/ce9857f9-dcdf-4bb4-9ef1-9a84d36bc052/tripo_model_ce9857f9-dcdf-4bb4-9ef1-9a84d36bc052.glb?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9vcGVuYXBpLWRsLmRhdGEudHJpcG8zZC5jb20vdGNsaV9hZjIxNGRmMzEzNmY0MDM3Yjg2MGJiODJkOGE3OTgzMC8yMDI2MTExOS9jZTk4NTdmOS1kY2RmLTRiYjQtOWVmMS05YTg0ZDM2YmMwNTIvdHJpcG9fbW9kZWxfY2U5ODU3ZjktZGNkZi00YmI0LTllZjEtOWE4NGQzNmJjMDUyLmdsYiIsIkNvbmRpdGlvbiI6eyJEYXRlTGVzc1RoYW4iOnsiQVdTOkVwb2NoVGltZSI6MTc5NTE4MjQyMX19fV19&Signature=lKiyPrHvc88PJstSmjd7FTqXXYxJ6~oJ-rtJHxdybIuPzclPSst-irGsjUfaoN-14V3C~exullgQXIWn63LnFv24vp-C7si7mduBW7fXcLEqw7vXsjoIVp6Z2gt-Htv1BlrlAZWQo2yMdNU1NLxgCud9WUEEE2v6jttW1Qzcpx0F3qP5DO5q7zFV02iN7LKEHiEi2Ia2oo91NYxt31lMUcFzaTh~U4Y0F~asjDHYFSSPcnRLUF4bZGOIIViQjo-TANz5Tw-TB28Wi6Q~bq50vVM3TmJ7kB066rcHuKjQf4~vOWJ8vCZwvQ2-mqV5t~5fzggrpNuNZaNjCs--et113g__&Key-Pair-Id=K1676C64NMVM2J",
+  "generation_type": "text_to_model",
+  "generation_date": "2026-11-19T10:47:09.152279",
+  "description": "Ancient Greek bronze tripod brazier on three tall legs with burning fire in its bowl. Low-poly game prop, PS2 era style, hand-painted texture, single object, no ground plane.",
+  "negative_prompt": "modern, plastic, text, base plate",
+  "pose_type": "Default",
+  "model_version": "P1-20260311",
+  "pbr": false,
+  "face_limit": 2500,
+  "quad": false,
+  "convert_to_fbx": true,
+  "texture_files": [
+    {
+      "role": "BaseColor",
+      "path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\bronze_brazier\\bronze_brazier_BaseColor.jpg",
+      "mime_type": "image/jpeg"
+    }
+  ],
+  "file_path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\bronze_brazier\\bronze_brazier.fbx"
+}

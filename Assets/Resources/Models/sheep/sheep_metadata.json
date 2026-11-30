@@ -1,0 +1,23 @@
+{
+  "task_id": "b3ddb430-6e69-47a0-9f25-2032d82ff00a",
+  "original_generation_task_id": "29a95905-ffc9-4b8d-93f1-31cd15a7c13f",
+  "original_model_url": "https://openapi-dl.data.tripo3d.com/tcli_af214df3136f4037b860bb82d8a79830/20261119/29a95905-ffc9-4b8d-93f1-31cd15a7c13f/tripo_model_29a95905-ffc9-4b8d-93f1-31cd15a7c13f.glb?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9vcGVuYXBpLWRsLmRhdGEudHJpcG8zZC5jb20vdGNsaV9hZjIxNGRmMzEzNmY0MDM3Yjg2MGJiODJkOGE3OTgzMC8yMDI2MTExOS8yOWE5NTkwNS1mZmM5LTRiOGQtOTNmMS0zMWNkMTVhN2MxM2YvdHJpcG9fbW9kZWxfMjlhOTU5MDUtZmZjOS00YjhkLTkzZjEtMzFjZDE1YTdjMTNmLmdsYiIsIkNvbmRpdGlvbiI6eyJEYXRlTGVzc1RoYW4iOnsiQVdTOkVwb2NoVGltZSI6MTc5NTE5NDYxOH19fV19&Signature=WqSZZjMWpQvmvuacE0LEkrorSttBeM8Kf17Olhwl~LUmixitzALz~t7yaDDdGRHd561wWZgQVoH0fZNXPjCYfoVKFSIwuGXR-PYDWSZqQeMJmZtXNXtyo~~8cZGdh~J8BPxhpb3sNYOzHeS97mA2~gMsGIPyM~5deFoX0dZ5ce8rnfOMDP40UiHTo8hH8cp3j3HbfwEwPJb0Y6d9TrKUIfRsegC4cMUYpQ-43xJgsoRfSNMEfL0fDPvQBk-cdHrQNSP57lYznpv~F1ahVMuZltbP6n2wLcBjVM2gHagWkciqmS5RxGQQGF19RPg8ix4WM-JxtOVxH1RU92PHp74h6A__&Key-Pair-Id=K1676C64NMVM2J",
+  "generation_type": "text_to_model",
+  "generation_date": "2026-11-19T14:10:29.475191",
+  "description": "Domestic sheep standing on four legs, thick fluffy off-white wool, dark grey face and legs, static pose. Low-poly game prop, PS2 era style, hand-painted texture, single object, no ground plane.",
+  "negative_prompt": "modern, plastic, text, base plate, rider, person",
+  "pose_type": "Default",
+  "model_version": "P1-20260311",
+  "pbr": false,
+  "face_limit": 2500,
+  "quad": false,
+  "convert_to_fbx": true,
+  "texture_files": [
+    {
+      "role": "BaseColor",
+      "path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\sheep\\sheep_BaseColor.jpg",
+      "mime_type": "image/jpeg"
+    }
+  ],
+  "file_path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\sheep\\sheep.fbx"
+}

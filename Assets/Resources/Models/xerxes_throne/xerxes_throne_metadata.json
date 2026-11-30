@@ -1,0 +1,23 @@
+{
+  "task_id": "b563c822-1959-43eb-9b82-ee079f6495c1",
+  "original_generation_task_id": "a31eb52b-2827-4c8d-86bc-f5c9eb0ac323",
+  "original_model_url": "https://openapi-dl.data.tripo3d.com/tcli_af214df3136f4037b860bb82d8a79830/20261119/a31eb52b-2827-4c8d-86bc-f5c9eb0ac323/tripo_model_a31eb52b-2827-4c8d-86bc-f5c9eb0ac323.glb?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9vcGVuYXBpLWRsLmRhdGEudHJpcG8zZC5jb20vdGNsaV9hZjIxNGRmMzEzNmY0MDM3Yjg2MGJiODJkOGE3OTgzMC8yMDI2MTExOS9hMzFlYjUyYi0yODI3LTRjOGQtODZiYy1mNWM5ZWIwYWMzMjMvdHJpcG9fbW9kZWxfYTMxZWI1MmItMjgyNy00YzhkLTg2YmMtZjVjOWViMGFjMzIzLmdsYiIsIkNvbmRpdGlvbiI6eyJEYXRlTGVzc1RoYW4iOnsiQVdTOkVwb2NoVGltZSI6MTc5NTE5NDYxNX19fV19&Signature=WN9SQnV11eUzA7-Evu72DsoCWMWHBJdOhyeZgZNGw0SjQZMSwzWHAF3ufbJI7zQ6-wcAncXloqUvE6RvWYyCOaTJM79U0xyXJJrplWa4hMFUMlmWy481oGjp70kkrfoh6DW2mnzwIYxk3S4G5Pd4nDsM8UQyjVU92efr2Lz5DsWS5PibFU3Ah0qaF4tZ~bHw5I4qd-UE9vRIv6mBlLoRjXogOPb1rbHnt8yr4up-wdETND43mqwNbqIhs4hHsXofyl~w8mTOGQJUeiUReub0u-0Z8dD74POgWSrevFln57Nv3DPfphYB~nyMNEYRmg8o0MJ3WaFBjn1eRsu5qLF8AQ__&Key-Pair-Id=K1676C64NMVM2J",
+  "generation_type": "text_to_model",
+  "generation_date": "2026-11-19T14:10:22.097720",
+  "description": "Ornate ancient Persian royal throne of King Xerxes, gold and lapis blue, tall carved back with winged sun disc, lion-paw legs, red cushion, on a small stepped golden dais, empty seat. Low-poly game prop, PS2 era style, hand-painted texture, single object, no ground plane.",
+  "negative_prompt": "modern, plastic, text, base plate, rider, person",
+  "pose_type": "Default",
+  "model_version": "P1-20260311",
+  "pbr": false,
+  "face_limit": 5000,
+  "quad": false,
+  "convert_to_fbx": true,
+  "texture_files": [
+    {
+      "role": "BaseColor",
+      "path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\xerxes_throne\\xerxes_throne_BaseColor.jpg",
+      "mime_type": "image/jpeg"
+    }
+  ],
+  "file_path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\xerxes_throne\\xerxes_throne.fbx"
+}

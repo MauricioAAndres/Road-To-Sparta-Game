@@ -1,0 +1,1999 @@
+using System.Collections;
+using System.Collections.Generic;
+using Gladiator.Combat;
+using Gladiator.Core;
+using Gladiator.PS2Style;
+using Gladiator.UI;
+using UnityEngine;
+
+namespace Gladiator.Arena
+{
+    /// <summary>
+    /// Chapter I: the road to Thebes. One open land (4.6 by 2.8 km, from the drawn map) between Leonidas' camp in the
+    /// pass and the gates of Thebes, with three ways through it: the mountains to the west, the hills, the coast to the
+    /// east. For now only the land itself: it is walked from one end to the other, nobody lives in it yet.
+    /// </summary>
+    public static class Chapter1
+    {
+        public static bool Active;
+        public const float SetOutHour = 8f, MinutesPerSecond = 1.5f;
+        public static float Hour = SetOutHour;
+        /// <summary>Days gone by since setting out, and the time counted from then (hours).</summary>
+        public static int Day;
+        public static float Clock => Day * 24f + Hour;
+        public static void Advance(float hours) { Hour += hours; while (Hour >= 24f) { Hour -= 24f; Day++; } }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() { Active = false; Hour = SetOutHour; Day = 0; }
+
+        public static void StartOffline()
+        {
+            Prologue.Active = false;
+            Journey.Active = false;
+            Active = true;
+            Hour = SetOutHour; Day = 0;
+            GameManager.Ensure().DayCycle.GoToArena(Progression.EncounterType.Waves);
+        }
+
+        /// <summary>In Leonidas' camp, looking south to the gate.</summary>
+        public static Vector3 StartPos { get { var c = Chapter1Places.Spot("camp"); return c + new Vector3(0f, 0.1f, -6f); } }
+
+        public static void Build(Transform parent)
+        {
+            Chapter1Land.Build(parent, StartPos);
+            Chapter1Places.Build(parent);
+            Physics.SyncTransforms();
+        }
+    }
+
+    /// <summary>Runs chapter I: the clock, the compass, the names of the places as they are reached, the edges of the
+    /// map (nobody walks out into the sea or off the land) and its end at the gate of Thebes.</summary>
+    public class Chapter1Director : MonoBehaviour
+    {
+        public static Chapter1Director Instance { get; private set; }
+        static Gladiator.Net.NetSession Net { get { var n = Gladiator.Net.NetSession.Instance; return n != null && n.InGame ? n : null; } }
+        Gladiator.Net.NetSession hooked;
+        public int Downs { get; private set; }
+        /// <summary>Lying on the ground, beaten: E to come back (at <see cref="RestSpot"/>), or a companion raises him.</summary>
+        public bool Down { get; private set; }
+        /// <summary>The last place he rested at (a fire, a bed): where he comes back after a fall.</summary>
+        public Vector3 RestSpot;
+        /// <summary>Where he comes back when he fell in the fort under the ruins after its way in broke (else null).</summary>
+        public Vector3? Trapped;
+        public int Respawns { get; private set; }
+        public int Raised { get; private set; }
+        readonly HashSet<int> downIds = new HashSet<int>();   // the others lying beaten
+        float reviveT, syncT, allDownT;
+        bool revivePrompt;
+        public const float ReviveSeconds = 10f, ReviveLife = 0.3f;
+        Fighter player;
+        GameHUD hud;
+        Vector3 safe;
+        float safeT, placeT, bannerOff;
+        string inPlace = "";
+        bool leaving, gate;
+        public readonly HashSet<string> Found = new HashSet<string>();
+        public int PutBack { get; private set; }
+
+        public void Init(Fighter p, GameHUD h)
+        {
+            Instance = this;
+            player = p; hud = h;
+            safe = p.transform.position;
+            Chapter1Land.Instance.Viewer = p.transform;
+            if (hud != null && hud.Compass != null)
+            {
+                hud.Compass.gameObject.SetActive(true);
+                hud.Compass.Viewer = Camera.main != null ? Camera.main.transform : null;
+                hud.Compass.Target = Chapter1Places.ThebesGate;
+                hud.Compass.TargetName = "TEBAS";
+            }
+            Chapter1Foes.Attach(gameObject, GetComponent<ArenaBootstrap>(), p, h);
+            Chapter1Things.Attach(gameObject, p, h, Net != null);
+            Chapter1Quests.Attach(gameObject, p, h);
+            Chapter1Map.Attach(gameObject, h);
+            // a fallen hoplite lies there: E to come back at his last resting place (together: a companion can raise him)
+            p.Health.Unkillable = true;
+            RestSpot = Chapter1.StartPos;
+            Chapter1Saver.Attach(gameObject, p, this); // the chapter as he left it (his last rest, the quests, the clock)
+            StartCoroutine(Opening());
+        }
+
+        void OnDestroy()
+        {
+            if (hooked != null) hooked.GameMessage -= OnNet;
+            if (Instance == this) Instance = null;
+            DayNightCycle.ForcedHour = null;
+            DayNightCycle.Underground = false;
+            Fighter.HillStick = 0f;
+        }
+
+        IEnumerator Opening()
+        {
+            yield return new WaitForSeconds(1.2f);
+            if (hud != null) hud.ShowBanner("CAPITULO I:  EL CAMINO A TEBAS", "AL SUR ESTA TEBAS.  TRES CAMINOS LLEVAN A ELLA: LA MONTAÑA, LAS COLINAS Y LA COSTA", new Color(1f, 0.8f, 0.25f));
+            bannerOff = Time.time + 6f;
+            yield return new WaitForSeconds(6.5f);
+            if (player != null && player.Mounted == null) hud?.ShowMessage("HAY CABALLOS JUNTO A LA ENTRADA DEL CAMPAMENTO", 4f);
+            // Dienekes has something to ask before the messenger leaves
+            yield return new WaitForSeconds(4.5f);
+            var Q = Chapter1Quests.Instance;
+            if (Q != null && !Q.Has("q_ruins"))
+            {
+                hud?.Dialogue?.Say("DIENEKES", Chapter1Things.RuinsAsk, 7f);
+                Q.Set("q_ruins");
+            }
+        }
+
+        void Update()
+        {
+            if (player == null) return;
+            float dt = Time.deltaTime;
+            Chapter1.Advance(dt * Chapter1.MinutesPerSecond / 60f);
+            // together: the host's clock is everybody's
+            var nt = Net;
+            if (nt != null && nt.IsHost && (syncT -= dt) <= 0f) { syncT = 2f; nt.Send("C1T", Chapter1.Day + "|" + Gladiator.Net.NetSession.F(Chapter1.Hour)); }
+            DayNightCycle.ForcedHour = Chapter1.Hour;
+            Vector3 p = player.transform.position;
+            bool under = Chapter1Foes.Inside != null;
+            if (!under) Mist(p, dt);
+            if (bannerOff > 0f && Time.time > bannerOff) { bannerOff = 0f; hud?.HideBanner(); }
+            if (!under && !Down) Bounds(p, dt);
+            if ((placeT -= dt) <= 0f) { placeT = 0.4f; Places(p); }
+            Gate(p);
+            if (hud != null && Time.frameCount % 20 == 0)
+                hud.SetStatus(Journey.Clock(Chapter1.Hour) + "   " + (Chapter1Foes.InsideName ?? Region(p)));
+            // beaten: to the ground (E: back at the last resting place; together, a companion can raise him)
+            if (!Down && player.IsAlive && player.Health.Current <= 1.01f && !leaving) GoDown();
+            if (Down)
+            {
+                if (!player.KnockedOut) player.KnockDown(-player.transform.forward, 1e5f);
+                if (!GameInput.Paused && GameInput.InteractPressed) Respawn();
+                // together: when all are down, all come back
+                if (nt != null && nt.IsHost && downIds.Count >= nt.Players.Count - 1)
+                {
+                    if ((allDownT += dt) > 2.5f) { allDownT = 0f; nt.Send("C1ALL", "1"); Respawn(); }
+                }
+                else allDownT = 0f;
+            }
+            else Raise(dt);
+            var n = Net;
+            if (n != hooked) { if (hooked != null) hooked.GameMessage -= OnNet; hooked = n; if (n != null) n.GameMessage += OnNet; }
+        }
+
+        float mist;
+        /// <summary>The mountains' mist: thick early and late in the day, up where it is wild; at noon the air is clear and
+        /// the lookouts see the whole land.</summary>
+        void Mist(Vector3 p, float dt)
+        {
+            float px = Chapter1Gen.PixelX(p.x), py = Chapter1Gen.PixelY(p.z), h = Chapter1.Hour;
+            float high = Mathf.InverseLerp(62f, 105f, p.y) * Chapter1Gen.Wild(px, py);
+            float time = h < 12f ? Mathf.InverseLerp(11f, 8f, h) : Mathf.InverseLerp(16f, 19f, h);
+            mist = Mathf.MoveTowards(mist, high * Mathf.Max(0.12f, time), dt * 0.12f);
+            RenderSettings.fogStartDistance = Mathf.Lerp(320f, 25f, mist);
+            RenderSettings.fogEndDistance = Mathf.Lerp(2900f, 520f, mist);
+        }
+
+        IEnumerator Again()
+        {
+            hud?.ShowBanner("HAS CAIDO", "VUELVES AL CAMPAMENTO DE LEONIDAS", new Color(1f, 0.4f, 0.3f));
+            yield return new WaitForSeconds(3.5f);
+            Chapter1.StartOffline();
+        }
+
+        /// <summary>Which of the three ways the player is in.</summary>
+        public static string Region(Vector3 p)
+        {
+            float px = Chapter1Gen.PixelX(p.x), py = Chapter1Gen.PixelY(p.z);
+            if (py < 236f && px > 480f && px < 700f) return "EL PASO DE LAS TERMOPILAS";
+            if (py > 600f) return "LA LLANURA DE BEOCIA";
+            float west = 408f + Mathf.Max(0f, py - 520f) * 0.9f;
+            if (px < west) return "EL SENDERO DE LAS MONTAÑAS";
+            if (px > 772f) return "EL CAMINO DE LA COSTA";
+            return "EL CAMINO DE LAS COLINAS";
+        }
+
+        void Places(Vector3 p)
+        {
+            float px = Chapter1Gen.PixelX(p.x), py = Chapter1Gen.PixelY(p.z);
+            string now = "";
+            foreach (var pl in Chapter1Gen.Places)
+            {
+                if (!pl.Shown) continue;
+                float dy = (py - pl.Y) * (pl.Id == "thebes" ? 1.6f : 1f), r = pl.R + 4f;
+                if ((px - pl.X) * (px - pl.X) + dy * dy < r * r) { now = pl.Id; break; }
+            }
+            if (Chapter1Foes.Inside != null) now = inPlace; // under the ground: no new names
+            if (now == inPlace) return;
+            inPlace = now;
+            if (now == "") return;
+            string name = "";
+            foreach (var pl in Chapter1Gen.Places) if (pl.Id == now) name = pl.Name;
+            bool first = Found.Add(now);
+            if (now == "camp" && first) return; // the opening says it
+            hud?.ShowBanner(name, first ? "LUGAR DESCUBIERTO  (" + Found.Count + ")" : Region(p), new Color(1f, 0.8f, 0.25f));
+            bannerOff = Time.time + 3.2f;
+            if (first) Gladiator.Audio.AudioManager.Flat2D("horn_start", 0.3f);
+            Debug.Log($"[CH1] reached {name} at {p}");
+        }
+
+        /// <summary>Out in the sea, past the edge of the map or under it: back to the last firm ground (public for tests).</summary>
+        public static bool Off(Vector3 p)
+        {
+            float px = Chapter1Gen.PixelX(p.x), py = Chapter1Gen.PixelY(p.z);
+            if (px < Chapter1Gen.PX0 + 14 || px > Chapter1Gen.PX0 + Chapter1Gen.W - 8 || py < Chapter1Gen.PY0 + 12 || py > Chapter1Gen.PY0 + Chapter1Gen.H - 8) return true;
+            return p.y < -0.95f || p.y < Chapter1Land.HeightAt(p.x, p.z) - 3f;
+        }
+
+        void Bounds(Vector3 p, float dt)
+        {
+            if (!player.IsAlive) return;
+            Vector3 feet = p - Vector3.up * player.RideLift; // in the saddle he is higher than the ground he goes on
+            if (Off(feet))
+            {
+                PutBack++;
+                hud?.ShowMessage(feet.y < -0.5f ? "EL MAR TE CIERRA EL PASO" : "POR AHI NO SE PUEDE SEGUIR", 2f);
+                Put(player, safe);
+                Debug.Log($"[CH1] off the land at {p}: back to {safe}");
+                return;
+            }
+            if ((safeT -= dt) > 0f) return;
+            safeT = 1f;
+            if (player.IsGrounded && feet.y > -0.3f) safe = feet + Vector3.up * 0.2f;
+        }
+
+        public static void Put(Fighter f, Vector3 at)
+        {
+            if (f.InActivity) f.StopActivity();
+            Chapter1Land.Instance?.Prepare(at);
+            f.Controller.enabled = false;
+            f.transform.position = at + Vector3.up * f.RideLift;
+            f.Controller.enabled = true;
+        }
+
+        void Gate(Vector3 p)
+        {
+            Vector3 g = Chapter1Places.ThebesGate + new Vector3(0f, 0f, 6f), d = p - g; d.y = 0f;
+            bool near = d.magnitude < 9f && player.IsAlive;
+            if (hud != null && near != gate) { gate = near; hud.PromptOverride = near ? (GameInput.UsingGamepad ? "(A) " : "[E] ") + "LAS PUERTAS DE TEBAS: TERMINAR EL CAPITULO I" : null; }
+            if (near && !leaving && GameInput.InteractPressed && !GameInput.Paused)
+            {
+                leaving = true;
+                hud.PromptOverride = null;
+                Net?.Send("C1END", "1"); // everybody: the end of the chapter
+                StartCoroutine(End());
+            }
+        }
+
+        void OnNet(int from, string type, string payload)
+        {
+            if (type == "C1END" && !leaving) { leaving = true; if (hud != null) hud.PromptOverride = null; StartCoroutine(End()); }
+            else if (type == "C1T") { var a = payload.Split('|'); if (a.Length == 2 && int.TryParse(a[0], out int d)) { Chapter1.Day = d; Chapter1.Hour = Gladiator.Net.NetSession.PF(a[1]); } }
+            else if (type == "C1DN") { if (payload == "1") downIds.Add(from); else downIds.Remove(from); }
+            else if (type == "C1ALL") { if (Down) Respawn(); }
+            else if (type == "C1REV")
+            {
+                var n = Net;
+                if (n != null && int.TryParse(payload, out int who) && who == n.LocalId && Down)
+                {
+                    var by = n.Get(from);
+                    GetUp(ReviveLife);
+                    Raised++;
+                    hud?.ShowMessage("¡" + (by != null ? by.G.Name.ToUpperInvariant() : "UN COMPAÑERO") + " TE HA LEVANTADO!", 3f);
+                }
+            }
+        }
+
+        // ------------------------------------------------------------------ falling and coming back
+        void GoDown()
+        {
+            Down = true;
+            Downs++;
+            if (player.Mounted != null) player.Dismount();
+            player.KnockDown(-player.transform.forward, 1e5f);
+            // fallen in the fort under the ruins after its way in broke: one comes back inside it, by the fallen stones
+            Trapped = Chapter1Foes.Instance != null ? Chapter1Foes.Instance.TrappedSpot(player.transform.position) : null;
+            string where = Trapped.HasValue ? "A LA ENTRADA DERRUMBADA DEL FUERTE" : "EN TU ULTIMO DESCANSO";
+            string sub = Net != null ? "PULSA E PARA REAPARECER " + where + ", O ESPERA A QUE UN COMPAÑERO TE LEVANTE"
+                                     : "PULSA E PARA REAPARECER " + where;
+            hud?.ShowBanner("HAS CAIDO", sub, new Color(1f, 0.4f, 0.3f));
+            bannerOff = 0f;
+            Net?.Send("C1DN", "1");
+            Debug.Log($"[CH1] the player is down ({Downs})");
+        }
+
+        /// <summary>Back at the last resting place (a fire, a bed; at first the camp), whole again.</summary>
+        public void Respawn()
+        {
+            if (!Down) return;
+            player.WakeUp(0f);
+            Vector3 back = Trapped ?? RestSpot;
+            Chapter1Foes.Instance?.SetUnder(back);
+            Put(player, back);
+            player.Health.Heal(player.Health.Max);
+            Down = false;
+            Respawns++;
+            hud?.HideBanner();
+            Net?.Send("C1DN", "0");
+            hud?.ShowMessage(Trapped.HasValue ? "VUELVES A LA ENTRADA DERRUMBADA DEL FUERTE: NO HAY OTRA SALIDA QUE SEGUIR ADELANTE" : "VUELVES A TU ULTIMO DESCANSO", 3f);
+            Debug.Log($"[CH1] the player comes back at {back}{(Trapped.HasValue ? " (inside the fort, its way in fallen)" : "")}");
+            Trapped = null;
+        }
+
+        /// <summary>Raised where he lies, with a little life (a companion held E over him).</summary>
+        void GetUp(float life)
+        {
+            if (!Down) return;
+            player.WakeUp(0.6f);
+            player.Health.Heal(player.Health.Max * life);
+            Down = false;
+            hud?.HideBanner();
+            Net?.Send("C1DN", "0");
+        }
+
+        /// <summary>Together: holding E over a companion who lies beaten raises him after 10 seconds.</summary>
+        void Raise(float dt)
+        {
+            var n = Net;
+            var av = n != null ? GetComponent<Gladiator.Net.NetAvatars>() : null;
+            Gladiator.Net.RemoteFighter near = null;
+            if (av != null && player.IsAlive && !player.KnockedOut)
+                foreach (var r in av.Remotes)
+                    if (r != null && r.Fighter != null && downIds.Contains(r.PlayerId) && (r.Fighter.transform.position - player.transform.position).magnitude < 2.4f) { near = r; break; }
+            if (near == null)
+            {
+                reviveT = 0f;
+                if (revivePrompt) { revivePrompt = false; if (hud != null) hud.PromptOverride = null; }
+                return;
+            }
+            string key = GameInput.UsingGamepad ? "(A)" : "E";
+            if (GameInput.InteractHeld && !GameInput.Paused) reviveT += dt; else reviveT = 0f;
+            if (hud != null) { hud.PromptOverride = reviveT > 0f ? "LEVANTANDO A " + near.Fighter.DisplayName.ToUpperInvariant() + "...  " + Mathf.FloorToInt(reviveT / ReviveSeconds * 100f) + "%" : "MANTEN " + key + " PARA LEVANTAR A " + near.Fighter.DisplayName.ToUpperInvariant(); revivePrompt = true; }
+            if (reviveT >= ReviveSeconds)
+            {
+                reviveT = 0f;
+                n.Send("C1REV", near.PlayerId.ToString());
+                downIds.Remove(near.PlayerId);
+                hud?.ShowMessage("¡HAS LEVANTADO A " + near.Fighter.DisplayName.ToUpperInvariant() + "!", 2.5f);
+                Debug.Log($"[CH1] raised player {near.PlayerId}");
+            }
+        }
+
+        public bool IsDown(int playerId) => downIds.Contains(playerId);
+
+        /// <summary>For the tests: a companion's game says this player raised him (as if he held E over him for 10 s).</summary>
+        public void DebugRaised() { GetUp(ReviveLife); Raised++; }
+
+        IEnumerator End()
+        {
+            Chapter1Saver.Instance?.Finish();
+            ScreenCard.Still("ch_end", "FIN DEL CAPITULO I", "HAS LLEGADO A LAS PUERTAS DE TEBAS. EL CAPITULO II QUEDA ABIERTO PARA TI", "");
+            Debug.Log("[CH1] the gates of Thebes: end of the chapter");
+            yield return new WaitForSecondsRealtime(4f);
+            Chapter1.Active = false;
+            var net = Net;
+            if (net != null) { if (net.IsHost) net.StartGame(); yield break; } // together: the host takes everybody back
+            ScreenCard.LoadScene(Progression.DayCycleManager.TownScene);
+        }
+    }
+
+    // =====================================================================================================================
+    /// <summary>"-ch1test": runs the three ways from the camp to Thebes at speed, checks that the ground is solid and
+    /// walkable all along, measures the frames, visits every place and takes pictures.</summary>
+    public class Chapter1AutoTest : MonoBehaviour
+    {
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Boot()
+        {
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1test") < 0) return;
+            if (FindAnyObjectByType<Chapter1AutoTest>() != null) return;
+            var go = new GameObject("Chapter1AutoTest");
+            DontDestroyOnLoad(go);
+            go.AddComponent<Chapter1AutoTest>();
+        }
+
+        static void Log(string s) => Debug.Log("[CH1TEST] " + s);
+        static IEnumerator Wait(float s) { for (float t = 0f; t < s; t += Time.unscaledDeltaTime) yield return null; }
+
+        IEnumerator Shot(string name)
+        {
+            yield return new WaitForEndOfFrame();
+            string path = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Application.dataPath), "autotest_ch1_" + name + ".png");
+            var tex = ScreenCapture.CaptureScreenshotAsTexture();
+            System.IO.File.WriteAllBytes(path, tex.EncodeToPNG());
+            Destroy(tex);
+        }
+
+        Fighter pl;
+        ArenaCamera cam;
+
+        IEnumerator View(string name, Vector3 at, Vector3 look)
+        {
+            // a picture from a free camera
+            cam.enabled = false;
+            Chapter1Land.Instance.Viewer = cam.transform;
+            cam.transform.position = at; cam.transform.rotation = Quaternion.LookRotation(look - at);
+            Chapter1Land.Instance.Prepare(at);
+            yield return Wait(1.2f);
+            yield return Shot(name);
+            cam.enabled = true;
+            Chapter1Land.Instance.Viewer = pl.transform;
+        }
+
+        /// <summary>Walks on foot towards a point (flat), for up to <paramref name="time"/> seconds; true when there.</summary>
+        IEnumerator Walk(Vector3 to, float time, float near = 1f)
+        {
+            walked = false;
+            for (float t = 0f; t < time; t += Time.deltaTime)
+            {
+                Vector3 d = to - pl.transform.position; d.y = 0f;
+                if (d.magnitude < near) { walked = true; break; }
+                pl.Move(d.normalized); pl.SetFacing(d);
+                yield return null;
+            }
+            pl.Move(Vector3.zero);
+        }
+        bool walked;
+
+        static int Alive(Chapter1Foes.Group g) { int n = 0; foreach (var f in g.Foes) if (f != null && f.IsAlive) n++; return n; }
+        static Chapter1Foes.Group G(string id) { foreach (var g in Chapter1Foes.Instance.Groups) if (g.Id == id) return g; return null; }
+        static void Down(Chapter1Foes.Group g) { if (g != null) foreach (var f in g.Foes) if (f != null && f.IsAlive) f.Health.TakeDamage(f.Health.Current + 10f); }
+        static int Targeting(Chapter1Foes.Group g, Fighter pl) { int n = 0; if (g != null) foreach (var f in g.Foes) { var ai = f != null ? f.GetComponent<EnemyAI>() : null; if (ai != null && ai.enabled && f.IsAlive && ai.Target == pl) n++; } return n; }
+
+        /// <summary>Leonidas' camp: its men, the tents' beds, chests and benches; and a look at the edges of the map.</summary>
+        IEnumerator Camp()
+        {
+            var T = Chapter1Things.Instance;
+            int sitting = 0, men = 0;
+            if (T != null) foreach (var f in T.Folk) if (f != null) { men++; if (f.InActivity) sitting++; }
+            var things = Chapter1Places.Things;
+            var where = new Dictionary<string, int>();
+            foreach (var t in things) { string k = t.Where + ":" + t.Kind; where[k] = where.TryGetValue(k, out int n) ? n + 1 : 1; }
+            var keys = new List<string>(where.Keys); keys.Sort();
+            Log($"camp: people {men} (expected 40: 13 of the camp, 3 hunters, 6 refugees, 15 fishermen hiding, the priestess and 2 girls) sitting {sitting} (expected 7: the far ones wait until someone comes); things {things.Count}: {string.Join(", ", keys.ConvertAll(k => k + "=" + where[k]))}");
+            if (T == null) yield break;
+            // Leonidas' tent: its bed, a chest, a bench
+            Vector3 tent = Chapter1Places.Spot("camp") + new Vector3(0f, 0f, 34f);
+            Ch1Thing bed = null, chest = null, bench = null;
+            foreach (var t in things) if (t.Where == "camp" && (t.Pos - tent).magnitude < 6f) { if (t.Kind == "bed" && bed == null) bed = t; if (t.Kind == "chest") chest = t; if (t.Kind == "bench") bench = t; }
+            Log($"camp: in Leonidas' tent bed={bed != null} chest={chest != null} bench={bench != null}");
+            yield return View("39_tienda_leonidas_dentro", tent + new Vector3(-2.6f, 2.3f, -0.4f), tent + new Vector3(1.5f, 0.4f, 0.6f));
+            if (chest != null)
+            {
+                Vector3 tc = tent - chest.Pos; tc.y = 0f; Chapter1Director.Put(pl, chest.Pos + tc.normalized * 1.1f + Vector3.up * 0.2f);
+                yield return Wait(0.5f);
+                var near = T.Near();
+                Log($"camp: by the chest E says '{near.label}'");
+                T.Use(chest);
+                yield return Wait(1.2f);
+                Log($"camp: the chest open={chest.Open} lid {(chest.Lid != null ? chest.Lid.localEulerAngles.x : 0f):0} deg");
+                cam.SnapToTarget();
+                yield return Shot("40_cofre_abierto");
+                T.Use(chest);
+                yield return Wait(0.8f);
+            }
+            if (bench != null)
+            {
+                Chapter1Director.Put(pl, bench.Stand + Vector3.up * 0.1f);
+                yield return Wait(0.6f);
+                T.Use(bench);
+                yield return Wait(1.5f);
+                Log($"camp: on the bench sitting={pl.InActivity}");
+                pl.StopActivity();
+                yield return Wait(1.2f);
+            }
+            if (bed != null)
+            {
+                Chapter1Director.Put(pl, bed.Stand + Vector3.up * 0.1f);
+                yield return Wait(0.6f);
+                pl.Health.TakeDamage(pl.Health.Max * 0.6f);
+                float h0 = pl.Health.Current, hour0 = Chapter1.Hour;
+                T.Use(bed);
+                yield return Wait(1.6f);
+                bool lying = pl.InActivity, choosing = T.Choosing;
+                cam.SnapToTarget();
+                yield return Shot("41_cama_tienda");
+                var hud0 = FindAnyObjectByType<GameHUD>();
+                Log($"camp: in bed the prompt says '{hud0?.PromptOverride}'");
+                T.DebugSleep(6);
+                yield return Wait(3.5f);
+                Log($"camp: slept lying={lying} chooser={choosing} hp {h0:0} -> {pl.Health.Current:0}/{pl.Health.Max:0} (expected full), hour {hour0:0.0} -> {Chapter1.Hour:0.0} (expected +6, chosen), slept {T.Slept}");
+                pl.StopActivity();
+                yield return Wait(1.2f);
+            }
+            // resting by a fire of the camp: an hour, half the life back
+            Ch1Thing fire = null;
+            foreach (var t in things) if (t.Where == "camp" && t.Kind == "fire") { fire = t; break; }
+            yield return Wait(2f); // up from the bed
+            if (fire != null)
+            {
+                Vector3 off = fire.Pos - Chapter1Places.Spot("camp"); off.y = 0f;
+                Chapter1Director.Put(pl, fire.Pos + new Vector3(2.2f, 0.3f, -0.6f));
+                yield return Wait(0.6f);
+                pl.Health.TakeDamage(pl.Health.Max * 0.8f);
+                float h1 = pl.Health.Current, hour1 = Chapter1.Clock;
+                Log($"camp: by the fire E says '{T.Near().label}'");
+                T.Use(fire);
+                yield return Wait(4f);
+                Log($"camp: rested by the fire sitting={pl.InActivity} hp {h1:0} -> {pl.Health.Current:0} (expected +{pl.Health.Max * 0.5f:0}), time +{Chapter1.Clock - hour1:0.0} h (expected 1)");
+                cam.SnapToTarget();
+                yield return Shot("47_descanso_fogata");
+                pl.StopActivity();
+                yield return Wait(1.2f);
+                pl.Health.Heal(pl.Health.Max);
+            }
+            // beaten: down, then E to come back at the last resting place (that fire)
+            {
+                var D = Chapter1Director.Instance;
+                Chapter1Director.Put(pl, Chapter1Places.Spot("camp") + new Vector3(30f, 0.3f, -45f));
+                yield return Wait(0.8f);
+                pl.Health.TakeDamage(pl.Health.Max * 2f);
+                yield return Wait(1.5f);
+                Log($"down: alive={pl.IsAlive} down={D.Down} knocked={pl.KnockedOut} hp {pl.Health.Current:0} prompt banner shown");
+                yield return Shot("48_caido");
+                D.Respawn();
+                yield return Wait(1.2f);
+                Log($"down: came back at {pl.transform.position} ({(pl.transform.position - D.RestSpot).magnitude:0.0} m from the last rest) hp {pl.Health.Current:0}/{pl.Health.Max:0} down={D.Down} knocked={pl.KnockedOut} respawns={D.Respawns}");
+            }
+            // a hoplite's tent from inside
+            foreach (var t in things)
+                if (t.Where == "camp" && t.Kind == "bed" && (t.Pos - tent).magnitude > 15f)
+                {
+                    yield return View("42_tienda_hoplita_dentro", t.Pos + new Vector3(0f, 1.9f, 0f) + (Chapter1Places.Spot("camp") - t.Pos).normalized * 1.2f, t.Pos);
+                    break;
+                }
+            // talk with a Spartan by the fire
+            if (T.Folk.Count > 0 && T.Folk[0] != null)
+            {
+                Chapter1Director.Put(pl, T.Folk[0].transform.position + Vector3.back * 1.8f + Vector3.up * 0.3f);
+                yield return Wait(0.6f);
+                Log($"camp: by {T.Folk[0].DisplayName}: E says '{T.Near().label}'");
+                yield return View("43_espartanos_fuego", Chapter1Places.Spot("camp") + new Vector3(7f, 3.2f, -2f), Chapter1Places.Spot("camp") + new Vector3(0f, 1f, 8f));
+            }
+            // the edges: mountains and woods where the land ends
+            Vector3 Pp(float px, float py, float up) { float x = Chapter1Gen.WorldX(px), z = Chapter1Gen.WorldZ(py); return new Vector3(x, Mathf.Max(0f, Chapter1Land.HeightAt(x, z)) + up, z); }
+            yield return View("44_borde_oeste", Pp(150f, 450f, 40f), Pp(20f, 440f, 60f));
+            yield return View("45_borde_sur", Pp(400f, 700f, 30f), Pp(400f, 790f, 40f));
+            yield return View("46_borde_norte", Pp(300f, 140f, 40f), Pp(300f, 50f, 60f));
+        }
+
+        /// <summary>The enemies of the west: the cave and its wolves, the ruins' ghosts and the crypt, the bandits'
+        /// camp to its chief, the Persians' camps.</summary>
+        IEnumerator Foes()
+        {
+            var F = Chapter1Foes.Instance;
+            var M = Chapter1Places.Marks;
+            Log($"foes: director has them={F != null}; marks {M.Count}: cave door={M.ContainsKey("cave_door")} crypt door={M.ContainsKey("crypt_door")} camps={M.ContainsKey("pcamp1")},{M.ContainsKey("pcamp2")},{M.ContainsKey("pcamp3")}");
+            if (F == null) yield break;
+            pl.Health.Unkillable = true;
+            float hp0 = pl.Health.Max;
+            pl.Health.SetMax(hp0 * 50f, true);
+            Chapter1.Hour = 11f;
+
+            // ---- the cave: from the foot of the mountain into the dark
+            Vector3 cave = M["cave_door"];
+            yield return View("06_cuevas", cave + new Vector3(3f, 3.5f, -15f), cave + new Vector3(0f, 2.5f, 3f));
+            yield return View("06b_montana_cueva", cave + new Vector3(60f, 70f, -150f), cave + new Vector3(0f, 30f, 60f));
+            Chapter1Director.Put(pl, M["cave_out"] + Vector3.up * 0.2f);
+            yield return Wait(0.8f);
+            cam.SnapToTarget();
+            yield return Shot("17_boca_cueva");
+            yield return Walk(cave + Vector3.forward * 2f, 6f, 0.4f);
+            yield return Wait(1.6f);
+            Log($"cave: inside={Chapter1Foes.Inside} (expected cave) at {pl.transform.position} grounded={pl.IsGrounded}");
+            var pack = G("pack"); var alpha = G("alpha");
+            Log($"cave: wolves {(pack != null ? pack.Foes.Count : 0)} (expected at least 4), alpha={alpha != null}; alpha hp {F.Alpha?.Health.Max:0} vs a wolf {(pack != null && pack.Foes.Count > 0 ? pack.Foes[0].Health.Max : 0):0} (expected x2), bite x{F.Alpha?.DamageMultiplier:0.0} (expected 2), size {F.Alpha?.GetComponent<WolfBody>()?.Size:0.00}");
+            cam.SnapToTarget();
+            yield return Shot("17_dentro_cueva");
+            yield return Walk(M["pack"] + Vector3.back * 4f, 8f, 1f);
+            yield return Wait(2.5f);
+            Log($"cave: the pack awake={pack?.Awake} going for the player {Targeting(pack, pl)}/{(pack != null ? Alive(pack) : 0)}, alpha awake={alpha?.Awake} (expected False yet)");
+            yield return Shot("27_lobos");
+            Down(pack);
+            yield return Wait(2f);
+            Log($"cave: the pack down, cleared={pack?.Cleared}; the alpha awake={alpha?.Awake} (expected True) going for the player={Targeting(alpha, pl)}");
+            yield return Wait(1.5f);
+            cam.SnapToTarget();
+            yield return Shot("28_lobo_alfa");
+            Down(alpha);
+            yield return Wait(1f);
+            Log($"cave: alpha cleared={alpha?.Cleared}");
+            Chapter1Director.Put(pl, M["cave_in"]);
+            yield return Wait(0.5f);
+            yield return Walk(M["cave_exit"], 6f, 0.3f);
+            yield return Wait(1.6f);
+            float over = pl.transform.position.y - Chapter1Land.HeightAt(pl.transform.position.x, pl.transform.position.z);
+            Log($"cave: out again inside={Chapter1Foes.Inside ?? "no"} (expected no) feet {over:0.00} m over the ground, grounded={pl.IsGrounded}");
+
+            // ---- the ruins: the ghosts leave one alone until struck
+            Vector3 ruins = M["ruins"];
+            Chapter1Director.Put(pl, OnGround(ruins.x - 30f, ruins.z - 30f));
+            yield return Wait(2f);
+            int ghosts = 0, near = 0; foreach (var g in F.Groups) if (g.Id.StartsWith("ghost")) ghosts++;
+            float h1 = pl.Health.Current;
+            Fighter one = null; foreach (var g in F.Groups) if (g.Id.StartsWith("ghost") && g.Foes.Count > 0) { one = g.Foes[0]; break; }
+            if (one != null) { yield return Walk(one.transform.position, 10f, 2f); }
+            yield return Wait(3f);
+            foreach (var g in F.Groups) if (g.Id.StartsWith("ghost") && g.Awake) near++;
+            Log($"ruins: ghosts {ghosts} (expected 7), awake after walking up to one {near} (expected 0), player hurt {h1 - pl.Health.Current:0} (expected 0)");
+            yield return View("29_fantasmas", one != null ? one.transform.position + new Vector3(3f, 2.2f, 4f) : ruins + Vector3.up * 3f, one != null ? one.transform.position + Vector3.up : ruins);
+            if (one != null)
+            {
+                one.Health.TakeDamage(5f); // a blow
+                yield return Wait(1.5f);
+                int up = 0, goFor = 0;
+                foreach (var g in F.Groups) if (g.Id.StartsWith("ghost") && g.Awake) { up++; goFor += Targeting(g, pl); }
+                Log($"ruins: struck one: ghosts awake {up} (expected 1 or more), going for the player {goFor}");
+                cam.SnapToTarget();
+                yield return Shot("30_fantasma_ataca");
+                Log($"ruins: a ghost's blood is {(one.BloodColor.HasValue ? one.BloodColor.Value.ToString() : "red")} (expected blue)");
+                // run away: they let go (100 m from their posts)
+                Chapter1Director.Put(pl, OnGround(ruins.x - 170f, ruins.z - 120f));
+                yield return Wait(3f);
+                up = 0; foreach (var g in F.Groups) if (g.Id.StartsWith("ghost") && g.Awake) up++;
+                Log($"ruins: far away, ghosts still awake {up} (expected 0), gave up {F.Returned}");
+                // a ghost's weapon: good among the ruins, gone out of them
+                Fighter g2 = null; foreach (var g in F.Groups) if (g.Id.StartsWith("ghost") && !g.Awake && g.Foes.Count > 0 && g.Foes[0] != null && g.Foes[0].IsAlive && g.Foes[0].CurrentWeapon != null) { g2 = g.Foes[0]; break; }
+                if (g2 != null)
+                {
+                    var w = g2.CurrentWeapon;
+                    g2.DropWeapon(Vector3.up);
+                    yield return Wait(1.2f);
+                    yield return Wait(1f);
+                    Chapter1Director.Put(pl, w.transform.position + Vector3.right * 0.4f + Vector3.up * 0.3f);
+                    yield return Wait(0.5f);
+                    bool took = pl.TryPickup(w);
+                    yield return Wait(1f);
+                    Log($"ruins: took a ghost's {w.Stats.Name}={took} spectral={w.GetComponent<SpectralWeapon>() != null} in hand={pl.CurrentWeapon == w}");
+                    Chapter1Director.Put(pl, OnGround(ruins.x + 120f, ruins.z));
+                    yield return Wait(1.5f);
+                    Log($"ruins: out of the ruins the ghost's weapon is gone={w == null} (expected True), in hand now {pl.CurrentWeapon?.Stats.Name}");
+                    var mine = pl.CurrentWeapon;
+                    if (mine == null) { pl.Equip(WeaponFactory.Create(WeaponLibrary.Spear)); }
+                }
+            }
+            // the crypt
+            Chapter1Director.Put(pl, M["crypt_out"] + Vector3.up * 0.2f);
+            yield return Wait(1f);
+            cam.SnapToTarget();
+            yield return Shot("31_puerta_fuerte");
+            yield return Walk(M["crypt_door"] + Vector3.forward * 1.5f, 6f, 0.3f);
+            yield return Wait(1.6f);
+            Log($"crypt: inside={Chapter1Foes.Inside} (expected crypt) at {pl.transform.position} grounded={pl.IsGrounded}");
+            var hall = G("crypt_hall"); var tomb = G("crypt_room");
+            Log($"crypt: guardians {(hall != null ? hall.Foes.Count : 0) + (tomb != null ? tomb.Foes.Count : 0)} (expected 4)");
+            cam.SnapToTarget();
+            yield return Shot("32_fuerte_sala1");
+            yield return Walk(M["guard0"] + Vector3.back * 6f, 8f, 1f);
+            yield return Wait(1.5f);
+            Log($"crypt: the passage's guardian awake={hall?.Awake} going for the player={Targeting(hall, pl)}");
+            Down(hall);
+            yield return Walk(M["tomb"] + Vector3.back * 6f, 12f, 1.2f);
+            yield return Wait(1.5f);
+            Log($"crypt: the tomb's guardians awake={tomb?.Awake} going for the player={Targeting(tomb, pl)}; walked through the passage={walked}");
+            cam.SnapToTarget();
+            yield return Shot("33_fuerte_tumba");
+            Down(tomb);
+            // the lord of the fort rises from his tomb
+            yield return Wait(4.5f);
+            var lord = F.Lord;
+            Log($"crypt: the lord={lord != null} name={lord?.DisplayName} hp {lord?.Health.Max:0} attack speed x{lord?.AttackSpeedMultiplier:0.00} move {lord?.MoveSpeed:0.0} (player {pl.MoveSpeed:0.0}) weapon={lord?.CurrentWeapon?.Stats.Name} shield={lord?.EquippedShield != null} going for the player={Targeting(G("crypt_lord"), pl)}");
+            if (lord != null) { cam.SnapToTarget(); yield return Shot("49_senor_micenas"); yield return View("50_senor_micenas_cerca", lord.transform.position + lord.transform.forward * 3.5f + Vector3.up * 1.8f, lord.transform.position + Vector3.up * 1.3f); }
+            Down(G("crypt_lord"));
+            yield return Wait(1f);
+            Log($"crypt: the way in fell behind the player={Chapter1Foes.Collapsed} (expected True)");
+            Chapter1Director.Put(pl, M["crypt_in2"]); // out by the far end, on the mountain
+            yield return Wait(0.5f);
+            yield return Walk(M["crypt_exit2"], 8f, 0.3f);
+            yield return Wait(1.6f);
+            Log($"crypt: out again inside={Chapter1Foes.Inside ?? "no"} (expected no) at {pl.transform.position} grounded={pl.IsGrounded}");
+
+            // ---- the bandits
+            Vector3 bc = M["bandits"];
+            Vector3 dir = new Vector3(Mathf.Sin(60f * Mathf.Deg2Rad), 0f, Mathf.Cos(60f * Mathf.Deg2Rad));
+            Chapter1Director.Put(pl, OnGround(bc.x + dir.x * 80f, bc.z + dir.z * 80f));
+            yield return Wait(2f);
+            var gate = G("bandit_gate"); var camp = G("bandit_camp");
+            Log($"bandits: at the gate {(gate != null ? gate.Foes.Count : 0)} (expected 2), in the camp {(camp != null ? camp.Foes.Count : 0)} (expected 8); asleep: gate awake={gate?.Awake} camp awake={camp?.Awake}");
+            yield return View("07_bandidos", OnGround(bc.x + dir.x * 60f, bc.z + dir.z * 60f, 12f), bc + Vector3.up * 2f);
+            yield return Walk(new Vector3(bc.x + dir.x * 56f, 0f, bc.z + dir.z * 56f), 10f, 1.5f);
+            yield return Wait(1.5f);
+            Log($"bandits: at the gate: guards awake={gate?.Awake} going for the player={Targeting(gate, pl)}, the camp awake={camp?.Awake} (expected False)");
+            string arms = ""; foreach (var f in gate.Foes) arms += f.CurrentWeapon?.Stats.Name + " "; foreach (var f in camp.Foes) arms += f.CurrentWeapon?.Stats.Name + " ";
+            Log($"bandits: their arms: {arms}");
+            cam.SnapToTarget();
+            yield return Shot("34_bandidos_puerta");
+            // run 160 m away: they follow up to 100 m from their posts, then walk back
+            {
+                int r0 = F.Returned;
+                var g0 = gate.Foes[0]; Vector3 post = F.HomeOf(g0);
+                Chapter1Director.Put(pl, OnGround(bc.x + dir.x * 210f, bc.z + dir.z * 210f));
+                yield return Wait(4f);
+                Log($"leash: the guards gave up={F.Returned - r0} (expected 2) the gate awake={gate.Awake}; a guard {(g0.transform.position - post).magnitude:0} m from its post");
+                yield return Wait(12f);
+                Log($"leash: back at the gate: {(g0.transform.position - post).magnitude:0.0} m from its post (expected < 2), awake={gate.Awake} (expected False)");
+                Chapter1Director.Put(pl, OnGround(bc.x + dir.x * 80f, bc.z + dir.z * 80f));
+                yield return Wait(1f);
+                yield return Walk(new Vector3(bc.x + dir.x * 56f, 0f, bc.z + dir.z * 56f), 10f, 1.5f);
+                yield return Wait(1.5f);
+            }
+            {
+                var g0 = gate.Foes[1];
+                g0.DropWeapon(Vector3.up * 2f);
+                yield return Wait(1.5f);
+                Log($"bandits: a guard disarmed draws his {g0.CurrentWeapon?.Stats.Name} (expected Cuchillo)");
+            }
+            Down(gate);
+            yield return Walk(new Vector3(bc.x + dir.x * 20f, 0f, bc.z + dir.z * 20f), 12f, 2f);
+            yield return Wait(1.5f);
+            Log($"bandits: inside the stakes={walked}, the camp awake={camp?.Awake} going for the player={Targeting(camp, pl)}");
+            cam.SnapToTarget();
+            yield return Shot("35_bandidos_dentro");
+            Down(camp);
+            yield return Wait(5f);
+            var more = G("bandit_more");
+            Log($"bandits: all ten down: two more came={more != null && more.Foes.Count == 2} going for the player={Targeting(more, pl)} waves={F.Waves}");
+            Down(more);
+            yield return Wait(5.5f);
+            var chief = F.Chief;
+            Log($"bandits: the chief={chief != null} name={chief?.DisplayName} hp {chief?.Health.Max:0} weapon={chief?.CurrentWeapon?.Stats.Name} going for the player={Targeting(G("bandit_chief"), pl)} waves={F.Waves} (expected 2)");
+            if (chief != null) { yield return Wait(1f); cam.SnapToTarget(); yield return Shot("36_jefe_bandido"); yield return View("37_jefe_cerca", chief.transform.position + chief.transform.forward * 3.5f + Vector3.up * 1.8f, chief.transform.position + Vector3.up * 1.3f); }
+            Down(G("bandit_chief"));
+            yield return Wait(3f);
+            Log($"bandits: the camp free waves={F.Waves} (expected 3)");
+            {
+                int lying = 0, pools = 0, arms2 = 0;
+                foreach (var f in FindObjectsByType<Fighter>(FindObjectsSortMode.None)) if (!f.IsAlive && (f.transform.position - bc).magnitude < 60f) lying++;
+                foreach (var b in BloodPool.Live) if (b != null && (b.transform.position - bc).magnitude < 60f) pools++;
+                foreach (var w in Weapon.GroundWeapons) if (w != null && (w.transform.position - bc).magnitude < 60f) arms2++;
+                Chapter1.Advance(20f);
+                yield return Wait(1f);
+                int lying20 = 0; foreach (var f in FindObjectsByType<Fighter>(FindObjectsSortMode.None)) if (!f.IsAlive && (f.transform.position - bc).magnitude < 60f) lying20++;
+                Log($"fallen: at the bandits {lying} bodies, {pools} pools of blood, {arms2} arms on the ground; 20 h later still {lying20} bodies (expected the same)");
+                Chapter1.Advance(5f);
+                yield return Wait(1f);
+                int lying25 = 0, pools25 = 0, arms25 = 0;
+                foreach (var f in FindObjectsByType<Fighter>(FindObjectsSortMode.None)) if (!f.IsAlive && (f.transform.position - bc).magnitude < 60f) lying25++;
+                foreach (var b in BloodPool.Live) if (b != null && (b.transform.position - bc).magnitude < 60f) pools25++;
+                foreach (var w in Weapon.GroundWeapons) if (w != null && (w.transform.position - bc).magnitude < 60f) arms25++;
+                Log($"fallen: 25 h later {lying25} bodies, {pools25} pools, {arms25} arms (expected 0, 0, 0); day {Chapter1.Day} {Journey.Clock(Chapter1.Hour)}");
+                // away from the camp, the next 8 in the morning: the bandits are there again
+                Chapter1Director.Put(pl, OnGround(bc.x + dir.x * 320f, bc.z + dir.z * 320f));
+                yield return Wait(1f);
+                int rev0 = F.Revived;
+                float to8 = (8f - Chapter1.Hour + 24f) % 24f; Chapter1.Advance(to8 + 0.05f);
+                yield return Wait(1.5f);
+                Log($"refill: at {Journey.Clock(Chapter1.Hour)} places filled again {F.Revived - rev0} (expected the bandits and the others cleared a day ago), bandit groups now {(G("bandit_gate") != null ? 1 : 0)} (expected 0 until someone comes)");
+                Chapter1Director.Put(pl, OnGround(bc.x + dir.x * 80f, bc.z + dir.z * 80f));
+                yield return Wait(2.5f);
+                var gate2 = G("bandit_gate"); var camp2 = G("bandit_camp");
+                Log($"refill: back at the camp: the gate {(gate2 != null ? gate2.Foes.Count : 0)} (expected 2), the camp {(camp2 != null ? camp2.Foes.Count : 0)} (expected 8), waves={F.Waves} (expected 0)");
+                yield return View("51_bandidos_otra_vez", OnGround(bc.x + dir.x * 60f, bc.z + dir.z * 60f, 12f), bc + Vector3.up * 2f);
+            }
+
+            // ---- the Persians' camps by the road
+            foreach (var id in new[] { "pcamp1", "pcamp2", "pcamp3" })
+            {
+                Vector3 c = M[id];
+                Chapter1Director.Put(pl, OnGround(c.x + 40f, c.z));
+                yield return Wait(2.5f);
+                var g = G(id);
+                int sitting = 0; if (g != null) foreach (var f in g.Foes) if (f != null && f.InActivity) sitting++;
+                string parms = ""; if (g != null) foreach (var f in g.Foes) parms += f.CurrentWeapon?.Stats.Name + " ";
+                Log($"{id}: persians {(g != null ? g.Foes.Count : 0)} (expected 3 or 4), sitting {sitting}, awake={g?.Awake} (expected False), arms: {parms}");
+                if (id == "pcamp1") yield return View("38_campamento_persa", OnGround(c.x + 14f, c.z + 10f, 5f), c + Vector3.up);
+                yield return Walk(c, 8f, 12f);
+                yield return Wait(1.2f);
+                Log($"{id}: close: awake={g?.Awake} (expected True) going for the player={Targeting(g, pl)}");
+                Down(g);
+                yield return Wait(0.5f);
+            }
+            pl.Health.SetMax(hp0, true);
+        }
+        /// <summary>The side quests: what the foes' run left done, then the hunters (the altar, the blood trail, Lysias in
+        /// the cave, back to them) and the refugees.</summary>
+        IEnumerator Quests()
+        {
+            var Q = Chapter1Quests.Instance; var T = Chapter1Things.Instance; var M = Chapter1Places.Marks;
+            var hud = FindAnyObjectByType<GameHUD>();
+            if (Q == null || T == null) { Log("quests: FAIL no quests"); yield break; }
+            string St() { var s = ""; foreach (var q in Chapter1Quests.All) s += q.Id + "=" + Q.Stage(q.Id) + "/" + q.Steps.Length + " "; return s; }
+            Log($"quests: after the foes: facts [{Q.Facts()}]; {St()}(expected ruins 2/2, lord 3/3 done; hunter, bandits not given)");
+            Fighter Man(string kind, string name = null) { foreach (var f in T.Folk) if (f != null && (name == null ? f.DisplayName.Contains(kind) : f.DisplayName == name)) return f; return null; }
+            // the hunters
+            var alk = Man("", "Alkimos el cazador");
+            int hunters = 0, refugees = 0; foreach (var f in T.Folk) if (f != null) { if (f.DisplayName.Contains("azador")) hunters++; if (f.DisplayName.Contains("efugia") || f.DisplayName.Contains("anciano")) refugees++; }
+            Log($"quests: hunters {hunters} (expected 3), refugees {refugees} (expected 6), Lisias lying={T.Body != null && T.Body.KnockedOut}");
+            if (alk != null)
+            {
+                Chapter1Director.Put(pl, alk.transform.position + alk.transform.forward * 1.8f + Vector3.up * 0.3f);
+                yield return Wait(1f);
+                int sat = 0; foreach (var f in T.Folk) if (f != null && f.DisplayName.Contains("azador") && f.InActivity) sat++;
+                Log($"quests: by Alkimos E says '{T.Near().label}'; Alkimos {(alk.transform.position - Chapter1Places.Spot("hunters")).magnitude:0.0} m from the fire, hunters sitting {sat} (expected 2)");
+                T.Talk(alk);
+                yield return Wait(1.5f);
+                cam.SnapToTarget();
+                yield return Shot("52_cazadores");
+                yield return View("53_campamento_cazadores", alk.transform.position + new Vector3(6f, 3.5f, 6f), Chapter1Places.Spot("hunters") + Vector3.up);
+                Log($"quests: the hunters asked: q_hunter={Q.Has("q_hunter")} stage {Q.Stage("hunter")} (expected 2: the cave was already seen) tracked={Q.Tracked} line '{Q.Line.Replace("\n", " / ")}' banner '{Q.LastBanner}'");
+            }
+            // the trail: no path left from the road to the cave, blood instead
+            {
+                var L = Chapter1Land.Land;
+                float px = 270f, py = 488f;
+                Log($"trail: the old path's ground: road/path {Mathf.Min(L.Sample(L.TrailDist, px, py), L.Sample(L.RoadDist, px, py)):0} m away (expected far), hidden way {L.Sample(L.HiddenDist, px, py):0.0} m (expected ~0); blood bits {Chapter1Places.TrailBits} (expected hundreds)");
+                Vector3 al = M["altar"];
+                Chapter1Director.Put(pl, OnGround(al.x + 4f, al.z - 3f));
+                yield return Wait(1.5f);
+                Log($"trail: at the altar fact={Q.Has("altar")}");
+                cam.SnapToTarget();
+                yield return Shot("54_altar_hermes");
+                Vector3 a = OnGround(Chapter1Gen.WorldX(305f), Chapter1Gen.WorldZ(494f)), b = OnGround(Chapter1Gen.WorldX(288f), Chapter1Gen.WorldZ(492f));
+                yield return View("55_rastro_sangre", a + (a - b).normalized * 3f + Vector3.up * 2.2f, Vector3.Lerp(a, b, 0.35f));
+                yield return View("56_rastro_cerca", Vector3.Lerp(a, b, 0.5f) + Vector3.up * 1.1f + (a - b).normalized * 1.5f, Vector3.Lerp(a, b, 0.6f));
+                Vector3 c = OnGround(Chapter1Gen.WorldX(240f), Chapter1Gen.WorldZ(467f)), d = OnGround(Chapter1Gen.WorldX(230f), Chapter1Gen.WorldZ(456f));
+                yield return View("57_rastro_lobos", c + (c - d).normalized * 2.5f + Vector3.up * 1.8f, Vector3.Lerp(c, d, 0.4f));
+            }
+            // the cave: Lysias at the back
+            {
+                Chapter1Director.Put(pl, M["cave_out"] + Vector3.up * 0.2f);
+                yield return Wait(0.8f);
+                yield return Walk(M["cave_door"] + Vector3.forward * 2f, 6f, 0.4f);
+                yield return Wait(1.6f);
+                Vector3 body = M["hunter_body"];
+                Chapter1Director.Put(pl, body + new Vector3(1.3f, 0.2f, -0.6f));
+                yield return Wait(1f);
+                var near = T.Near();
+                Log($"cave: inside={Chapter1Foes.Inside} by Lisias E says '{near.label}'; Lisias at {(T.Body != null ? T.Body.transform.position : Vector3.zero)} knocked={T.Body?.KnockedOut}");
+                if (near.thing != null) T.Use(near.thing);
+                yield return Wait(1f);
+                cam.SnapToTarget();
+                yield return Shot("58_lisias_cueva");
+                yield return View("59_rastro_cueva", body + new Vector3(2.5f, 2.2f, -5f), body + Vector3.up * 0.3f);
+                Log($"quests: Lisias found: fact={Q.Has("body")} stage {Q.Stage("hunter")} (expected 3: back to the hunters) compass to {hud?.Compass?.TargetName}");
+                Chapter1Director.Put(pl, M["cave_in"]);
+                yield return Wait(0.5f);
+                yield return Walk(M["cave_exit"], 6f, 0.3f);
+                yield return Wait(1.6f);
+            }
+            if (alk != null)
+            {
+                Chapter1Director.Put(pl, alk.transform.position + alk.transform.forward * 1.8f + Vector3.up * 0.3f);
+                yield return Wait(1f);
+                float h0 = pl.Health.Current; pl.Health.TakeDamage(pl.Health.Max * 0.5f); h0 = pl.Health.Current;
+                T.Talk(alk);
+                yield return Wait(1f);
+                Log($"quests: told the hunters: done={Q.Done("hunter")} (expected True) hp {h0:0} -> {pl.Health.Current:0} (their meat)");
+                pl.Health.Heal(pl.Health.Max);
+            }
+            // the refugees: whoever one asks, the same task
+            {
+                var nic = Man("", "Nicias, anciano de la aldea");
+                var one = Man("Refugiada");
+                if (one != null)
+                {
+                    Chapter1Director.Put(pl, OnGround(one.transform.position.x + 1.6f, one.transform.position.z + 0.8f));
+                    yield return Wait(1f);
+                    int sat = 0; foreach (var f in T.Folk) if (f != null && f.gameObject.activeSelf && (f.DisplayName.StartsWith("Refugi")) && f.InActivity) sat++;
+                    Log($"quests: by a refugee E says '{T.Near().label}'; refugees sitting {sat} (expected 5)");
+                    T.Talk(one);
+                    yield return Wait(1f);
+                    Log($"quests: the refugees asked: q_bandits={Q.Has("q_bandits")} stage {Q.Stage("bandits")} (expected 2: Lykos already dead)");
+                    cam.SnapToTarget();
+                    yield return Shot("60_refugiados");
+                    yield return View("61_campo_refugiados", Chapter1Places.Spot("refugees") + new Vector3(16f, 5f, 16f), Chapter1Places.Spot("refugees") + new Vector3(6f, 1f, 4f));
+                }
+                if (nic != null) { T.Talk(nic); yield return Wait(1f); }
+                Log($"quests: told the refugees: done={Q.Done("bandits")} (expected True); all done {Q.Completed} (expected 4) {St()}");
+            }
+            // the journal (Tab)
+            if (hud != null)
+            {
+                GameHUD.ForceInfo = true;
+                yield return Wait(0.5f);
+                Log($"quests: journal: {hud.InfoExtra?.Invoke().Replace("\n", " | ")}");
+                yield return Shot("62_diario");
+                GameHUD.ForceInfo = false;
+            }
+            // the map (M): the parchment with the places written on it, no mark for the player
+            if (Chapter1Map.Instance != null)
+            {
+                float t0 = Time.realtimeSinceStartup;
+                Chapter1Map.Force = true;
+                yield return Wait(0.6f);
+                Log($"map: open={GameHUD.MapOpen} names {Chapter1Map.Instance.Names} (expected 16) quest line hidden={Chapter1Quests.Instance.Line.Length == 0 || !GameHUD.MapOpen} made in {(Time.realtimeSinceStartup - t0):0.00} s");
+                yield return Shot("63_mapa");
+                Chapter1Map.Force = false;
+                yield return Wait(0.3f);
+                Log($"map: closed again={!GameHUD.MapOpen}");
+            }
+        }
+
+        /// <summary>The fishing port: the Persians breaking in (12, in pairs apart), the quest, the pairs one by one, the
+        /// people coming out of their houses and the elder thanking the Spartan.</summary>
+        IEnumerator PortRaid()
+        {
+            var Q = Chapter1Quests.Instance; var T = Chapter1Things.Instance; var F = Chapter1Foes.Instance; var M = Chapter1Places.Marks;
+            if (Q == null || T == null || F == null || !M.ContainsKey("port")) { Log("port: FAIL nothing to test"); yield break; }
+            Vector3 c = M["port"];
+            Chapter1.Hour = 10.5f;
+            float hpWas = pl.Health.Max; pl.Health.SetMax(6000f, true);
+            int fishers = 0, hidden = 0; foreach (var f in T.Folk) if (f != null && Chapter1Places.Folk[T.Folk.IndexOf(f)].Kind == "fisher") { fishers++; if (!f.gameObject.activeSelf) hidden++; }
+            Log($"port: houses {Chapter1Places.PortHouses} (expected 10), doors {Chapter1Places.PortDoors.Count}, fishermen {fishers} (expected 15, 1 or 2 a house) hidden {hidden} (expected all)");
+            Chapter1Director.Put(pl, OnGround(c.x - 150f, c.z));
+            yield return Wait(3f);
+            int pairs = 0; float apart = 1e9f; var anchors = new List<Vector3>();
+            foreach (var g in F.Groups) if (g.Id.StartsWith("port")) { pairs++; anchors.Add(g.Anchor); }
+            for (int a = 0; a < anchors.Count; a++) for (int b = a + 1; b < anchors.Count; b++) apart = Mathf.Min(apart, (anchors[a] - anchors[b]).magnitude);
+            Log($"port: persians {F.Raiders.Count} (expected 12) in {pairs} pairs (expected 6), the nearest two pairs {apart:0} m apart (expected > 20); the quest given={Q.Has("q_port")} stage {Q.Stage("port")} line '{Q.Line.Replace("\n", " / ")}'");
+            Chapter1Director.Put(pl, OnGround(c.x - 80f, c.z + 6f));
+            yield return Wait(2.5f);
+            int striking = 0; foreach (var f in F.Raiders) if (f != null && f.State != FighterState.Idle) striking++;
+            yield return View("72_puerto_ataque", OnGround(c.x - 30f, c.z + 40f, 16f), c + Vector3.up * 1f);
+            Vector3 d0 = M["ppa0"];
+            yield return View("73_persas_puerta", d0 + new Vector3(4f, 3f, 5f), d0 + Vector3.up * 1.2f);
+            Vector3 d1 = M["ppa1"];
+            yield return View("74_casas_pescadores", d1 + new Vector3(-9f, 4f, -10f), d1 + new Vector3(0f, 2f, 4f));
+            // the pairs one by one: coming to one wakes it alone
+            for (int k = 0; k < 6; k++)
+            {
+                var g = G("port" + k); if (g == null) continue;
+                Vector3 a = g.Anchor;
+                Vector3 from = a + (c - a).normalized * 10f; if ((c - a).magnitude < 1f) from = a + Vector3.left * 10f;
+                Chapter1Director.Put(pl, OnGround(from.x, from.z));
+                yield return Wait(0.6f);
+                yield return Walk(a, 6f, 5f);
+                yield return Wait(1f);
+                int awake = 0; foreach (var o in F.Groups) if (o.Id.StartsWith("port") && o.Awake && !o.Cleared) awake++;
+                Log($"port: pair {k}: awake={g.Awake} (expected True) pairs awake {awake} (expected 1) going for the player={Targeting(g, pl)} striking before={striking}");
+                if (k == 0) { cam.SnapToTarget(); yield return Shot("75_pareja_persa"); }
+                if (k == 5) Chapter1Director.Put(pl, OnGround(c.x - 14f, c.z + 4f));
+                Down(g);
+                yield return Wait(1f);
+            }
+            Log($"port: down {F.RaidersDown}/12 port_free={Q.Has("port_free")} stage {Q.Stage("port")} (expected 1) line '{Q.Line.Replace("\n", " / ")}'");
+            yield return Wait(9f);
+            int outNow = 0; foreach (var f in T.Folk) if (f != null && f.gameObject.activeSelf && Chapter1Places.Folk[T.Folk.IndexOf(f)].Kind == "fisher") outNow++;
+            float open = 0f; foreach (var dr in Chapter1Places.PortDoors) if (dr != null) open += 1f;
+            Log($"port: came out {T.CameOut} (expected 15), out now {outNow}");
+            yield return View("76_pescadores_salen", OnGround(c.x - 4f, c.z + 18f, 6f), OnGround(c.x - 30f, c.z, 1f));
+            for (float t = 0f; t < 30f && !Q.Has("port_thanked"); t += 0.5f) yield return Wait(0.5f);
+            yield return Wait(1.5f);
+            var el = T.Elder;
+            Log($"port: the elder {(el != null ? (el.transform.position - pl.transform.position).magnitude : -1f):0.0} m from the player; thanked={Q.Has("port_thanked")} done={Q.Done("port")} (expected True) all done {Q.Completed} (expected 1 alone, 5 in the whole run)");
+            cam.SnapToTarget();
+            yield return Shot("77_gracias");
+            if (el != null) { T.Talk(el); yield return Wait(1f); }
+            Log($"port: E by a fisherman says '{T.Near().label}'");
+            yield return Wait(8f);
+            if (el != null) { T.Talk(el); yield return Wait(1f); }
+            Log($"port: Eumeo again: q_trident={Q.Has("q_trident")} stage {Q.Stage("trident")} (expected 0) line '{Q.Line.Replace("\n", " / ")}' compass target {(Q.Objective().HasValue ? "yes" : "none")} (expected none)");
+            yield return Wait(12f);
+            pl.Health.SetMax(hpWas, true);
+        }
+
+        /// <summary>The sanctuary of Artemis: the priestess asks, the statue lying in the Immortal's camp, taken back to
+        /// its pedestal, the rite at night and the blessing.</summary>
+        IEnumerator Artemis()
+        {
+            var Q = Chapter1Quests.Instance; var T = Chapter1Things.Instance; var F = Chapter1Foes.Instance; var M = Chapter1Places.Marks;
+            if (Q == null || T == null || !M.ContainsKey("priestess") || !M.ContainsKey("statue_loot")) { Log("artemis: FAIL nothing to test"); yield break; }
+            Chapter1.Hour = 11f;
+            float hpWas = pl.Health.Max; pl.Health.SetMax(6000f, true);
+            Vector3 pr = M["priestess"], ped = M["artemis_pedestal"], loot = M["statue_loot"];
+            Chapter1Director.Put(pl, OnGround(pr.x + 6f, pr.z - 30f));
+            yield return Wait(2.5f);
+            Log($"artemis: the statue made={T.StatueUp != null} on the pedestal shown={T.StatueUp != null && T.StatueUp.activeSelf} (expected False) lying in the camp shown={T.StatueDown != null && T.StatueDown.activeSelf} (expected True); priestess={T.Priestess?.DisplayName}");
+            yield return View("78_santuario_saqueado", OnGround(ped.x, ped.z, 0f) + (OnGround(pr.x, pr.z, 0f) - OnGround(ped.x, ped.z, 0f)).normalized * 16f + Vector3.up * 6f, ped);
+            var p = T.Priestess;
+            if (p != null)
+            {
+                Chapter1Director.Put(pl, p.transform.position + p.transform.forward * 1.8f + Vector3.up * 0.3f);
+                yield return Wait(1f);
+                Log($"artemis: by the priestess E says '{T.Near().label}'");
+                T.Talk(p);
+                yield return Wait(1.5f);
+                cam.SnapToTarget();
+                yield return Shot("79_sacerdotisa");
+                Log($"artemis: asked: q_artemis={Q.Has("q_artemis")} stage {Q.Stage("artemis")} (expected 0) line '{Q.Line.Replace("\n", " / ")}'");
+            }
+            // the Immortal's camp
+            Vector3 c3 = M["pcamp3"];
+            Chapter1Director.Put(pl, OnGround(c3.x + 40f, c3.z));
+            yield return Wait(2.5f);
+            yield return View("80_estatua_robada", OnGround(loot.x + 4f, loot.z + 4f, 2.6f), loot + Vector3.up * 0.3f);
+            if (F != null) { var g = G("pcamp3"); if (g != null) Down(g); }
+            yield return Wait(1f);
+            Chapter1Director.Put(pl, OnGround(loot.x + 1.2f, loot.z + 0.4f));
+            yield return Wait(1f);
+            var n = T.Near();
+            Log($"artemis: by the statue E says '{n.label}'");
+            if (n.thing != null && n.thing.Kind == "statue") T.Use(n.thing);
+            yield return Wait(1f);
+            Log($"artemis: taken={Q.Has("statue_taken")} lying one hidden={T.StatueDown != null && !T.StatueDown.activeSelf} stage {Q.Stage("artemis")} (expected 1) compass to {FindAnyObjectByType<GameHUD>()?.Compass?.TargetName}");
+            yield return CarryShots("91_estatua");
+            // the pedestal
+            Vector3 front = ped + (new Vector3(pr.x, ped.y, pr.z) - ped).normalized * 1.6f;
+            Chapter1Director.Put(pl, new Vector3(front.x, ped.y - 1.1f, front.z));
+            yield return Wait(1f);
+            n = T.Near();
+            Log($"artemis: by the pedestal E says '{n.label}'");
+            if (n.thing != null && n.thing.Kind == "pedestal") T.Use(n.thing);
+            yield return Wait(1.5f);
+            n = T.Near();
+            Log($"artemis: the statue is back without its head: stage {Q.Stage("artemis")} (expected 3: the head was found already) E says '{n.label}'");
+            if (n.thing != null && n.thing.Kind == "pedestal") T.Use(n.thing);
+            yield return Wait(1f);
+            Log($"artemis: head on={Q.Has("head_back")} the whole statue shown={T.FullStatue}");
+            Log($"artemis: back={Q.Has("statue_back")} statue shown={T.StatueUp != null && T.StatueUp.activeSelf} braziers lit={Chapter1Places.SanctuaryFlames.Count > 0 && Chapter1Places.SanctuaryFlames[0].activeSelf} stage {Q.Stage("artemis")} (expected 4)");
+            yield return View("81_estatua_pedestal", ped + (new Vector3(pr.x, ped.y, pr.z) - ped).normalized * 5.5f + Vector3.up * 0.6f, ped + Vector3.up * 1.2f);
+            // the rite (by day: the priestess waits with him for the night)
+            float hp0 = pl.Health.Max, sp0 = pl.MoveSpeed;
+            if (p != null)
+            {
+                Chapter1Director.Put(pl, p.transform.position + p.transform.forward * 1.8f + Vector3.up * 0.3f);
+                yield return Wait(1f);
+                T.Talk(p);
+                for (float t = 0f; t < 25f && !Q.Has("rite_done"); t += 0.5f) { yield return Wait(0.5f); if (t > 9f && t < 9.6f) yield return View("82_rito_noche", ped + (new Vector3(pr.x, ped.y, pr.z) - ped).normalized * 9f + Vector3.up * 2.5f, ped + Vector3.up * 1.2f); }
+                yield return Wait(1f);
+                cam.SnapToTarget();
+                yield return Shot("83_bendicion");
+            }
+            Log($"artemis: the rite at {Journey.Clock(Chapter1.Hour)} done={Q.Has("rite_done")} quest done={Q.Done("artemis")} blessed={Gladiator.Progression.Blessings.Artemis} hp max {hp0:0} -> {pl.Health.Max:0} (expected x1.2) speed {sp0:0.00} -> {pl.MoveSpeed:0.00} (expected x1.08)");
+            yield return Wait(6f);
+            pl.Health.SetMax(hpWas * Gladiator.Progression.Blessings.Health, true);
+        }
+
+        /// <summary>The two towers: in and up the watchtower, the cliff tower barred, down into the catacombs and their
+        /// bandits, up into the cliff tower from under it, the bar lifted, and the head on top.</summary>
+        IEnumerator Towers()
+        {
+            var Q = Chapter1Quests.Instance; var T = Chapter1Things.Instance; var F = Chapter1Foes.Instance; var M = Chapter1Places.Marks;
+            if (Q == null || T == null || F == null || !M.ContainsKey("tower1") || !M.ContainsKey("cataA_door")) { Log("towers: FAIL nothing to test"); yield break; }
+            Chapter1.Hour = 10f;
+            float hpWas = pl.Health.Max; pl.Health.SetMax(6000f, true);
+            float A = Chapter1Places.TowerA, H = Chapter1Places.TowerH;
+            Vector3 c1 = M["tower1"], c2 = M["tower2"];
+            float b1 = M["tower1_floor"].y - 0.2f, b2 = M["tower2_floor"].y - 0.2f;
+            yield return View("84_torre_vigia", OnGround(c1.x - 14f, c1.z - 18f, 7f), new Vector3(c1.x, b1 + 7f, c1.z));
+            yield return View("85_torre_acantilado", OnGround(c2.x - 16f, c2.z - 16f, 7f), new Vector3(c2.x, b2 + 7f, c2.z));
+            // in at the door and up the four ramps
+            Chapter1Director.Put(pl, OnGround(c1.x, c1.z - A - 5f));
+            yield return Wait(1f);
+            yield return Walk(new Vector3(c1.x - 0.3f, 0f, c1.z - 2.5f), 6f, 0.6f);
+            Log($"towers: into the watchtower by its door={walked} at height {pl.transform.position.y - b1:0.0} over its floor");
+            yield return Walk(new Vector3(c1.x - 3.3f, 0f, c1.z - 2.6f), 5f, 0.5f);
+            // each floor's stair is an L (up the west wall, a landing, along the north wall), turned half round a floor
+            for (int k = 0; k < 4; k++)
+            {
+                var R = Quaternion.Euler(0f, 180f * k, 0f);
+                Vector3 landing = R * new Vector3(-3.3f, 0f, 3.2f), off = R * new Vector3(2.2f, 0f, 3.3f), next = R * new Vector3(3.3f, 0f, 2.4f);
+                yield return Walk(new Vector3(c1.x + landing.x, 0f, c1.z + landing.z), 7f, 0.45f);
+                Log($"towers: stair {k + 1}: on its landing={walked} height {pl.transform.position.y - b1:0.0} (expected {(k + 0.5f) * H:0.0})");
+                yield return Walk(new Vector3(c1.x + off.x, 0f, c1.z + off.z), 7f, 0.45f);
+                yield return Wait(0.4f);
+                Log($"towers: stair {k + 1}: off it onto the floor={walked} height {pl.transform.position.y - b1:0.0} (expected {(k + 1) * H:0.0})");
+                if (k == 0) { cam.SnapToTarget(); yield return Shot("86_torre_dentro"); }
+                if (k < 3) yield return Walk(new Vector3(c1.x + next.x, 0f, c1.z + next.z), 5f, 0.45f);
+            }
+            cam.SnapToTarget();
+            yield return Shot("87_torre_arriba");
+            yield return View("88_vista_desde_torre", new Vector3(c1.x, b1 + 4f * H + 1.9f, c1.z), new Vector3(c2.x, b2 + 8f, c2.z));
+            // the cliff tower: barred
+            Chapter1Director.Put(pl, OnGround(c2.x, c2.z - A - 5f));
+            yield return Wait(1f);
+            yield return Walk(new Vector3(c2.x, 0f, c2.z - 1f), 5f, 0.6f);
+            Log($"towers: the cliff tower's door: got in={walked} (expected False) {(new Vector3(pl.transform.position.x - c2.x, 0f, pl.transform.position.z - c2.z)).magnitude:0.0} m from its middle; E says '{T.Near().label}'");
+            // down into the catacombs
+            Chapter1Director.Put(pl, M["cataA_out"] + Vector3.up * 0.2f);
+            yield return Wait(0.8f);
+            yield return Walk(M["cataA_door"], 5f, 0.3f);
+            yield return Wait(2f);
+            int bandits = 0; foreach (var g in F.Groups) if (g.Id.StartsWith("cata_")) bandits += g.Foes.Count;
+            Log($"towers: down the stair: inside={Chapter1Foes.Inside} (expected cata) bandits {bandits} (expected 10: 9 and the robber with the trident) at {pl.transform.position}");
+            { int d0 = Gladiator.Audio.AudioManager.Drips; yield return Wait(9f); Log($"towers: under the ground: mood {Gladiator.Audio.AudioManager.Mood} (expected under) ambience {Gladiator.Audio.AudioManager.AmbienceName} drops heard {Gladiator.Audio.AudioManager.Drips - d0} (expected 2 or more)"); }
+            cam.SnapToTarget();
+            yield return Shot("89_catacumbas_entrada");
+            Vector3 cb = M["cata_b"], cc = M["cata_c"], cd = M["cata_d"];
+            yield return View("90_osario", cb + new Vector3(4.5f, 2.4f, -4.5f), cb + new Vector3(-3f, 1f, 4f));
+            yield return View("91_calabozo", cc + new Vector3(3f, 2.4f, 5f), cc + new Vector3(-1f, 1f, -5f));
+            yield return View("92_guarida", cd + new Vector3(4.5f, 2.4f, -4.5f), cd + Vector3.up * 0.8f);
+            yield return View("93_pasillo", M["cata_in"] + new Vector3(0f, 1.7f, 6f), M["cata_in"] + new Vector3(0f, 1.4f, 18f));
+            // through them: the rooms one by one
+            foreach (var id in new[] { "cata_bones", "cata_jail", "cata_den" })
+            {
+                var g = G(id); if (g == null) continue;
+                Chapter1Director.Put(pl, g.Anchor + Vector3.up * 0.2f + Vector3.back * 3.5f);
+                yield return Wait(1.2f);
+                Log($"towers: {id}: awake={g.Awake} going for the player={Targeting(g, pl)}");
+                Down(g);
+                yield return Wait(0.6f);
+            }
+            // the temple robber and the trident
+            {
+                var g = G("cata_boss"); var boss = F.TridentChief;
+                Log($"towers: the robber={boss != null} name={boss?.DisplayName} weapon={boss?.CurrentWeapon?.Stats.Name} hp {boss?.Health.Max:0}");
+                if (g != null && boss != null)
+                {
+                    Chapter1Director.Put(pl, g.Anchor + Vector3.up * 0.2f + Vector3.back * 4f);
+                    yield return Wait(1.5f);
+                    Log($"towers: the robber awake={g.Awake} going for the player={Targeting(g, pl)}");
+                    cam.SnapToTarget();
+                    yield return Shot("96_jefe_tridente");
+                    yield return View("97_jefe_cerca", boss.transform.position + boss.transform.forward * 3.2f + Vector3.up * 1.7f, boss.transform.position + Vector3.up * 1.2f);
+                    Down(g);
+                    yield return Wait(3f);
+                    Weapon tr = null; foreach (var w in Weapon.GroundWeapons) if (w != null && w.Stats == WeaponLibrary.PoseidonTrident) tr = w;
+                    Log($"towers: the trident on the ground={tr != null} relic={tr != null && tr.Relic} at {(tr != null ? tr.transform.position.y - Chapter1Places.Under : 0f):0.0} m over the floor");
+                    if (tr != null)
+                    {
+                        Chapter1Director.Put(pl, new Vector3(tr.transform.position.x + 0.5f, Chapter1Places.Under + 0.2f, tr.transform.position.z));
+                        yield return Wait(1f);
+                        bool got = pl.TryPickup(tr);
+                        yield return Wait(1f);
+                        Log($"towers: picked up={got} in hand={pl.CurrentWeapon?.Stats.Name} quest trident stage {Q.Stage("trident")} (expected 1) taken={Q.Has("trident_taken")}");
+                        cam.SnapToTarget();
+                        yield return Shot("98_tridente_en_mano");
+                    }
+                }
+            }
+            // up into the cliff tower
+            Chapter1Director.Put(pl, M["cataB_in"]);
+            yield return Wait(0.8f);
+            yield return Walk(M["cataB_exit"], 5f, 0.3f);
+            yield return Wait(2f);
+            Vector3 q2 = pl.transform.position - c2; q2.y = 0f;
+            Log($"towers: up the far stair: inside={Chapter1Foes.Inside ?? "out"} {q2.magnitude:0.0} m from the cliff tower's middle (expected < 4), height {pl.transform.position.y - b2:0.0} over its floor");
+            Chapter1Director.Put(pl, new Vector3(c2.x, b2 + 0.3f, c2.z - A + 1.3f));
+            yield return Wait(0.8f);
+            var n = T.Near();
+            Log($"towers: inside by the door E says '{n.label}'");
+            if (n.thing != null) T.Use(n.thing);
+            yield return Wait(1.5f);
+            Log($"towers: unbarred={Q.Has("tower2_open")} door solid={Chapter1Places.CliffDoorCol != null && Chapter1Places.CliffDoorCol.enabled} (expected False)");
+            yield return Walk(new Vector3(c2.x, 0f, c2.z - A - 4f), 6f, 0.8f);
+            Log($"towers: out of the cliff tower by its door={walked}");
+            cam.SnapToTarget();
+            yield return Shot("94_puerta_abierta");
+            // the top: what lies wrapped on the crate
+            Vector3 top = M["tower2_top"], hs = M["head_spot"];
+            yield return View("95_cabeza_torre", hs + new Vector3(-1.8f, 1.2f, -2.2f), hs);
+            Chapter1Director.Put(pl, new Vector3(hs.x, top.y, hs.z - 1f));
+            yield return Wait(0.8f);
+            n = T.Near();
+            Log($"towers: on top of the cliff tower E says '{n.label}'");
+            if (n.thing != null && n.thing.Kind == "head") T.Use(n.thing);
+            yield return Wait(1f);
+            Log($"towers: head_found={Q.Has("head_found")} shown on the crate={T.StatueHead != null && T.StatueHead.activeSelf} (expected False)");
+            yield return CarryShots("93_cabeza");
+            // the trident back to the port
+            if (T.Elder != null)
+            {
+                Log($"towers: still holding the trident={T.HoldsTrident}");
+                var el = T.Elder;
+                Chapter1Director.Put(pl, el.transform.position + el.transform.forward * 1.8f + Vector3.up * 0.3f);
+                yield return Wait(1.5f);
+                T.Talk(el);
+                yield return Wait(2f);
+                Log($"towers: trident given back={Q.Has("trident_back")} quest done={Q.Done("trident")} in hand now={pl.CurrentWeapon?.Stats.Name} holding it={T.HoldsTrident} (expected False) on the shrine={T.TridentShown != null}");
+                cam.SnapToTarget();
+                yield return Shot("99_tridente_devuelto");
+                if (M.TryGetValue("poseidon_shrine", out var sh)) yield return View("100_altar_poseidon", sh + new Vector3(1.5f, 1.2f, -5f), sh + Vector3.up * 1f);
+            }
+            pl.Health.SetMax(hpWas, true);
+        }
+
+        /// <summary>The fort under the ruins: the way in falls behind the player, the slab behind the tomb sinks when its
+        /// lord falls, the deep fort and its ghosts (the trident of Poseidon hurts them half again more), the way out on
+        /// the mountain, the ruins' door shut for good, and the way back in from the mountain.</summary>
+        IEnumerator DeepFort()
+        {
+            var Q = Chapter1Quests.Instance; var F = Chapter1Foes.Instance; var M = Chapter1Places.Marks;
+            if (Q == null || F == null || !M.ContainsKey("crypt_origin") || !M.ContainsKey("crypt2_door")) { Log("fort: FAIL nothing to test"); yield break; }
+            Chapter1.Hour = 11f;
+            float hpWas = pl.Health.Max; pl.Health.SetMax(6000f, true);
+            Vector3 o = M["crypt_origin"];
+            Log($"fort: the way out on the mountain at {M["ruins_exit"]}, {(new Vector3(M["ruins_exit"].x - M["ruins"].x, 0f, M["ruins_exit"].z - M["ruins"].z)).magnitude:0} m from the ruins, {M["ruins_exit"].y - M["ruins"].y:0} m above them");
+            if (!Chapter1Foes.Collapsed)
+            {
+                Chapter1Director.Put(pl, M["crypt_out"] + Vector3.up * 0.2f);
+                yield return Wait(0.8f);
+                yield return Walk(M["crypt_door"] + Vector3.forward * 1.5f, 6f, 0.3f);
+                yield return Wait(2f);
+                Log($"fort: in by the ruins inside={Chapter1Foes.Inside} collapsed={Chapter1Foes.Collapsed} (expected False: still in the first room)");
+                Chapter1Director.Put(pl, o + new Vector3(0f, 0.2f, 21f));
+                yield return Wait(1.5f);
+                Log($"fort: past the first room: collapsed={Chapter1Foes.Collapsed} (expected True) stones shown={Chapter1Places.CryptRubbleIn != null && Chapter1Places.CryptRubbleIn.activeSelf}");
+                yield return View("101_derrumbe", o + new Vector3(0f, 2.2f, 21f), o + new Vector3(0f, 1.2f, 14f));
+            }
+            else if (Chapter1Foes.Inside != "crypt")
+            {
+                // the way in has fallen already: in by the mountain
+                Chapter1Director.Put(pl, M["crypt2_out"] + Vector3.up * 0.2f);
+                yield return Wait(0.8f);
+                yield return Walk(M["crypt2_door"], 5f, 0.3f);
+                yield return Wait(2f);
+                Log($"fort: the ruins' way fell before: in by the mountain inside={Chapter1Foes.Inside} (expected crypt)");
+            }
+            Chapter1Director.Put(pl, o + new Vector3(0f, 0.2f, 19f));
+            yield return Wait(0.6f);
+            yield return Walk(M["crypt_exit"], 5f, 0.3f);
+            yield return Wait(1.5f);
+            Log($"fort: back to the stair: inside={Chapter1Foes.Inside} (expected crypt) stopped at {(pl.transform.position - o).z:0.0} m (expected > 16)");
+            if (!Q.Has("lord_down"))
+            {
+                var hall = G("crypt_hall"); var room = G("crypt_room");
+                if (hall != null) Down(hall); if (room != null) Down(room);
+                yield return Wait(4.5f);
+                Down(G("crypt_lord"));
+            }
+            yield return Wait(4f);
+            Log($"fort: the slab behind the tomb solid={Chapter1Places.CryptSlabCol != null && Chapter1Places.CryptSlabCol.enabled} (expected False)");
+            Chapter1Director.Put(pl, o + new Vector3(-2.6f, 0.2f, 52.8f));
+            yield return Wait(0.5f);
+            yield return Walk(o + new Vector3(0f, 0f, 57f), 4f, 0.5f);
+            yield return Walk(o + new Vector3(0f, 0f, 66f), 4f, 0.5f);
+            Log($"fort: through the gap behind the tomb={walked} now at {(pl.transform.position - o).z:0} m");
+            {
+                // falling in there: one comes back inside, by the fallen stones
+                var D = Chapter1Director.Instance;
+                if (D != null)
+                {
+                    pl.Health.TakeDamage(pl.Health.Max * 2f);
+                    yield return Wait(1.5f);
+                    bool down = D.Down;
+                    D.Respawn();
+                    yield return Wait(1f);
+                    Vector3 r = pl.transform.position - o;
+                    Log($"fort: fell in the fort: down={down} came back inside={Chapter1Foes.Inside} (expected crypt) at {r.z:0.0} m into it (expected ~19.5, past the stones), last rest was {(D.RestSpot - o).magnitude:0} m away");
+                    pl.Health.Heal(pl.Health.Max);
+                }
+            }
+            // the hall of pillars and its ghosts; what the trident does to them
+            Chapter1Director.Put(pl, o + new Vector3(0f, 0.2f, 72f));
+            yield return Wait(1.5f);
+            var h2 = G("crypt_hall2"); var bk = G("crypt_barracks");
+            Log($"fort: deep ghosts {(h2 != null ? h2.Foes.Count : 0) + (bk != null ? bk.Foes.Count : 0)} (expected 5)");
+            yield return View("102_sala_columnas", o + new Vector3(11f, 3.2f, 72f), o + new Vector3(-4f, 1f, 88f));
+            yield return View("103_cuartel", o + new Vector3(41.5f, 3f, 81.5f), o + new Vector3(52f, 1f, 95f));
+            yield return View("104_cueva_montana", o + new Vector3(40f, 3f, 123f), o + new Vector3(52f, 1.5f, 146f));
+            Fighter gh = h2 != null && h2.Foes.Count > 0 ? h2.Foes[0] : null;
+            if (gh != null)
+            {
+                var keep = pl.CurrentWeapon != null ? pl.CurrentWeapon.Stats : WeaponLibrary.Spear;
+                var tw = WeaponFactory.Create(WeaponLibrary.PoseidonTrident); pl.Equip(tw);
+                yield return Wait(0.3f);
+                yield return View("108_tridente_nuevo", tw.transform.position + pl.transform.right * 0.9f + Vector3.up * 0.35f, tw.transform.position + tw.transform.forward * 0.9f);
+                float h0 = gh.Health.Current; gh.ReceiveHit(pl, 20f, AttackType.Light, pl.transform.forward); float dT = h0 - gh.Health.Current;
+                float sGhost = Fighter.HitScale != null ? Fighter.HitScale(pl, gh) : 1f, sLiving = Fighter.HitScale != null ? Fighter.HitScale(pl, pl) : 1f;
+                var tw2 = pl.CurrentWeapon; pl.DropWeapon(Vector3.zero); if (tw2 != null) Destroy(tw2.gameObject);
+                pl.Equip(WeaponFactory.Create(keep));
+                var gh2 = h2.Foes.Count > 1 ? h2.Foes[1] : gh;
+                h0 = gh2.Health.Current; gh2.ReceiveHit(pl, 20f, AttackType.Light, pl.transform.forward); float dS = h0 - gh2.Health.Current;
+                Log($"fort: a ghost hit for 20 with the trident lost {dT:0.0}, with the {keep.Name} {dS:0.0} (expected x1.5: {dT / Mathf.Max(0.01f, dS):0.00}); scale on a ghost {sGhost:0.0}, on the living {sLiving:0.0}");
+            }
+            if (h2 != null) Down(h2); if (bk != null) Down(bk);
+            yield return Wait(0.5f);
+            // out on the mountain
+            Chapter1Director.Put(pl, M["crypt_in2"]);
+            yield return Wait(0.8f);
+            yield return Walk(M["crypt_exit2"], 6f, 0.3f);
+            yield return Wait(2f);
+            Vector3 ex = M["ruins_exit"];
+            Log($"fort: up the far stair: inside={Chapter1Foes.Inside ?? "out"} (expected out) {(new Vector3(pl.transform.position.x - ex.x, 0f, pl.transform.position.z - ex.z)).magnitude:0.0} m from the mouth, grounded={pl.IsGrounded}");
+            if (!mouthShot && Chapter1Places.Marks.TryGetValue("crypt2_out", out var mo) && Chapter1Places.Marks.TryGetValue("crypt2_door", out var md))
+            {
+                mouthShot = true;
+                Vector3 away = mo - md; away.y = 0f; away.Normalize();
+                Vector3 eye = mo + away * 16f + Vector3.Cross(Vector3.up, away) * 5f; eye.y = Chapter1Land.HeightAt(eye.x, eye.z) + 4f;
+                yield return View("92_boca_montana", eye, md + Vector3.up * 1.5f);
+            }
+            cam.SnapToTarget();
+            yield return Shot("105_salida_montana");
+            Vector3 dOut = (M["crypt2_out"] - M["crypt2_door"]); dOut.y = 0f; dOut.Normalize();
+            yield return View("106_boca_montana", M["crypt2_out"] + dOut * 6f + Vector3.up * 2.5f, M["crypt2_door"] + Vector3.up * 1.5f);
+            yield return View("106b_monte_lejos", M["crypt2_out"] + dOut * 40f + Vector3.up * 14f, M["crypt2_door"]);
+            // the ruins' door: shut
+            Chapter1Director.Put(pl, M["crypt_out"] + Vector3.up * 0.2f);
+            yield return Wait(0.8f);
+            yield return Walk(M["crypt_door"] + Vector3.forward * 1.5f, 5f, 0.3f);
+            yield return Wait(1.5f);
+            Log($"fort: by the ruins' door again: inside={Chapter1Foes.Inside ?? "out"} (expected out: it fell)");
+            yield return View("107_ruinas_derrumbadas", M["crypt_out"] + Vector3.up * 2.4f + Vector3.back * 3f, M["crypt_door"] + Vector3.up * 1f);
+            // back in from the mountain, and out again
+            Chapter1Director.Put(pl, M["crypt2_out"] + Vector3.up * 0.2f);
+            yield return Wait(0.8f);
+            yield return Walk(M["crypt2_door"], 5f, 0.3f);
+            yield return Wait(2f);
+            Log($"fort: in by the mountain: inside={Chapter1Foes.Inside} (expected crypt) {(pl.transform.position - o).z:0} m into the fort");
+            Chapter1Director.Put(pl, M["crypt_in2"]);
+            yield return Wait(0.5f);
+            yield return Walk(M["crypt_exit2"], 6f, 0.3f);
+            yield return Wait(1.6f);
+            pl.Health.SetMax(hpWas, true);
+        }
+
+        /// <summary>The save: the first run does some things (quests, a rest by the hunters' fire, the clock, the blessing,
+        /// the trident in hand) and leaves; the second comes back to all of it, then reaches the end (chapter II opens).</summary>
+        /// <summary>"-ch1horse": on horseback on a slope (the rider stays over the saddle uphill and down), getting on
+        /// and off (pictures halfway), the spur, the reins, leaping off at a gallop into a roll; and the fishermen's
+        /// homes (the coliseum town's houses): in at a door, the roof hidden.</summary>
+        IEnumerator HorseRun()
+        {
+            float hpWas = pl.Health.Max; pl.Health.SetMax(6000f, true);
+            var camp = Chapter1Places.Spot("camp");
+            var h = HorseRide.Nearest(camp, 90f, 1e6f);
+            if (h == null) { Log("horse: FAIL no horse"); yield break; }
+            // a slope: rising 4 to 7 m over 20 m, nothing in the way
+            Vector3 foot = Vector3.zero, upDir = Vector3.zero; bool found = false;
+            for (int r = 40; r < 900 && !found; r += 20)
+                for (int a = 0; a < 24 && !found; a++)
+                {
+                    float ang = a * 15f * Mathf.Deg2Rad;
+                    Vector3 p = camp + new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang)) * r;
+                    for (int dd = 0; dd < 8 && !found; dd++)
+                    {
+                        Vector3 dir = Quaternion.Euler(0f, dd * 45f, 0f) * Vector3.forward;
+                        float y0 = Chapter1Land.HeightAt(p.x, p.z), y1 = Chapter1Land.HeightAt(p.x + dir.x * 20f, p.z + dir.z * 20f), ym = Chapter1Land.HeightAt(p.x + dir.x * 10f, p.z + dir.z * 10f);
+                        if (y0 < 2f || y1 - y0 < 4f || y1 - y0 > 7f || Mathf.Abs(ym - (y0 + y1) * 0.5f) > 1f) continue;
+                        if (Physics.CheckCapsule(OnGround(p.x, p.z, 1f), OnGround(p.x + dir.x * 20f, p.z + dir.z * 20f, 1.6f), 1.2f, Ragdoll.WorldMask, QueryTriggerInteraction.Ignore)) continue;
+                        foot = p; upDir = dir; found = true;
+                    }
+                }
+            Log($"horse: a slope found={found} at {foot} rising {(found ? Chapter1Land.HeightAt(foot.x + upDir.x * 20f, foot.z + upDir.z * 20f) - Chapter1Land.HeightAt(foot.x, foot.z) : 0f):0.0} m over 20 m");
+            if (!found) { foot = camp + new Vector3(0f, 0f, -40f); upDir = Vector3.forward; }
+            // the horse at the foot, the rider beside it on its left
+            h.transform.SetPositionAndRotation(OnGround(foot.x, foot.z, 0f), Quaternion.LookRotation(-upDir));
+            Vector3 left = -Vector3.Cross(Vector3.up, upDir);
+            Chapter1Director.Put(pl, OnGround(foot.x + left.x * 1.3f, foot.z + left.z * 1.3f));
+            pl.SetSheathed(true, true);
+            yield return Wait(1f);
+            cam.SnapToTarget();
+            bool up = pl.TryMount(h);
+            Log($"horse: mounted={up} from side {pl.MountSide} (expected -1: its left)");
+            foreach (var at in new[] { 0.15f, 0.5f, 0.8f })
+            {
+                while (pl.MountAnim < at) yield return null;
+                Time.timeScale = 0f; yield return Shot("h01_subir_" + (int)(at * 100)); Time.timeScale = 1f;
+            }
+            while (pl.MountAnim < 1f) yield return null;
+            // how far the rider's hips are from over the saddle, along the horse (the rider in its neck: the bug)
+            var poser = pl.GetComponentInChildren<Gladiator.Character.HumanoidPoser>();
+            var rig = pl.GetComponentInChildren<Gladiator.Character.HumanoidRig>();
+            float Off()
+            {
+                Vector3 hips = rig.Bones[Gladiator.Character.SomaSkeleton.Hips].position;
+                Vector3 saddle = h.transform.position + h.transform.up * h.SaddleY;
+                Vector3 fw = h.Forward;
+                return Vector3.Dot(hips - saddle, fw);
+            }
+            float flat = Off();
+            float upMax = 0f, downMax = 0f, tilt = 0f;
+            for (float t = 0f; t < 3f; t += Time.deltaTime) { pl.Move(upDir); upMax = Mathf.Max(upMax, Mathf.Abs(Off() - flat)); tilt = Mathf.Max(tilt, Mathf.Abs(Mathf.DeltaAngle(0f, h.transform.eulerAngles.x))); yield return null; }
+            pl.Move(Vector3.zero);
+            cam.SnapToTarget(); yield return Shot("h02_cuesta_arriba");
+            for (float t = 0f; t < 2.5f; t += Time.deltaTime) { pl.Move(-upDir); yield return null; }
+            for (float t = 0f; t < 2f; t += Time.deltaTime) { pl.Move(-upDir); downMax = Mathf.Max(downMax, Mathf.Abs(Off() - flat)); yield return null; }
+            cam.SnapToTarget(); yield return Shot("h03_cuesta_abajo");
+            pl.Move(Vector3.zero);
+            Log($"horse: rider over the saddle: flat {flat:0.00} m, off by up to {upMax:0.00} m uphill and {downMax:0.00} m downhill (expected < 0.15), the horse leaned up to {tilt:0} deg");
+            yield return Wait(1.5f);
+            // on flat ground: the gallop, then the spur
+            var road = camp + new Vector3(0f, 0f, -45f);
+            pl.Dismount(); yield return Wait(0.8f);
+            h.transform.SetPositionAndRotation(OnGround(road.x, road.z, 0f), Quaternion.LookRotation(Vector3.forward));
+            Chapter1Director.Put(pl, OnGround(road.x - 1.3f, road.z));
+            yield return Wait(0.5f);
+            pl.TryMount(h);
+            while (pl.MountAnim < 1f) yield return null;
+            Vector3 runDir = Vector3.back;
+            pl.Spur = false;
+            for (float t = 0f; t < 3f; t += Time.deltaTime) { pl.Move(runDir); yield return null; }
+            float gallop = pl.RideSpeedNow;
+            cam.SnapToTarget(); yield return Shot("h04_galope_riendas");
+            pl.Spur = true;
+            for (float t = 0f; t < 2.5f; t += Time.deltaTime) { pl.Move(runDir); yield return null; }
+            float spur = pl.RideSpeedNow;
+            cam.SnapToTarget(); yield return Shot("h05_galope_tendido");
+            Log($"horse: gallop {gallop:0.0} m/s, spurred {spur:0.0} m/s (expected {Fighter.GallopSpeed:0.0} and {Fighter.SpurSpeed:0.0})");
+            pl.Spur = false;
+            // armed: the spur does nothing
+            pl.SetSheathed(false, true); yield return Wait(0.3f);
+            // (the player's controller decides that; here: the weapon drawn, the prompt says no spur)
+            pl.SetSheathed(true, true);
+            // leaping off at a gallop
+            Vector3 before = pl.transform.position;
+            pl.LeapOff();
+            Log($"horse: leapt off: mounted={pl.Mounted != null} (expected False) state {pl.State} (expected Dodge)");
+            yield return Wait(0.12f); cam.SnapToTarget(); Time.timeScale = 0f; yield return Shot("h06_saltar_rodando_a"); Time.timeScale = 1f;
+            yield return Wait(0.25f); cam.SnapToTarget(); Time.timeScale = 0f; yield return Shot("h07_saltar_rodando_b"); Time.timeScale = 1f;
+            yield return Wait(1.5f);
+            Log($"horse: after the roll: state {pl.State} alive={pl.IsAlive} grounded={pl.IsGrounded} {(pl.transform.position - before).magnitude:0.0} m from where he leapt, {pl.transform.position.y - Chapter1Land.HeightAt(pl.transform.position.x, pl.transform.position.z):0.00} m over the ground");
+            // getting down slowly
+            var h2 = HorseRide.Nearest(pl.transform.position, 30f);
+            if (h2 != null)
+            {
+                Chapter1Director.Put(pl, h2.transform.position - Vector3.Cross(Vector3.up, h2.Forward) * 1.3f + Vector3.up * 0.3f);
+                yield return Wait(0.6f);
+                pl.TryMount(h2);
+                while (pl.MountAnim < 1f) yield return null;
+                yield return Wait(0.3f);
+                pl.Dismount();
+                foreach (var at in new[] { 0.2f, 0.55f })
+                {
+                    while (pl.DismountAnim < at) yield return null;
+                    cam.SnapToTarget(); Time.timeScale = 0f; yield return Shot("h08_bajar_" + (int)(at * 100)); Time.timeScale = 1f;
+                }
+                yield return Wait(1f);
+                Log($"horse: got down: mounted={pl.Mounted != null} state {pl.State} {(pl.transform.position - h2.transform.position).magnitude:0.0} m from the horse");
+            }
+            // the fishermen's homes
+            {
+                var homes = Chapter1Places.PortHomes;
+                int ground = 0, two = 0; foreach (var hm in homes) { if (hm.Floor == 0) ground++; else two++; }
+                Log($"port homes: {homes.Count} storeys, {ground} houses, {two} upper floors; doors {Chapter1Places.PortDoors.FindAll(d => d != null).Count}");
+                var po = Chapter1Places.Spot("port");
+                yield return View("h09_puerto_casas", po + new Vector3(-10f, 22f, -40f), po + new Vector3(-20f, 0f, 8f));
+                Gladiator.Town.HouseInterior pick = null;
+                foreach (var hm in homes) if (hm.Floor == 0 && hm.Lot != null && hm.Lot.Large) { pick = hm; break; }
+                if (pick == null) foreach (var hm in homes) if (hm.Floor == 0) { pick = hm; break; }
+                if (pick != null && pick.Door != null)
+                {
+                    Vector3 dc = pick.Door.Center, outw = pick.Lot.Front;
+                    Chapter1Director.Put(pl, dc + outw * 3f + Vector3.up * 0.4f);
+                    yield return Wait(1f);
+                    yield return Walk(dc - outw * 2.5f, 6f, 0.5f);
+                    yield return Wait(0.6f);
+                    var T = Chapter1Things.Instance;
+                    Log($"port homes: walked in={walked} door open={pick.Door.IsOpen} inside={pick.Contains(pl.transform.position)} room {pick.RoomAt(pl.transform.position)} roof hidden={(pick.Upper != null && !pick.Upper.activeSelf)} large={pick.Lot.Large} rooms {pick.Rooms.Count} furniture {pick.Furniture.Count}");
+                    cam.SnapToTarget(); yield return Shot("h10_casa_dentro");
+                    yield return View("h11_casa_desde_arriba", pick.transform.position + Vector3.up * 9f - outw * 2f, pick.transform.position);
+                }
+                Gladiator.Town.HouseInterior up2 = null;
+                foreach (var hm in homes) if (hm.Floor == 1) { up2 = hm; break; }
+                if (up2 != null)
+                {
+                    Chapter1Director.Put(pl, up2.StairBottom + Vector3.up * 0.3f);
+                    yield return Wait(0.8f);
+                    yield return Walk(up2.StairTop, 8f, 0.5f);
+                    yield return Wait(0.3f);
+                    if (up2.Door != null) yield return Walk(up2.Door.Center - (up2.Door.Center - up2.StairTop).normalized * -1.5f, 4f, 0.5f);
+                    yield return Wait(0.6f);
+                    Log($"port homes: up the outside stair: at the top={walked} {pl.transform.position.y - up2.Lot.Center.y:0.0} m over the ground floor (expected about 3.1), inside upstairs={up2.Contains(pl.transform.position)}");
+                    cam.SnapToTarget(); yield return Shot("h12_casa_piso_alto");
+                }
+            }
+            pl.Health.SetMax(hpWas, true);
+        }
+
+        /// <summary>"-ch1probe": the fixes of the 30th of November: into the wolves' cave from every side, up the
+        /// watchtower's L-shaped stairs, the ghosts' arms left to pick up, no horse mounted through the ground from the
+        /// fort under the ruins, the horses about the land, the enemies on the compass and the conversation menu.</summary>
+        IEnumerator ProbeRun()
+        {
+            var M = Chapter1Places.Marks; var T = Chapter1Things.Instance; var Q = Chapter1Quests.Instance; var F = Chapter1Foes.Instance;
+            float hpWas = pl.Health.Max; pl.Health.SetMax(6000f, true);
+            // ---- the horses
+            {
+                var sb = new System.Text.StringBuilder();
+                foreach (var h in HorseRide.All) { if (h == null) continue; string best = "?"; float bd = 1e9f; foreach (var p in Chapter1Gen.Places) { var s = Chapter1Places.Spot(p.Id); float d = new Vector2(s.x - h.transform.position.x, s.z - h.transform.position.z).magnitude; if (d < bd) { bd = d; best = p.Id; } } sb.Append($" {best}({bd:0}m)"); }
+                Log($"probe: horses {HorseRide.All.Count} (expected 4 in the camp and 7 about):{sb}");
+                var camp = Chapter1Places.Spot("camp");
+                yield return View("p01_caballos_entrada", camp + new Vector3(-2f, 4f, -50f), camp + new Vector3(10f, 1f, -30f));
+            }
+            // ---- the cave: from straight in front, and from either side
+            {
+                Vector3 door = M["cave_door"], o = M["cave_out"];
+                Vector3 fw = door - o; fw.y = 0f; fw.Normalize();
+                Vector3 side = Vector3.Cross(Vector3.up, fw);
+                int k = 0;
+                foreach (var from in new[] { o - fw * 10f, o - fw * 6f + side * 9f, o - fw * 6f - side * 9f, o - fw * 25f })
+                {
+                    Chapter1Director.Put(pl, OnGround(from.x, from.z));
+                    yield return Wait(1f);
+                    if (k == 0) { cam.SnapToTarget(); yield return Shot("p02_cueva_acercandose"); }
+                    yield return Walk(door + fw * 2f + side * (k == 1 ? 2.3f : k == 2 ? -2.3f : 0f), 12f, 0.4f);
+                    yield return Wait(1.8f);
+                    Log($"probe: cave from approach {k}: inside={Chapter1Foes.Inside ?? "out"} (expected cave), stopped {(new Vector3(pl.transform.position.x - door.x, 0f, pl.transform.position.z - door.z)).magnitude:0.0} m from the door at height {pl.transform.position.y - door.y:0.0}");
+                    if (Chapter1Foes.Inside == null) { cam.SnapToTarget(); yield return Shot("p03_cueva_trabado_" + k); }
+                    else
+                    {
+                        Chapter1Director.Put(pl, M["cave_in"] + Vector3.up * 0.2f);
+                        yield return Wait(0.6f);
+                        yield return Walk(M["cave_exit"], 5f, 0.3f);
+                        yield return Wait(2f);
+                    }
+                    k++;
+                }
+            }
+            // ---- the watchtower: up the four L-shaped stairs, walking
+            {
+                Vector3 c1 = M["tower1"]; float b1 = M["tower1_floor"].y - 0.2f, H = Chapter1Places.TowerH, A = Chapter1Places.TowerA;
+                Chapter1Director.Put(pl, OnGround(c1.x, c1.z - A - 5f));
+                yield return Wait(1f);
+                yield return Walk(new Vector3(c1.x - 0.3f, 0f, c1.z - 2.5f), 6f, 0.6f);
+                yield return Walk(new Vector3(c1.x - 3.3f, 0f, c1.z - 2.6f), 5f, 0.5f);
+                for (int k = 0; k < 4; k++)
+                {
+                    var R = Quaternion.Euler(0f, 180f * k, 0f);
+                    Vector3 landing = R * new Vector3(-3.3f, 0f, 3.2f), off = R * new Vector3(2.2f, 0f, 3.3f), next = R * new Vector3(3.3f, 0f, 2.4f);
+                    yield return Walk(new Vector3(c1.x + landing.x, 0f, c1.z + landing.z), 7f, 0.45f);
+                    Log($"probe: tower stair {k + 1}: landing={walked} height {pl.transform.position.y - b1:0.0} (expected {(k + 0.5f) * H:0.0})");
+                    yield return Walk(new Vector3(c1.x + off.x, 0f, c1.z + off.z), 7f, 0.45f);
+                    yield return Wait(0.3f);
+                    Log($"probe: tower stair {k + 1}: off onto the floor={walked} height {pl.transform.position.y - b1:0.0} (expected {(k + 1) * H:0.0})");
+                    cam.SnapToTarget(); yield return Shot("p04_torre_piso" + (k + 1));
+                    if (k < 3) yield return Walk(new Vector3(c1.x + next.x, 0f, c1.z + next.z), 5f, 0.45f);
+                }
+                // and down again
+                for (int k = 3; k >= 0; k--)
+                {
+                    var R = Quaternion.Euler(0f, 180f * k, 0f);
+                    Vector3 landing = R * new Vector3(-3.3f, 0f, 3.2f), off = R * new Vector3(2.2f, 0f, 3.3f), foot = R * new Vector3(-3.3f, 0f, -2.6f);
+                    yield return Walk(new Vector3(c1.x + off.x, 0f, c1.z + off.z), 5f, 0.45f);
+                    yield return Walk(new Vector3(c1.x + landing.x, 0f, c1.z + landing.z), 7f, 0.45f);
+                    yield return Walk(new Vector3(c1.x + foot.x, 0f, c1.z + foot.z), 7f, 0.45f);
+                    Log($"probe: tower down stair {k + 1}: at its foot={walked} height {pl.transform.position.y - b1:0.0} (expected {k * H:0.0})");
+                }
+                yield return View("p05_torre_corte", new Vector3(c1.x + 1.5f, b1 + 2f * H + 1.6f, c1.z - 3.6f), new Vector3(c1.x - 2f, b1 + H, c1.z + 2f));
+            }
+            // ---- the ruins: a ghost falls, its arms stay to be picked up
+            {
+                Vector3 ru = M["ruins"];
+                Chapter1Director.Put(pl, OnGround(ru.x, ru.z - 6f));
+                yield return Wait(2.5f);
+                Chapter1Foes.Group g = null; foreach (var gr in F.Groups) if (gr.Id.StartsWith("ghost") && gr.Foes.Count > 0 && gr.Foes[0] != null && gr.Foes[0].IsAlive) { g = gr; break; }
+                if (g == null) Log("probe: ruins: FAIL no ghost");
+                else
+                {
+                    var gh = g.Foes[0];
+                    var held = gh.CurrentWeapon;
+                    Chapter1Director.Put(pl, gh.transform.position + Vector3.back * 2.5f + Vector3.up * 0.3f);
+                    yield return Wait(0.5f);
+                    Down(g);
+                    yield return Wait(3.5f);
+                    bool there = held != null && held.gameObject != null && held.gameObject.activeInHierarchy;
+                    Log($"probe: ruins: the ghost's {(held != null ? held.Stats.Name : "nothing")} still there={there} on the ground={(there && held.OnGround)} (expected True)");
+                    if (there)
+                    {
+                        Chapter1Director.Put(pl, held.transform.position + Vector3.right * 0.6f + Vector3.up * 0.3f);
+                        yield return Wait(0.8f);
+                        bool got = pl.TryPickup(held);
+                        yield return Wait(1.5f);
+                        Log($"probe: ruins: picked it up={got} in hand={pl.CurrentWeapon?.Stats.Name} after 1.5 s (expected it)");
+                    }
+                }
+            }
+            // ---- the fort under the ruins: the horse left above the door is not to be had from below
+            {
+                var h = HorseRide.Nearest(Chapter1Places.Spot("camp"), 90f, 1e6f);
+                Vector3 o = M["crypt_origin"];
+                Vector3 below = o + new Vector3(0f, 0.2f, 21f);
+                Chapter1Director.Put(pl, below);
+                F.SetUnder(below);
+                yield return Wait(1f);
+                if (h != null) { Vector3 up = OnGround(pl.transform.position.x + 0.8f, pl.transform.position.z); h.transform.position = new Vector3(up.x, up.y - 0.3f, up.z); }
+                yield return Wait(0.3f);
+                var near = HorseRide.Nearest(pl.transform.position, 2.6f);
+                Log($"probe: crypt: a horse {(h != null ? (h.transform.position.y - pl.transform.position.y).ToString("0") : "?")} m above, the one to mount from below={(near != null)} (expected False)");
+                Chapter1Director.Put(pl, M["crypt_out"] + Vector3.up * 0.2f);
+                F.SetUnder(pl.transform.position);
+                yield return Wait(1f);
+                if (h != null) { var c = Chapter1Places.Spot("camp"); h.transform.position = OnGround(c.x + 9f, c.z - 20f, 0f); }
+            }
+            // ---- the port: its Persians as red diamonds on the compass while that is the quest followed
+            {
+                Q.Set("q_port");
+                for (int k = 0; k < 8 && Q.Tracked != "port"; k++) Q.Next();
+                Vector3 po = Chapter1Places.Spot("port");
+                Chapter1Director.Put(pl, OnGround(po.x - 60f, po.z - 30f));
+                yield return Wait(4f);
+                Log($"probe: port: following {Q.Tracked} stage {Q.Stage("port")}, enemies on the compass {Q.FoesShown} (expected some)");
+                cam.SnapToTarget();
+                yield return Shot("p06_brujula_enemigos");
+            }
+            // ---- the conversation
+            {
+                Fighter man = null;
+                var camp = Chapter1Places.Spot("camp");
+                foreach (var f in T.Folk) if (f != null && (f.transform.position - camp).magnitude < 60f && f.DisplayName.Contains("Hoplita")) { man = f; break; }
+                if (man == null) foreach (var f in T.Folk) if (f != null) { man = f; break; }
+                Chapter1Director.Put(pl, man.transform.position + man.transform.forward * 1.6f + Vector3.up * 0.3f);
+                yield return Wait(1f);
+                T.OpenTalk(man);
+                yield return Wait(0.5f);
+                Log($"probe: talk: {Chapter1Things.MenuText}");
+                cam.SnapToTarget();
+                yield return Shot("p07_dialogo");
+                var menu = ChoiceMenu.Instance;
+                foreach (var ask in new[] { "¿HAY ALGUN RUMOR", "¿QUE SABES DE LOS BANDIDOS", "¿QUE SABES DE LOS PERSAS", "¿HAY ", "¿COMO VAN" })
+                {
+                    bool ok = menu.ChooseLabel(ask);
+                    yield return Wait(0.4f);
+                    Log($"probe: talk: '{ask}' chosen={ok} -> {menu.Said}");
+                }
+                menu.ChooseLabel("¿DONDE");
+                yield return Wait(0.4f);
+                Log($"probe: talk: where: {Chapter1Things.MenuText}");
+                menu.ChooseLabel("LA CUEVA");
+                yield return Wait(0.4f);
+                Log($"probe: talk: the cave -> {menu.Said}");
+                yield return Shot("p08_dialogo_donde");
+                Vector3 p0 = pl.transform.position;
+                yield return Wait(1f);
+                Log($"probe: talk: the player stands still with the menu open: moved {(pl.transform.position - p0).magnitude:0.00} m");
+                menu.ChooseLabel("ADIOS");
+                yield return Wait(0.4f);
+                Log($"probe: talk: after goodbye menu open={menu.IsOpen} (expected False) talking with={(T.TalkingWith != null)}");
+            }
+            // ---- the blood: fewer bits now
+            {
+                Log($"probe: the blood trail bits {Chapter1Places.TrailBits}");
+                Vector3 a = OnGround(Chapter1Gen.WorldX(305f), Chapter1Gen.WorldZ(494f)), b = OnGround(Chapter1Gen.WorldX(288f), Chapter1Gen.WorldZ(492f));
+                yield return View("p09_rastro_sangre", a + (a - b).normalized * 3f + Vector3.up * 2.2f, Vector3.Lerp(a, b, 0.35f));
+                Vector3 c = OnGround(Chapter1Gen.WorldX(240f), Chapter1Gen.WorldZ(467f)), d = OnGround(Chapter1Gen.WorldX(230f), Chapter1Gen.WorldZ(456f));
+                yield return View("p10_rastro_lobos", c + (c - d).normalized * 2.5f + Vector3.up * 1.8f, Vector3.Lerp(c, d, 0.4f));
+            }
+            pl.Health.SetMax(hpWas, true);
+        }
+
+        /// <summary>"-ch1death": falls and comes back (E, and raised by a companion), plain and in armour from a chest;
+        /// the body must stand as tall as before, the arms where they were.</summary>
+        IEnumerator DeathRun()
+        {
+            var D = Chapter1Director.Instance;
+            string Body()
+            {
+                var rig = pl.GetComponentInChildren<Gladiator.Character.HumanoidRig>();
+                if (rig == null) return "no rig";
+                var b = rig.Bones; Transform r = pl.transform;
+                float Y(int i) => r.InverseTransformPoint(b[i].position).y;
+                return $"hips {Y(Gladiator.Character.SomaSkeleton.Hips):0.00} head {Y(Gladiator.Character.SomaSkeleton.Head):0.00} hands {Y(Gladiator.Character.SomaSkeleton.LeftHand):0.00}/{Y(Gladiator.Character.SomaSkeleton.RightHand):0.00} rig scale {rig.transform.lossyScale.y:0.00} under {(rig.transform.parent != null ? rig.transform.parent.name : "nothing")} rigs {pl.GetComponentsInChildren<Gladiator.Character.HumanoidRig>(true).Length} state {pl.State} hug {(pl.Hug != null)}";
+            }
+            Vector3 at = Chapter1Places.Spot("camp") + new Vector3(30f, 0.3f, -45f);
+            for (int round = 0; round < 4; round++)
+            {
+                bool dressed = round >= 2, raised = round % 2 == 1;
+                if (round == 2) Chapter1Loot.Dress(pl, new List<string> { "casco_micenico", "piel_lobo", "pectoral_cuero" });
+                Chapter1Director.Put(pl, at);
+                yield return Wait(1.5f);
+                Log($"death {round} ({(dressed ? "in armour" : "plain")}, {(raised ? "raised" : "E")}): before: {Body()}");
+                if (round == 0) { cam.SnapToTarget(); yield return Shot("95_antes"); }
+                pl.Health.TakeDamage(pl.Health.Max * 2f);
+                yield return Wait(2.5f);
+                Log($"death {round}: down={D.Down} {Body()}");
+                if (raised) D.DebugRaised(); else D.Respawn();
+                yield return Wait(2.5f);
+                Log($"death {round}: back: {Body()}");
+                cam.SnapToTarget();
+                yield return Shot("95_revivir_" + round);
+            }
+        }
+
+        IEnumerator SaveRun(bool first)
+        {
+            var Q = Chapter1Quests.Instance; var D = Chapter1Director.Instance; var S = Chapter1Saver.Instance;
+            if (Q == null || D == null || S == null) { Log("save: FAIL no saver"); yield break; }
+            Vector3 rest = Chapter1Places.Spot("hunters") + new Vector3(3f, 0.3f, 3f);
+            if (first)
+            {
+                Log($"save: first run: loaded={S.Loaded} (expected False) opened chapters {Gladiator.Progression.ChapterSave.Opened} (expected 1)");
+                foreach (var fct in new[] { "q_port", "port_free", "port_thanked", "q_trident", "ruins_seen", "crypt_found", "crypt_collapsed" }) Q.Set(fct);
+                D.RestSpot = rest;
+                // the chests: the lord's, the wolf's, a Persian camp's and one of Leonidas' camp; then again a day later
+                Ch1Thing Chest(string where) { foreach (var t in Chapter1Places.Things) if (t.Kind == "chest" && t.Where == where) return t; return null; }
+                string worn0 = string.Join(",", Chapter1Loot.Worn(pl));
+                foreach (var w in new[] { "ruins_under", "caves_under", "pcamp1", "camp", "bandits", "catacombs" }) Log($"loot: {w}: '{Chapter1Loot.Open(Chest(w), pl)}' weapons put down {Chapter1Loot.LastWeapons.Count}{(Chapter1Loot.LastWeapons.Count > 0 ? " at " + (Chapter1Loot.LastWeapons[0].transform.position - Chest(w).Pos).magnitude.ToString("0.0") + " m from it" : "")}");
+                Log($"loot: camp again at once: '{Chapter1Loot.Open(Chest("camp"), pl)}' (expected empty)");
+                Log($"loot: worn before [{worn0}] now [{string.Join(",", Chapter1Loot.Worn(pl))}] (expected the Mycenaean helmet, the pelt, the thigh and arm guards) head guard {pl.Armor.Protection(Gladiator.Character.ArmorZone.Head):0.00} drachmas {Chapter1Loot.Drachmas}");
+                Chapter1.Day = 2; Chapter1.Hour = 15.5f;
+                Log($"loot: a day later: camp '{Chapter1Loot.Open(Chest("camp"), pl)}' (expected filled again) the lord's '{Chapter1Loot.Open(Chest("ruins_under"), pl)}' (expected empty) drachmas {Chapter1Loot.Drachmas}");
+                Gladiator.Progression.Blessings.GrantArtemis(pl);
+                var tw = WeaponFactory.Create(WeaponLibrary.PoseidonTrident); tw.Relic = true; pl.Equip(tw);
+                yield return Wait(2f);
+                S.Save();
+                var c = Gladiator.Progression.ChapterSave.LoadChapter1();
+                Log($"save: written {S.Writes} times; facts {c?.Facts.Count} trident={c?.Trident} rest={c?.Rest} day {c?.Day} hour {c?.Hour:0.0} blessed={c?.Artemis} hp max {pl.Health.Max:0}");
+                {
+                    var T = Chapter1Things.Instance;
+                    var rs = T.Rumors();
+                    Chapter1Things.ForceRumor = true;
+                    Fighter man = null; foreach (var f in T.Folk) if (f != null && f.gameObject.activeInHierarchy && !f.DisplayName.Contains("Leonidas")) { man = f; break; }
+                    int r0 = T.RumorsTold;
+                    if (man != null) { T.Talk(man); yield return Wait(0.5f); if (T.RumorsTold == r0) T.Talk(man); } // the first time a Spartan may send him to the ruins
+                    Chapter1Things.ForceRumor = false;
+                    Log($"rumours: {rs.Count} that still help (expected 5 or more): {string.Join(" | ", rs.ConvertAll(x => x.Substring(0, Mathf.Min(40, x.Length))))}; {man?.DisplayName} told one={T.RumorsTold - r0 >= 1}");
+                    yield return Wait(1f);
+                }
+                // Esc > GUARDAR PARTIDA a few steps from the fire: he goes on from there
+                Vector3 here = OnGround(rest.x + 6f, rest.z + 2f);
+                Chapter1Director.Put(pl, here);
+                yield return Wait(2f);
+                int w0 = S.Writes;
+                string why = S.SaveHere();
+                c = Gladiator.Progression.ChapterSave.LoadChapter1();
+                Log($"save: by the menu: '{why ?? "saved"}' (expected saved) writes +{S.Writes - w0} (expected 1) spot {c?.Pos} {(c != null ? (c.Pos - pl.transform.position).magnitude : -1f):0.0} m from the player; rest kept {c?.Rest}");
+            }
+            else
+            {
+                yield return Wait(3f);
+                var c0 = Gladiator.Progression.ChapterSave.LoadChapter1();
+                Vector3 p = pl.transform.position; p.y = 0f; Vector3 r = c0 != null ? c0.Pos : rest; r.y = 0f;
+                Log($"save: second run: loaded={S.Loaded} (expected True) at {(p - r).magnitude:0.0} m from where he saved by the menu (expected ~0) day {Chapter1.Day} hour {Chapter1.Hour:0.0} (expected 2, ~15.5)");
+                Log($"save: quests: port={Q.Stage("port")}/2 trident={Q.Stage("trident")} (expected 1: in hand) lord={Q.Stage("lord")} collapsed={Chapter1Foes.Collapsed} done {Q.Completed} line '{Q.Line.Replace("\n", " / ")}'");
+                Log($"save: blessed={Gladiator.Progression.Blessings.Artemis} hp max {pl.Health.Max:0} in hand={pl.CurrentWeapon?.Stats.Name} fishermen out={Chapter1Things.Instance?.PortOut}");
+                Log($"save: chapters opened before the end {Gladiator.Progression.ChapterSave.Opened} (expected 1)");
+                Ch1Thing Chest(string where) { foreach (var t in Chapter1Places.Things) if (t.Kind == "chest" && t.Where == where) return t; return null; }
+                Log($"loot: kept: drachmas {Chapter1Loot.Drachmas} worn [{string.Join(",", Chapter1Loot.Worn(pl))}] chests looted {Chapter1Loot.LootedCount} (expected 6) the wolf's again '{Chapter1Loot.Open(Chest("caves_under"), pl)}' (expected empty) tower1 '{Chapter1Loot.Open(Chest("tower1"), pl)}' drachmas {Chapter1Loot.Drachmas}");
+                Vector3 me = pl.transform.position;
+                yield return View("90_botin_armadura", me + pl.transform.forward * 2.6f + Vector3.up * 1.4f, me + Vector3.up * 1.1f);
+                S.Finish();
+                var c = Gladiator.Progression.ChapterSave.LoadChapter1();
+                Log($"save: at the gates: finished={c?.Finished} chapters opened {Gladiator.Progression.ChapterSave.Opened} (expected 2) label '{Gladiator.Progression.ChapterSave.Chapter2Label}'");
+                Gladiator.Progression.ChapterSave.ClearTest();
+            }
+        }
+
+        /// <summary>What he carries: in his arms with the weapons put away, on his back / at his belt with one drawn.</summary>
+        IEnumerator CarryShots(string name)
+        {
+            var T = Chapter1Things.Instance;
+            pl.SetSheathed(true, true);
+            yield return Wait(0.6f);
+            Transform c = T.CarryShown;
+            var rig = pl.GetComponentInChildren<Gladiator.Character.HumanoidRig>();
+            float hands = -1f;
+            if (rig != null && pl.Hug != null)
+            {
+                Vector3 h = pl.Hug.position;
+                hands = Mathf.Max((rig.Bones[Gladiator.Character.SomaSkeleton.RightHand].position - (h + pl.Hug.right * pl.HugHalf)).magnitude,
+                                  (rig.Bones[Gladiator.Character.SomaSkeleton.LeftHand].position - (h - pl.Hug.right * pl.HugHalf)).magnitude);
+            }
+            Log($"carry: {T.Carrying} shown={c != null} in the arms={pl.Hug != null} hands {hands:0.00} m from their grips (expected < 0.1), chest at {T.CarryChest:0.00} m");
+            Vector3 me = pl.transform.position, f = pl.transform.forward, r = pl.transform.right;
+            yield return View(name + "_brazos", me + f * 2.4f + r * 1.2f + Vector3.up * 1.6f, me + Vector3.up * 1.05f);
+            pl.SetSheathed(false, true);
+            yield return Wait(0.6f);
+            Log($"carry: weapon drawn: shown={T.CarryShown != null} in the arms={pl.Hug != null} (expected False: on the back / at the belt)");
+            yield return View(name + "_arma", me - f * 2.2f + r * 1.4f + Vector3.up * 1.6f, me + Vector3.up * 1.05f);
+        }
+
+        bool mouthShot;
+        static Vector3 OnGround(float x, float z, float up = 0.3f) => new Vector3(x, Chapter1Land.HeightAt(x, z) + up, z);
+
+        /// <summary>The water: the waterfall the north stream is born from, the streams, the sea along the shore.</summary>
+        IEnumerator Water(System.Func<float, float, float, Vector3> P)
+        {
+            Vector3 top = Chapter1Land.FallsTop, foot = Chapter1Land.FallsFoot;
+            Vector3 back = new Vector3(Chapter1Gen.FallsUX, 0f, -Chapter1Gen.FallsUY).normalized, across = Vector3.Cross(Vector3.up, back);
+            float g = Chapter1Land.HeightAt(foot.x, foot.z);
+            Log($"water: the fall from {top.y:0.0} to {foot.y:0.0} m (drop {top.y - foot.y:0.0}, expected ~15); ground at the pool {g:0.0} (expected under the water {foot.y:0.0}); ground on the lip {Chapter1Land.HeightAt(top.x, top.z):0.0}");
+            Chapter1.Hour = 11f;
+            yield return Wait(16f); // past the opening words
+            Vector3 mid = Vector3.Lerp(top, foot, 0.5f);
+            Vector3 eye = foot - back * 34f + across * 8f; eye.y = Mathf.Max(Chapter1Land.HeightAt(eye.x, eye.z), 0f) + 4f;
+            yield return View("64_cascada", eye, mid);
+            Vector3 eye2 = foot - back * 16f - across * 7f; eye2.y = Mathf.Max(Chapter1Land.HeightAt(eye2.x, eye2.z), 0f) + 2f;
+            yield return View("65_cascada_cerca", eye2, mid + Vector3.down * 3f);
+            Vector3 eye3 = foot - back * 90f + across * 30f; eye3.y = Mathf.Max(Chapter1Land.HeightAt(eye3.x, eye3.z), 0f) + 22f;
+            yield return View("66_cascada_lejos", eye3, foot + back * 6f);
+            yield return View("67_arroyo", P(470, 380, 6f), P(500, 381, 0f));
+            yield return View("68_arroyo_sur", P(600, 545, 7f), P(625, 534, 0f));
+            yield return View("69_costa", P(1000, 270, 14f), P(1035, 300, 0f));
+            yield return View("70_puerto_agua", P(944, 246, 40f), P(976, 220, 0f));
+            yield return View("71_playa", P(990, 650, 6f), P(1030, 660, 0f));
+        }
+
+        IEnumerator Ride(string label, params string[] roads)
+        {
+            riding = true;
+            yield return Run(label, roads);
+            riding = false;
+        }
+        bool riding;
+
+        IEnumerator Run(string label, params string[] roads)
+        {
+            // each road from where it meets the one before to where it meets the next
+            var lines = new List<List<float[]>>();
+            foreach (var id in roads)
+                foreach (var r in Chapter1Gen.Roads)
+                    if (r.Id == id.TrimStart('-')) { var l = Chapter1Gen.Line(r.Pts); if (id.StartsWith("-")) l.Reverse(); lines.Add(l); }
+            int Near(List<float[]> l, float[] q) { int b = 0; float bd = 1e9f; for (int i = 0; i < l.Count; i++) { float d = (l[i][0] - q[0]) * (l[i][0] - q[0]) + (l[i][1] - q[1]) * (l[i][1] - q[1]); if (d < bd) { bd = d; b = i; } } return b; }
+            for (int i = 0; i + 1 < lines.Count; i++)
+            {
+                var a = lines[i]; var b = lines[i + 1];
+                int cut = Near(a, b[0]), from = Near(b, a[a.Count - 1]);
+                float da = Mathf.Abs(a[cut][0] - b[0][0]) + Mathf.Abs(a[cut][1] - b[0][1]), db = Mathf.Abs(b[from][0] - a[a.Count - 1][0]) + Mathf.Abs(b[from][1] - a[a.Count - 1][1]);
+                if (da <= db) a.RemoveRange(cut + 1, a.Count - cut - 1); else b.RemoveRange(0, from);
+            }
+            var way = new List<Vector2>();
+            foreach (var l in lines) foreach (var q in l) way.Add(new Vector2(Chapter1Gen.WorldX(q[0]), Chapter1Gen.WorldZ(q[1])));
+            Vector3 s = new Vector3(way[0].x, 0f, way[0].y); s.y = Chapter1Land.HeightAt(s.x, s.z) + 0.2f;
+            Chapter1Director.Put(pl, s);
+            yield return Wait(0.5f);
+            float speed = pl.MoveSpeed;
+            if (riding) { Time.timeScale = 3f; speed = Fighter.GallopSpeed; } else { pl.MoveSpeed = 12f; Time.timeScale = 4f; }
+            float walkSpeed = riding ? pl.MoveSpeed : speed, leanMax = 0f;
+            float t0 = Time.time, real = 0f, worst = 0f, off = 0f, len = 0f, stuck = 0f, sink = 0f, air = 0f, hi = -99f, lo = 999f;
+            int frames = 0, stops = 0, k = 1, back0 = Chapter1Director.Instance.PutBack;
+            Vector3 last = pl.transform.position;
+            while (k < way.Count && Time.time - t0 < 700f)
+            {
+                Vector3 p = pl.transform.position, to = new Vector3(way[k].x - p.x, 0f, way[k].y - p.z);
+                if (to.magnitude < (riding ? 6f : 3.5f)) { k++; continue; }
+                pl.Move(to.normalized); pl.SetFacing(to);
+                yield return null;
+                frames++; real += Time.unscaledDeltaTime; worst = Mathf.Max(worst, Time.unscaledDeltaTime);
+                p = pl.transform.position;
+                p.y -= pl.RideLift;
+                if (riding && pl.Mounted != null) leanMax = Mathf.Max(leanMax, Mathf.Abs(Mathf.DeltaAngle(0f, pl.Mounted.transform.eulerAngles.x)));
+                float g = Chapter1Land.HeightAt(p.x, p.z);
+                sink = Mathf.Min(sink, p.y - g); off = Mathf.Max(off, p.y - g); hi = Mathf.Max(hi, p.y); lo = Mathf.Min(lo, p.y);
+                if (!pl.IsGrounded) air += Time.deltaTime;
+                Vector3 m = p - last; m.y = 0f; len += m.magnitude; last = p;
+                if (m.magnitude < Time.deltaTime * 2f) stuck += Time.deltaTime; else stuck = 0f;
+                if (stuck > 1.5f) { stops++; stuck = 0f; Log($"{label}: STUCK at px ({Chapter1Gen.PixelX(p.x):0},{Chapter1Gen.PixelY(p.z):0}) y {p.y:0.0}"); Vector3 n = new Vector3(way[Mathf.Min(k + 2, way.Count - 1)].x, 0f, way[Mathf.Min(k + 2, way.Count - 1)].y); n.y = Chapter1Land.HeightAt(n.x, n.z) + 0.3f; Chapter1Director.Put(pl, n); last = n; k = Mathf.Min(k + 3, way.Count); }
+            }
+            pl.Move(Vector3.zero);
+            Time.timeScale = 1f; pl.MoveSpeed = walkSpeed;
+            if (riding) Log($"{label}: the horse leaned up to {leanMax:0} deg, still mounted={pl.Mounted != null}");
+            Log($"{label}: done={k >= way.Count} {len:0} m, at a run ({speed:0.0} m/s) {len / speed / 60f:0.0} min = {len / speed * Chapter1.MinutesPerSecond / 60f:0.0} h of the day; heights {lo:0}..{hi:0} m; stuck {stops} (expected 0), put back {Chapter1Director.Instance.PutBack - back0} (expected 0), deepest {sink:0.00} m, highest over the ground {off:0.00} m, in the air {air:0.0} s; {frames / Mathf.Max(0.01f, real):0} fps mean, worst frame {worst * 1000f:0} ms");
+        }
+
+        IEnumerator Start()
+        {
+            yield return Wait(1.5f);
+            float t0 = Time.realtimeSinceStartup;
+            Chapter1.StartOffline();
+            while (Chapter1Director.Instance == null && Time.realtimeSinceStartup - t0 < 60f) yield return null;
+            yield return Wait(3f);
+            var boot = FindAnyObjectByType<ArenaBootstrap>();
+            pl = boot != null ? boot.Player : null;
+            cam = FindAnyObjectByType<ArenaCamera>();
+            if (pl == null || cam == null) { Log("FAIL no player"); Application.Quit(1); yield break; }
+            Log($"loaded in {Time.realtimeSinceStartup - t0:0.0} s; player at {pl.transform.position}, ground {Chapter1Land.HeightAt(pl.transform.position.x, pl.transform.position.z):0.00}, grounded={pl.IsGrounded} full tiles {Chapter1Land.Instance.FullTiles}");
+            yield return Wait(10f);
+            Log($"after a while: at {pl.transform.position} grounded={pl.IsGrounded}");
+            yield return Shot("01_campamento");
+            foreach (var c in FindObjectsByType<PlayerController>(FindObjectsSortMode.None)) c.enabled = false;
+            Chapter1.Hour = 10f;
+            Vector3 P(float px, float py, float up) { float x = Chapter1Gen.WorldX(px), z = Chapter1Gen.WorldZ(py); return new Vector3(x, Mathf.Max(0f, Chapter1Land.HeightAt(x, z)) + up, z); }
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1death") >= 0) { yield return DeathRun(); Log("DONE"); Application.Quit(0); yield break; }
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1probe") >= 0) { yield return ProbeRun(); Log("DONE"); Application.Quit(0); yield break; }
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1horse") >= 0) { yield return HorseRun(); Log("DONE"); Application.Quit(0); yield break; }
+            // saving the chapter: a first run plays a little and leaves, a second one goes on from there
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1save1") >= 0) { yield return SaveRun(true); Log("DONE"); Application.Quit(0); yield break; }
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1save2") >= 0) { yield return SaveRun(false); Log("DONE"); Application.Quit(0); yield break; }
+            // the water (alone with -ch1water)
+            {
+                yield return Water(P);
+                if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1water") >= 0) { Log("DONE"); Application.Quit(0); yield break; }
+                if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1port") >= 0) { yield return PortRaid(); Log("DONE"); Application.Quit(0); yield break; }
+                if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1crypt") >= 0) { yield return DeepFort(); yield return DeepFort(); Log("DONE"); Application.Quit(0); yield break; }
+                if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1artemis") >= 0) { yield return PortRaid(); yield return Towers(); yield return Artemis(); Log("DONE"); Application.Quit(0); yield break; }
+            }
+            // Leonidas' tent: from which sides one can walk in, and how it looks from inside
+            {
+                Vector3 tent = Chapter1Places.Spot("camp") + new Vector3(0f, 0f, 34f);
+                int ways = 0;
+                foreach (var d in new[] { Vector3.right, Vector3.left, Vector3.forward, Vector3.back })
+                {
+                    Chapter1Director.Put(pl, tent + d * 9f + Vector3.up * 0.2f);
+                    yield return Wait(0.3f);
+                    float best = 99f;
+                    for (float t = 0f; t < 3.2f; t += Time.deltaTime) { pl.Move(-d); pl.SetFacing(-d); yield return null; Vector3 q = pl.transform.position - tent; q.y = 0f; best = Mathf.Min(best, q.magnitude); if (best < 1f) break; }
+                    pl.Move(Vector3.zero);
+                    if (best < 1.2f) { ways++; cam.SnapToTarget(); yield return Wait(0.5f); yield return Shot("22_dentro_tienda_" + ways); }
+                    Log($"tent from {d}: got to {best:0.0} m of its middle");
+                }
+                Log($"tent: ways in {ways} (expected 1 or 2)");
+                Vector3 u = Vector3.up * 2.2f;
+                yield return View("23_tienda_este", tent + new Vector3(9f, 2.4f, 3f), tent + u);
+                yield return View("24_tienda_oeste", tent + new Vector3(-9f, 2.4f, -3f), tent + u);
+                yield return View("25_tienda_dentro", tent + new Vector3(0f, 1.8f, 0f), tent + new Vector3(3f, 2f, 3f));
+            }
+            yield return Camp();
+            yield return Foes();
+            yield return Quests();
+            yield return PortRaid();
+            yield return Towers();
+            yield return Artemis();
+            yield return DeepFort();
+            bool quick = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1quick") >= 0;
+            if (!quick) {
+            yield return View("02_vista_norte_sur", P(588, 120, 150f), P(588, 520, 0f));
+            yield return View("03_salida_del_paso", P(588, 214, 26f), P(576, 300, 0f));
+            yield return View("04_santuario", P(660, 302, 18f), P(648, 286, 4f));
+            yield return View("05_ruinas", P(258, 280, 30f), P(236, 262, 3f));
+            yield return View("07b_bandidos_alto", P(280, 572, 34f), P(262, 556, 2f));
+            yield return View("08_refugiados", P(506, 500, 26f), P(492, 486, 1f));
+            yield return View("09_aldea", P(690, 494, 34f), P(672, 474, 1f));
+            yield return View("10_puerto", P(944, 246, 40f), P(976, 220, 0f));
+            yield return View("11_torres", P(884, 496, 14f), P(899, 486, 9f));
+            yield return View("12_puertas_beocia", P(588, 598, 16f), P(588, 616, 5f));
+            yield return View("13_tebas", P(588, 640, 46f), P(588, 702, 8f));
+            yield return View("14_acantilados", P(1066, 452, 30f), P(1040, 540, 4f));
+            Chapter1.Hour = 12.5f;
+            yield return View("15_mirador_este", P(350, 373, 3f), P(620, 520, 0f));
+            yield return View("19_campamento_desde_fuera", P(600, 232, 14f), P(588, 190, 12f));
+            yield return View("20_montana", P(322, 350, 40f), P(300, 300, 10f));
+            yield return View("16_desde_arriba", P(588, 560, 900f), P(588, 380, 0f));
+            cam.SnapToTarget();
+
+            yield return Run("COLINAS", "center", "thebes");
+            yield return Run("MONTAÑA", "center", "westlink", "-cut2", "west", "thebes");
+            yield return Run("MONTAÑA POR LAS RUINAS", "center", "westlink", "-cut1", "-west", "ruinsway");
+            yield return Run("DE LAS RUINAS A TEBAS", "west", "thebes");
+            yield return Run("COSTA", "center", "eastlink", "east", "thebes");
+            foreach (var id in new[] { "cut1", "cut2", "cut2b", "banditway", "sanctway", "cut3", "cut4", "villageway", "village2", "refway", "refway2", "towerway" }) yield return Run("ATAJO " + id, id);
+
+            }
+            // on horseback: from the camp to the gates of Thebes, and the mountain road, at a gallop
+            var horse = HorseRide.Nearest(Chapter1Places.Spot("camp"), 70f, 1e6f);
+            Log($"horse in the camp={horse != null} (expected True)");
+            if (horse != null)
+            {
+                Chapter1Director.Put(pl, horse.transform.position + horse.transform.right * 1.6f + Vector3.up * 0.2f);
+                yield return Wait(0.6f);
+                bool up = pl.TryMount(horse);
+                Log($"mounted={up} (expected True)");
+                yield return Wait(0.5f);
+                yield return Shot("21_caballo");
+                yield return Ride("COLINAS A CABALLO", "center", "thebes");
+                yield return Ride("MONTAÑA A CABALLO", "westlink", "-cut2", "west");
+                yield return Ride("COSTA A CABALLO", "eastlink", "east", "thebes");
+                // getting down on steep slopes (the mountain side, the hills, the coast's banks)
+                var L = Chapter1Land.Land;
+                int tried = 0, good = 0;
+                for (int k = 0; k < 4000 && tried < 6; k++)
+                {
+                    float px = 120f + (k * 37 % 900), py = 120f + (k * 53 % 600);
+                    float sl = L.Slope(px, py);
+                    if (sl < 0.42f || sl > 0.75f || Chapter1Gen.CoastX(py) - px < 8f) continue;
+                    if (pl.Mounted == null) { var h2 = HorseRide.Nearest(pl.transform.position, 6f); if (h2 == null || !pl.TryMount(h2)) break; }
+                    Chapter1Director.Put(pl, P(px, py, 0.3f));
+                    yield return Wait(0.7f);
+                    pl.Dismount();
+                    yield return Wait(1f);
+                    tried++;
+                    Vector3 q = pl.transform.position;
+                    float over = q.y - Chapter1Land.HeightAt(q.x, q.z);
+                    bool ok = over > -0.2f && over < 0.8f && pl.IsGrounded;
+                    if (ok) good++;
+                    Log($"steep dismount {tried} at px ({px:0},{py:0}) slope {Mathf.Atan(sl) * Mathf.Rad2Deg:0} deg: feet {over:0.00} m over the ground, grounded={pl.IsGrounded} ok={ok}");
+                    if (tried == 1) yield return Shot("26_bajar_en_cuesta");
+                    var h3 = HorseRide.Nearest(q, 6f);
+                    if (h3 != null) { yield return Wait(0.3f); pl.TryMount(h3); }
+                }
+                Log($"steep dismounts: {good}/{tried} on their feet (expected all)");
+                for (float t = 0f; t < 3f && pl.RideSpeedNow > 0.5f; t += Time.deltaTime) { pl.Move(Vector3.zero); yield return null; }
+                pl.Dismount();
+                yield return Wait(0.8f);
+                float gy = Chapter1Land.HeightAt(pl.transform.position.x, pl.transform.position.z);
+                Log($"dismounted: feet {pl.transform.position.y - gy:0.00} m over the ground (expected about 0), grounded={pl.IsGrounded}");
+                // and on a steep side
+                Chapter1Director.Put(pl, P(318, 300, 0.4f));
+                yield return Wait(0.5f);
+            }
+            // off the land: the sea, the edge
+            Chapter1Director.Put(pl, P(976, 250, 0.5f));
+            yield return Wait(1.2f);
+            int b0 = Chapter1Director.Instance.PutBack;
+            pl.MoveSpeed = 9f;
+            for (float t = 0f; t < 14f && Chapter1Director.Instance.PutBack == b0; t += Time.deltaTime) { pl.Move(Vector3.right); pl.SetFacing(Vector3.right); yield return null; }
+            pl.Move(Vector3.zero);
+            Log($"into the sea: put back={Chapter1Director.Instance.PutBack > b0} (expected True)");
+            Log($"places found: {Chapter1Director.Instance.Found.Count}: {string.Join(", ", Chapter1Director.Instance.Found)}");
+            // the gate of Thebes
+            Chapter1Director.Put(pl, Chapter1Places.ThebesGate + new Vector3(0f, 0.3f, 9f));
+            pl.SetFacing(Vector3.back);
+            yield return Wait(2f);
+            var hud = FindAnyObjectByType<GameHUD>();
+            Log($"gate prompt: {(hud != null ? hud.PromptOverride : "-")}");
+            yield return Shot("18_puerta_tebas");
+            Log("DONE");
+            Application.Quit(0);
+        }
+    }
+}

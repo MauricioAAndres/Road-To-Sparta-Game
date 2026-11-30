@@ -1,0 +1,1365 @@
+using System.Collections;
+using System.Collections.Generic;
+using Gladiator.Combat;
+using Gladiator.Core;
+using Gladiator.PS2Style;
+using Gladiator.UI;
+using UnityEngine;
+
+namespace Gladiator.Arena
+{
+    /// <summary>
+    /// What one does with E in chapter I: open a chest (empty for now: the loot comes later), lie down on a bed in a tent of
+    /// the camp to sleep (the hours go by and the wounds close), sit on a bench, talk with the men of Leonidas' camp. It
+    /// also puts those men there: Spartans by the fires, at the gate and before Leonidas' tent, and allied Thespians.
+    /// </summary>
+    public class Chapter1Things : MonoBehaviour
+    {
+        public static Chapter1Things Instance { get; private set; }
+        public const float Reach = 1.7f, TalkReach = 2.6f;
+        Fighter player; GameHUD hud;
+        bool online, prompted, busy;
+        public readonly List<Fighter> Folk = new List<Fighter>();
+        readonly Dictionary<Fighter, string> said = new Dictionary<Fighter, string>();
+        readonly Dictionary<Fighter, string> kinds = new Dictionary<Fighter, string>();
+        /// <summary>Lysias, the hunter the wolves dragged into their cave (lying there, for the quest).</summary>
+        public Fighter Body { get; private set; }
+        public int Slept { get; private set; }
+
+        static readonly string[] SpartanLines =
+        {
+            "QUE LOS DIOSES GUIEN TU CAMINO, MENSAJERO.",
+            "TEBAS ESTA AL SUR. TRES CAMINOS LLEVAN A ELLA: LA MONTAÑA, LAS COLINAS Y LA COSTA.",
+            "NO TE FIES DEL CAMINO DE LA MONTAÑA: HAY BANDIDOS, Y PERSAS ACAMPADOS JUNTO A EL.",
+            "DICEN QUE EN LAS RUINAS MICENICAS VAGAN LAS SOMBRAS DE LOS ANTIGUOS. NO LAS GOLPEES SI NO QUIERES QUE TE SIGAN.",
+            "UNOS CAZADORES ACAMPAN JUNTO AL CAMINO DE LA MONTAÑA, BAJANDO DEL PASO. PARECIAN PREOCUPADOS.",
+            "EN LAS COLINAS DEL SUR HAY UN CAMPO DE REFUGIADOS. HUYEN DE LOS BANDIDOS DE LA MONTAÑA.",
+            "EN LA CUEVA BAJO EL MONTE AULLAN LOBOS. UNO DE ELLOS ES MAS GRANDE QUE UN TERNERO.",
+            "SI ESTAS HERIDO, DUERME EN UNA TIENDA. MAÑANA SERA OTRO DIA.",
+            "HAY CABALLOS JUNTO A LA ENTRADA. LLEGARAS ANTES A TEBAS.",
+        };
+        static readonly string[] AllyLines =
+        {
+            "LOS TESPIOS NOS QUEDAMOS CON LEONIDAS. LO QUE EL DECIDA, LO DECIDIMOS NOSOTROS.",
+            "SETECIENTOS HEMOS VENIDO DE TESPIAS. NINGUNO SE IRA.",
+            "VE CON CUIDADO, ESPARTANO. LOS CAMINOS ESTAN LLENOS DE PERSAS.",
+        };
+
+        public static Chapter1Things Attach(GameObject host, Fighter p, GameHUD h, bool online)
+        {
+            var c = host.AddComponent<Chapter1Things>();
+            c.player = p; c.hud = h; c.online = online;
+            Instance = c;
+            c.MakeFolk();
+            return c;
+        }
+
+        void OnDestroy() { if (Instance == this) Instance = null; OnDestroyNet(); }
+
+        void MakeFolk()
+        {
+            int k = 0;
+            foreach (var m in Chapter1Places.Folk)
+            {
+                Fighter f;
+                if (m.Kind == "hunter" || m.Kind == "refugee" || m.Kind == "fisher" || m.Kind == "priestess" || m.Kind == "acolyte") f = Civilian(m.Name, m.Kind, 6100 + k * 37, m.At, Quaternion.LookRotation(m.Face));
+                else
+                {
+                    var look = Prologue.SpartanLook(m.Name, 6100 + k * 37);
+                    if (m.Ally) { look.ClothOverride = new Color(0.34f, 0.22f, 0.46f); look.CrestOverride = new Color(0.85f, 0.82f, 0.75f); }
+                    f = CharacterFactory.Create(m.Name, look, m.At, Quaternion.LookRotation(m.Face), player.TeamId, Prologue.SpartanArmor());
+                    f.Equip(WeaponFactory.Create(WeaponLibrary.Spear));
+                    var sh = ShieldLibrary.ById("clipeus");
+                    if (sh != null) Shield.Attach(f, sh, m.Ally ? new Color(0.3f, 0.2f, 0.42f) : new Color(0.6f, 0.08f, 0.06f), Prologue.AspisSize);
+                }
+                f.Health.Unkillable = true;
+                f.Harmless = true; f.Spectator = true;
+                Folk.Add(f);
+                kinds[f] = m.Kind ?? "spartan";
+                if (m.Kind == "fisher") f.gameObject.SetActive(false); // hidden in their houses while the Persians are in the port
+                k++;
+            }
+            // Lysias, lying at the back of the wolves' cave
+            if (Chapter1Places.Marks.TryGetValue("hunter_body", out var at))
+            {
+                Body = Civilian("Lisias", "hunter", 6999, at, Quaternion.Euler(0f, 200f, 0f));
+                Body.Health.Unkillable = true; Body.Harmless = true; Body.Spectator = true;
+            }
+            Stream();
+            StartCoroutine(SitDown());
+            Debug.Log($"[CH1] the camp: {Folk.Count} men");
+        }
+
+        /// <summary>A hunter (a hide-coloured tunic, a hunting spear) or one of the refugees (plain clothes, no arms).</summary>
+        Fighter Civilian(string name, string kind, int seed, Vector3 at, Quaternion rot)
+        {
+            var a = Gladiator.Character.CharacterAppearance.Random(new System.Random(seed), false);
+            a.Name = name;
+            a.Helmet = false;
+            bool woman = ((kind == "refugee" || kind == "fisher") && name.EndsWith("a")) || kind == "priestess" || kind == "acolyte";
+            a.Femininity = woman ? 1f : 0f;
+            if (kind == "hunter") { a.Outfit = 1; a.Shirt = 2; a.ClothOverride = new Color(0.36f, 0.38f, 0.22f) * (0.85f + 0.05f * (seed % 4)); a.Beard = 2 + (seed & 1); }
+            else if (kind == "priestess" || kind == "acolyte") { a.Outfit = 2; a.Shirt = 1; a.ClothOverride = kind == "priestess" ? new Color(0.93f, 0.91f, 0.86f) : new Color(0.86f, 0.6f, 0.22f); a.HairColor = kind == "priestess" ? 3 : seed % 3; }
+            else { a.Outfit = woman ? 2 : 1; a.Shirt = 1 + seed % 3; a.ClothOverride = kind == "fisher" ? (seed % 3 == 0 ? new Color(0.36f, 0.46f, 0.58f) : seed % 3 == 1 ? new Color(0.7f, 0.66f, 0.56f) : new Color(0.55f, 0.38f, 0.3f)) * (0.8f + 0.06f * (seed % 4)) : new Color(0.62f, 0.56f, 0.46f) * (0.75f + 0.08f * (seed % 4)); if (!woman) a.Beard = name.Contains("anciano") ? 3 : 1 + (seed & 1); if (name.Contains("anciano")) a.HairColor = 4; }
+            var f = CharacterFactory.Create(name, a, at, rot, player.TeamId, Gladiator.Character.ArmorSet.Empty);
+            if (kind == "hunter") f.Equip(WeaponFactory.Create(WeaponLibrary.HuntingSpear));
+            return f;
+        }
+
+        float nearT;
+        /// <summary>The people far from every player wait out of the world (the ground under them is not there yet); when
+        /// one comes near they stand again where they live, and sit down if they sit.</summary>
+        void Stream()
+        {
+            var pts = new List<Vector3> { player.transform.position };
+            var av = online ? GetComponent<Gladiator.Net.NetAvatars>() : null;
+            if (av != null) foreach (var r in av.Remotes) if (r != null && r.Fighter != null) pts.Add(r.Fighter.transform.position);
+            bool sit = false;
+            for (int i = 0; i < Folk.Count && i < Chapter1Places.Folk.Count; i++)
+            {
+                var f = Folk[i]; if (f == null) continue;
+                var m = Chapter1Places.Folk[i];
+                if (m.Kind == "fisher" && !portOut) continue; // still hiding (or coming out)
+                float d = 1e9f; foreach (var p in pts) { Vector3 q = p - m.At; q.y = 0f; d = Mathf.Min(d, q.magnitude); }
+                bool on = f.gameObject.activeSelf;
+                if (on && d > 190f) f.gameObject.SetActive(false);
+                else if (!on && d < 150f)
+                {
+                    f.Controller.enabled = false;
+                    f.transform.SetPositionAndRotation(m.At, Quaternion.LookRotation(m.Face));
+                    f.Controller.enabled = true;
+                    f.gameObject.SetActive(true);
+                    if (m.Sit) sit = true;
+                }
+            }
+            if (sit) StartCoroutine(SitDown());
+        }
+
+        IEnumerator SitDown()
+        {
+            for (int tries = 0; tries < 50; tries++)
+            {
+                bool all = true;
+                for (int i = 0; i < Folk.Count; i++)
+                {
+                    var f = Folk[i];
+                    if (f == null || !f.gameObject.activeInHierarchy || !Chapter1Places.Folk[i].Sit || f.InActivity) continue;
+                    if (!f.TryActivity(Fighter.ActSitGround)) all = false;
+                }
+                if (all) yield break;
+                yield return new WaitForSeconds(0.1f);
+            }
+        }
+
+        // ------------------------------------------------------------------ resting
+        // Alone: a fire gives an hour of rest (half the life back); a bed as many hours as one chooses (1 to 12, all of
+        // it back). Together: everybody must be lying in a bed or sitting at a fire; then the host chooses the hours.
+        public const int FireHours = 1;
+        enum Rest { None, Choosing, Waiting }
+        Rest rest;
+        Ch1Thing restAt;
+        int hours = 8;
+        float restSince;
+        Gladiator.Net.NetSession hooked;
+        static Gladiator.Net.NetSession Net { get { var n = Gladiator.Net.NetSession.Instance; return n != null && n.InGame ? n : null; } }
+        readonly HashSet<int> resting = new HashSet<int>();   // host: the others who rest
+        public bool Resting => rest != Rest.None;
+        public int Hours => hours;
+
+        /// <summary>What is within reach of the player and what E would do with it.</summary>
+        public (Ch1Thing thing, Fighter man, string label) Near()
+        {
+            Vector3 p = player.transform.position;
+            Ch1Thing best = null; float bd = 1e9f, braw = 1e9f;
+            var Qs = Chapter1Quests.Instance;
+            foreach (var t in Chapter1Places.Things)
+            {
+                if (t.Kind == "statue" && (Qs == null || Qs.Has("statue_taken"))) continue;
+                if (t.Kind == "pedestal" && (Qs == null || !((Qs.Has("statue_taken") && !Qs.Has("statue_back")) || (Qs.Has("statue_back") && Qs.Has("head_found") && !Qs.Has("head_back"))))) continue;
+                if (t.Kind == "head" && (Qs == null || Qs.Has("head_found"))) continue;
+                if ((t.Kind == "bar" || t.Kind == "barred") && (Qs == null || Qs.Has("tower2_open"))) continue;
+                if (t.Kind == "chest" && t.Open && Weapon.FindNearestGround(p, Fighter.PickupRadius) != null) continue; // what it held lies there: E picks it up
+                Vector3 d = t.Pos - p; float dy = d.y; d.y = 0f;
+                float reach = t.Kind == "fire" ? 2.8f : Reach;
+                if (Mathf.Abs(dy) > 1.6f || d.magnitude > reach) continue;
+                float score = d.magnitude - (t.Kind == "fire" ? 1.2f : 0f);
+                if (score < bd) { bd = score; best = t; braw = d.magnitude; }
+            }
+            Fighter man = null; float md = TalkReach;
+            foreach (var f in Folk) { if (f == null || !f.gameObject.activeInHierarchy) continue; float d = Vector3.Distance(f.transform.position, p); if (d < md) { md = d; man = f; } }
+            if (man != null && (best == null || md < braw)) return (null, man, "HABLAR CON " + man.DisplayName.ToUpperInvariant());
+            if (best == null) return (null, null, null);
+            switch (best.Kind)
+            {
+                case "chest": return (best, null, best.Open ? "CERRAR EL COFRE" : "ABRIR EL COFRE");
+                case "body": return (best, null, "EXAMINAR EL CUERPO");
+                case "statue": return (best, null, "CARGAR CON LA ESTATUA DE ARTEMISA");
+                case "pedestal": return (best, null, Qs != null && Qs.Has("statue_back") ? "PONER LA CABEZA A LA ESTATUA" : "DEVOLVER LA ESTATUA A SU PEDESTAL");
+                case "head": return (best, null, "COGER LO QUE HAY ENVUELTO EN EL TRAPO");
+                case "bar": return (best, null, "QUITAR LA TRANCA DE LA PUERTA");
+                case "barred": return (best, null, "ABRIR LA PUERTA");
+                case "bed": return (best, null, online ? "ACOSTARSE A DORMIR" : "DORMIR (ELIGE LAS HORAS)");
+                case "fire": return (best, null, online ? "DESCANSAR JUNTO AL FUEGO" : "DESCANSAR JUNTO AL FUEGO (1 HORA)");
+                default: return (best, null, "SENTARSE");
+            }
+        }
+
+        void Update()
+        {
+            if (player == null || hud == null) return;
+            if (Body != null && !Body.KnockedOut) Body.KnockDown(Vector3.forward, 1e5f);
+            if ((nearT -= Time.deltaTime) <= 0f) { nearT = 0.5f; Stream(); Port(); Sanctuary(); Trident(); }
+            var n = Net;
+            if (n != hooked) { if (hooked != null) hooked.GameMessage -= OnNet; hooked = n; if (n != null) n.GameMessage += OnNet; }
+            KeepTalk();
+            PortHomes();
+            if (ChoiceMenu.Instance != null && ChoiceMenu.Instance.IsOpen) { if (prompted && hud.PromptOverride != null) { hud.PromptOverride = null; prompted = false; } return; }
+            string key = GameInput.UsingGamepad ? "(A) " : "[E] ";
+            string label = null;
+            Ch1Thing thing = null; Fighter man = null;
+            bool seated = player.InActivity;
+            var dir = Chapter1Director.Instance;
+            bool down = dir != null && dir.Down;
+            if (rest != Rest.None && (!player.InActivity || down)) EndRest(false); // got up (or was struck down)
+            if (busy || down) label = null;
+            else if (rest == Rest.Choosing)
+            {
+                if (GameInput.StepLeftPressed) hours = Mathf.Max(1, hours - 1);
+                if (GameInput.StepRightPressed) hours = Mathf.Min(12, hours + 1);
+                string who = online ? "TODOS DESCANSAN.  " : "";
+                hud.PromptOverride = who + "DORMIR  < " + hours + (hours == 1 ? " HORA" : " HORAS") + " >    A/D CAMBIAR    " + key.Trim() + " DORMIR    Q CANCELAR";
+                prompted = true;
+                if (GameInput.Paused) return;
+                if (GameInput.BackPressed) { player.StopActivity(); EndRest(true); return; }
+                if (GameInput.InteractPressed && Time.time - restSince > 0.3f) { if (online) { Net?.Send("C1SLP", hours.ToString()); } StartCoroutine(Sleep(hours)); }
+                return;
+            }
+            else if (rest == Rest.Waiting)
+            {
+                // together: the others are not all resting yet (or the host chooses)
+                label = "LEVANTARSE";
+                bool all = Net != null && Net.IsHost && resting.Count >= Net.Players.Count - 1;
+                if (all) { rest = Rest.Choosing; restSince = Time.time; return; }
+                hud.PromptOverride = (Net != null && Net.IsHost ? "ESPERANDO A QUE TODOS DESCANSEN (" + (resting.Count + 1) + "/" + Net.Players.Count + ")" : "DESCANSANDO: EL ANFITRION ELEGIRA LAS HORAS CUANDO TODOS DESCANSEN") + "    " + key.Trim() + " LEVANTARSE";
+                prompted = true;
+                if (!GameInput.Paused && GameInput.InteractPressed && Time.time - restSince > 0.3f) { player.StopActivity(); EndRest(true); }
+                return;
+            }
+            else if (seated) label = "LEVANTARSE";
+            else if (player.IsAlive && !player.KnockedOut && player.Mounted == null && player.DismountAnim >= 1f && !(hud.InfoOpen || GameHUD.ForceInfo || GameHUD.MapOpen)) (thing, man, label) = Near();
+            if (label != null) { hud.PromptOverride = key + label; prompted = true; }
+            else if (prompted) { prompted = false; if (hud.PromptOverride != null && (hud.PromptOverride.StartsWith(key) || hud.PromptOverride.Contains("DORMIR") || hud.PromptOverride.Contains("DESCANSA"))) hud.PromptOverride = null; }
+            if (label == null || busy || GameInput.Paused || !GameInput.InteractPressed) return;
+            if (seated) { player.StopActivity(); return; }
+            if (man != null) { OpenTalk(man); return; }
+            Use(thing);
+        }
+
+        /// <summary>Does what E does with <paramref name="t"/> (public for the tests).</summary>
+        public void Use(Ch1Thing t)
+        {
+            if (t == null) return;
+            switch (t.Kind)
+            {
+                case "chest": StartCoroutine(Lid(t)); break;
+                case "body": Examine(); break;
+                case "statue": TakeStatue(); break;
+                case "pedestal": { var Qp = Chapter1Quests.Instance; if (Qp != null && Qp.Has("statue_back")) HeadBack(); else StatueBack(); } break;
+                case "head": TakeHead(); break;
+                case "bar": Chapter1Quests.Instance?.Set("tower2_open"); hud?.ShowMessage("QUITAS LA TRANCA: LA PUERTA DE LA TORRE SE ABRE", 2.5f); Debug.Log("[CH1] the cliff tower's door unbarred"); break;
+                case "barred": hud?.ShowMessage("LA PUERTA NO CEDE: ESTA ATRANCADA POR DENTRO", 2.5f); Gladiator.Audio.AudioManager.At3D("door_open", t.Pos, 0.3f); break;
+                case "bed":
+                case "fire":
+                    StartRest(t);
+                    break;
+                default:
+                    if (!player.TryActivityAt(Fighter.ActChair, t.Seat, t.Stand)) hud?.ShowMessage("AHORA NO", 1.2f);
+                    break;
+            }
+        }
+
+        void StartRest(Ch1Thing t)
+        {
+            var foes = Chapter1Foes.Instance;
+            if (foes != null && foes.Threat(player.transform.position)) { hud?.ShowMessage("NO PUEDES DESCANSAR CON ENEMIGOS CERCA", 2f); return; }
+            bool ok;
+            if (t.Kind == "bed") ok = player.TryActivityAt(Fighter.ActLie, t.Seat, t.Stand);
+            else
+            {
+                Vector3 to = t.Pos - player.transform.position; to.y = 0f;
+                if (to.sqrMagnitude > 0.01f) player.SetFacing(to);
+                ok = player.TryActivity(Fighter.ActSitGround);
+            }
+            if (!ok) { hud?.ShowMessage("AHORA NO", 1.2f); return; }
+            restAt = t;
+            restSince = Time.time;
+            var dir = Chapter1Director.Instance;
+            if (dir != null) dir.RestSpot = t.Kind == "bed" ? t.Stand + Vector3.up * 0.2f : player.transform.position + Vector3.up * 0.2f; // where one comes back after a fall
+            if (online)
+            {
+                rest = Rest.Waiting;
+                Net?.Send("C1RST", "1");
+                Debug.Log($"[CH1] resting ({t.Kind} in {t.Where}): waiting for the others");
+            }
+            else if (t.Kind == "bed") { rest = Rest.Choosing; hours = Mathf.Clamp(hours, 1, 12); }
+            else StartCoroutine(Sleep(FireHours));
+        }
+
+        void EndRest(bool tell)
+        {
+            if (rest == Rest.None) return;
+            rest = Rest.None;
+            restAt = null;
+            if (prompted && hud != null) { hud.PromptOverride = null; prompted = false; }
+            if (tell && online) Net?.Send("C1RST", "0");
+        }
+
+        void OnNet(int from, string type, string payload)
+        {
+            if (type == "C1RST") { if (payload == "1") resting.Add(from); else resting.Remove(from); }
+            else if (type == "C1SLP" && int.TryParse(payload, out int h) && rest != Rest.None) StartCoroutine(Sleep(h));
+        }
+
+        void OnDestroyNet() { if (hooked != null) hooked.GameMessage -= OnNet; }
+
+        /// <summary>For the tests: chooses <paramref name="h"/> hours in the bed's chooser (as A/D and E would).</summary>
+        public void DebugSleep(int h) { if (rest == Rest.Choosing) { hours = h; StartCoroutine(Sleep(h)); } }
+        public bool Choosing => rest == Rest.Choosing;
+
+        IEnumerator Lid(Ch1Thing t)
+        {
+            busy = true;
+            bool open = !t.Open;
+            t.Open = open;
+            Gladiator.Audio.AudioManager.At3D("door_open", t.Pos, 0.7f);
+            float a0 = open ? 0f : -105f, a1 = open ? -105f : 0f;
+            for (float k = 0f; k < 1f; k += Time.deltaTime / 0.45f) { if (t.Lid != null) t.Lid.localRotation = Quaternion.Euler(Mathf.Lerp(a0, a1, Mathf.SmoothStep(0f, 1f, k)), 0f, 0f); yield return null; }
+            if (t.Lid != null) t.Lid.localRotation = Quaternion.Euler(a1, 0f, 0f);
+            if (open) { string got = Chapter1Loot.Open(t, player); hud?.ShowMessage(got, got.Length > 40 ? 5f : 2.2f); }
+            Debug.Log($"[CH1] chest in {t.Where} {(open ? "opened" : "closed")}");
+            busy = false;
+        }
+
+        /// <summary>The hours go by: a fade, the clock forward, the wounds closed (a bed: all of them; a fire: half).</summary>
+        IEnumerator Sleep(int h)
+        {
+            busy = true;
+            bool bed = restAt != null && restAt.Kind == "bed";
+            if (prompted && hud != null) { hud.PromptOverride = null; prompted = false; }
+            var foes = Chapter1Foes.Instance;
+            if (foes != null) yield return foes.FadeTo(1f, 0.6f);
+            float before = player.Health.Current;
+            player.Health.Heal(bed ? player.Health.Max : player.Health.Max * 0.5f);
+            Chapter1.Advance(h);
+            Slept++;
+            yield return new WaitForSecondsRealtime(0.8f);
+            if (foes != null) yield return foes.FadeTo(0f, 0.8f);
+            Chapter1Saver.Instance?.Save();
+            hud?.ShowMessage((bed ? "HAS DORMIDO " : "HAS DESCANSADO ") + h + (h == 1 ? " HORA" : " HORAS") + " (" + Journey.Clock(Chapter1.Hour) + ")" + (bed ? ": TUS HERIDAS SE HAN CERRADO" : ": RECUPERAS PARTE DE TUS FUERZAS") + (Chapter1Saver.Instance != null ? "   -   PARTIDA GUARDADA" : ""), 3.5f);
+            Debug.Log($"[CH1] {(bed ? "slept" : "rested by the fire")} {h} h: hp {before:0} -> {player.Health.Current:0}/{player.Health.Max:0}, hour {Chapter1.Hour:0.0} day {Chapter1.Day}");
+            // rested: still lying (or sitting) there; E to get up
+            rest = Rest.None;
+            if (online) { resting.Clear(); Net?.Send("C1RST", "0"); }
+            busy = false;
+        }
+
+        // ------------------------------------------------------------------ talking (and the side quests)
+        public const string RuinsAsk = "MENSAJERO, ANTES DE PARTIR: LEONIDAS QUIERE SABER QUE SE ESCONDE EN LAS RUINAS MICENICAS, AL OESTE, SUBIENDO POR EL CAMINO DE LA MONTAÑA. DICEN QUE ALLI VAGAN LAS SOMBRAS DE LOS ANTIGUOS.";
+        static readonly string[] HunterAsk =
+        {
+            "ESPARTANO, AYUDANOS. NUESTRO HERMANO LISIAS SALIO TRAS UN LOBO HERIDO Y NO HA VUELTO.",
+            "UN PASTOR LO VIO POR ULTIMA VEZ JUNTO AL ALTAR DE HERMES, EN EL CAMINO DE LA MONTAÑA, AL SUR DEL MIRADOR DE LA CORNISA. SI ESTA HERIDO, HABRA DEJADO RASTRO.",
+        };
+        static readonly string[] HunterWait =
+        {
+            "EL ALTAR DE HERMES ESTA JUNTO AL CAMINO DE LA MONTAÑA, AL SUR DEL MIRADOR DE LA CORNISA. DESDE ALLI, SIGUE SU RASTRO.",
+            "LISIAS ES TERCO COMO UNA MULA. NO DEJARIA ESCAPAR A UN LOBO HERIDO.",
+            "SI LO ENCUENTRAS, DILE QUE VUELVA. LA CENA SE ENFRIA.",
+        };
+        static readonly string[] HunterAfter =
+        {
+            "LO ENTERRAREMOS COMO MERECE. QUE HERMES GUIE SU SOMBRA.",
+            "ESOS LOBOS... SI ACABAS CON EL GRANDE, LISIAS DESCANSARA MEJOR.",
+            "GRACIAS, ESPARTANO. AL MENOS SABEMOS DONDE ESTA.",
+        };
+        static readonly string[] RefugeeAsk =
+        {
+            "LOS BANDIDOS DE LYKOS QUEMARON NUESTRAS GRANJAS. SU CAMPAMENTO ESTA AL SUR DEL CAMINO DE LA MONTAÑA. ACABA CON ELLOS, TE LO RUEGO.",
+            "ME LO QUITARON TODO: EL GANADO, LA COSECHA, LA CASA. SU JEFE SE LLAMA LYKOS. MATALO, ESPARTANO.",
+            "MI MARIDO MURIO DEFENDIENDO NUESTRA CASA. LOS BANDIDOS SIGUEN AHI, EN LA MONTAÑA. ELIMINALOS, POR LOS DIOSES.",
+            "NO PODEMOS VOLVER A NUESTRAS TIERRAS MIENTRAS LYKOS Y LOS SUYOS SIGAN EN LA MONTAÑA. AYUDANOS.",
+        };
+        static readonly string[] RefugeeAfter =
+        {
+            "GRACIAS A TI PODREMOS VOLVER A CASA, ESPARTANO.",
+            "QUE LOS DIOSES TE LO PAGUEN. NOSOTROS NO TENEMOS CON QUE.",
+            "SEMBRAREMOS OTRA VEZ. Y NOS ACORDAREMOS DE TU NOMBRE.",
+        };
+
+        /// <summary>Says <paramref name="lines"/> one after the other in the dialogue box.</summary>
+        IEnumerator Speak(string who, string[] lines)
+        {
+            foreach (var l in lines)
+            {
+                float secs = Mathf.Clamp(l.Length * 0.06f, 3.5f, 7f);
+                if (hud.Dialogue != null) hud.Dialogue.Say(who, l, secs); else hud.ShowMessage(who + ": " + l, secs);
+                yield return new WaitForSeconds(secs);
+            }
+        }
+
+        string Pick(Fighter man, string[] lines)
+        {
+            said.TryGetValue(man, out string last);
+            string line = lines[Random.Range(0, lines.Length)];
+            for (int k = 0; k < 6 && line == last && lines.Length > 1; k++) line = lines[Random.Range(0, lines.Length)];
+            said[man] = line;
+            return line;
+        }
+
+        /// <summary>Talks about the quests with one of the people of the map, at once (the tests): his lines are said
+        /// in the dialogue box.</summary>
+        public void Talk(Fighter man)
+        {
+            var say = Answer(man);
+            if (say != null) talking = StartCoroutine(Speak(man.DisplayName.ToUpperInvariant(), say));
+            Talks++;
+        }
+
+        /// <summary>What one of the people of the map answers about the quests (and what it sets going); null when it
+        /// is a scene of its own (the rite, the thanks, the trident given back).</summary>
+        string[] Answer(Fighter man)
+        {
+            kinds.TryGetValue(man, out string kind);
+            var Q = Chapter1Quests.Instance;
+            Vector3 to = player.transform.position - man.transform.position; to.y = 0f;
+            if (!man.InActivity && to.sqrMagnitude > 0.01f) man.SetFacing(to);
+            string[] say = null;
+            if (talking != null) StopCoroutine(talking);
+            switch (kind)
+            {
+                case "hunter":
+                    if (Q == null) { say = new[] { Pick(man, HunterWait) }; break; }
+                    if (!Q.Has("q_hunter")) { say = HunterAsk; Q.Set("q_hunter"); }
+                    else if (Q.Stage("hunter") == 3) { say = new[] { "¿MUERTO? ¿EN LA CUEVA DE LOS LOBOS?... ASI QUE FUERON ELLOS.", "GRACIAS, ESPARTANO. NO LO OLVIDAREMOS. TOMA ESTO PARA EL CAMINO: ES CARNE SECA, NO TENEMOS OTRA COSA." }; Q.Set("hunters_told"); player.Health.Heal(player.Health.Max * 0.25f); }
+                    else say = new[] { Pick(man, Q.Done("hunter") ? HunterAfter : HunterWait) };
+                    break;
+                case "refugee":
+                    if (Q == null) { say = new[] { Pick(man, RefugeeAsk) }; break; }
+                    if (Q.Stage("bandits") == 2) { say = new[] { "¿LYKOS HA MUERTO? ¡LOS DIOSES TE BENDIGAN, ESPARTANO!", "PODREMOS VOLVER A NUESTRAS CASAS. CONTAREMOS A NUESTROS HIJOS LO QUE HICISTE." }; Q.Set("refugees_told"); }
+                    else if (Q.Done("bandits")) say = Chat(man, RefugeeAfter);
+                    else
+                    {
+                        // whoever one asks, they all want the same: the bandits gone
+                        int i = Folk.IndexOf(man);
+                        say = new[] { RefugeeAsk[Mathf.Abs(i) % RefugeeAsk.Length] };
+                        Q.Set("q_bandits");
+                    }
+                    break;
+                case "priestess":
+                    if (Q == null) { say = new[] { Pick(man, AcolyteLines) }; break; }
+                    if (!Q.Has("q_artemis")) { say = PriestessAsk; Q.Set("q_artemis"); }
+                    else if (Q.Stage("artemis") == 0) say = new[] { Pick(man, PriestessWait) };
+                    else if (Q.Stage("artemis") == 1) say = new[] { "¡LA TRAES! ¡LOS DIOSES SEAN ALABADOS! PONLA EN SU PEDESTAL, ENTRE LAS COLUMNAS DEL TEMPLO." };
+                    else if (Q.Stage("artemis") == 2) say = new[] { Pick(man, PriestessHead) };
+                    else if (Q.Stage("artemis") == 3) say = new[] { "¡SU CABEZA! ¡LA HAS ENCONTRADO! PONSELA, ESPARTANO: QUE LA DIOSA VUELVA A MIRARNOS." };
+                    else if (Q.Stage("artemis") == 4) { if (!riting) StartCoroutine(Rite()); return null; }
+                    else say = new[] { Pick(man, PriestessAfter) };
+                    break;
+                case "acolyte":
+                    say = Chat(man, Q != null && Q.Done("artemis") ? PriestessAfter : AcolyteLines);
+                    break;
+                case "fisher":
+                    if (man == Elder && Q != null && Q.Has("port_free") && !Q.Has("port_thanked")) { if (!thanking) StartCoroutine(Thanks()); return null; }
+                    if (man == Elder && Q != null && Q.Has("port_thanked"))
+                    {
+                        if (!Q.Has("q_trident")) { say = TridentAsk; Q.Set("q_trident"); break; }
+                        if (Q.Stage("trident") == 0) { say = new[] { Pick(man, TridentWait) }; break; }
+                        if (Q.Stage("trident") == 1) { if (HoldsTrident) { StartCoroutine(TridentBack()); return null; } say = new[] { "¿Y EL TRIDENTE, ESPARTANO? TRAEMELO EN TUS MANOS." }; break; }
+                    }
+                    say = Q != null && Q.Has("port_free") ? Chat(man, FisherAfter) : new[] { Pick(man, FisherAfter) };
+                    break;
+                default:
+                    bool ally = kind == "ally";
+                    if (Q != null && !Q.Has("q_ruins")) { say = new[] { RuinsAsk }; Q.Set("q_ruins"); }
+                    else if (Q != null && Q.Active("ruins") && Random.value < 0.5f) say = new[] { "LAS RUINAS ESTAN AL OESTE, SUBIENDO POR EL CAMINO DE LA MONTAÑA. TEN CUIDADO CON LAS SOMBRAS." };
+                    else if (Q != null && Q.Done("lord") && Random.value < 0.4f) say = new[] { "¿HAS VENCIDO AL SEÑOR DE MICENAS? LOS DIOSES TE SONRIEN, MENSAJERO." };
+                    else say = Chat(man, ally ? AllyLines : SpartanLines);
+                    break;
+            }
+            return say;
+        }
+        Coroutine talking;
+
+        // ------------------------------------------------------------------ the conversation (a menu of things to say)
+        Fighter talkWith;
+        float talkHp;
+        /// <summary>Who the player is talking with now (the menu of things to say is open).</summary>
+        public Fighter TalkingWith => talkWith != null && ChoiceMenu.Instance != null && ChoiceMenu.Instance.IsOpen ? talkWith : null;
+
+        /// <summary>E by one of the people of the map: a greeting, and what the player can say to them (his
+        /// business with them first, if he has any; rumours; the bandits; the Persians; where a place is; how they are;
+        /// goodbye). Each answer shows above the same choices, until he says goodbye or walks off.</summary>
+        public void OpenTalk(Fighter man)
+        {
+            if (man == null) return;
+            Vector3 to = player.transform.position - man.transform.position; to.y = 0f;
+            if (!man.InActivity && to.sqrMagnitude > 0.01f) man.SetFacing(to);
+            if (talking != null) { StopCoroutine(talking); talking = null; }
+            talkWith = man; talkHp = player.Health.Current;
+            Talks++;
+            Converse(man, Greeting(man));
+        }
+
+        /// <summary>For the tests: what the conversation menu offers now.</summary>
+        public static string MenuText => ChoiceMenu.Instance != null && ChoiceMenu.Instance.IsOpen ? ChoiceMenu.Instance.Describe() : "";
+
+        void Converse(Fighter man, string said)
+        {
+            talkWith = man;
+            var opts = new List<ChoiceMenu.Option>();
+            string topic = QuestTopic(man);
+            opts.Add(new ChoiceMenu.Option { Label = topic ?? "¿HAY ALGUNA MISION?", OnChoose = () =>
+            {
+                if (topic == null) { Converse(man, MissionHint(man)); return; }
+                var say = Answer(man);
+                if (say == null) { talkWith = null; return; } // a scene of its own (the rite, the thanks, the trident given back)
+                Converse(man, string.Join(" ", say));
+            } });
+            opts.Add(new ChoiceMenu.Option { Label = "¿HAY ALGUN RUMOR?", OnChoose = () => Converse(man, Rumor(man)) });
+            opts.Add(new ChoiceMenu.Option { Label = "¿QUE SABES DE LOS BANDIDOS?", OnChoose = () => Converse(man, AboutBandits(man)) });
+            opts.Add(new ChoiceMenu.Option { Label = "¿QUE SABES DE LOS PERSAS?", OnChoose = () => Converse(man, AboutPersians()) });
+            opts.Add(new ChoiceMenu.Option { Label = "¿DONDE PUEDO ENCONTRAR...?", OnChoose = () => Where(man) });
+            opts.Add(new ChoiceMenu.Option { Label = "¿COMO VAN LAS COSAS POR AQUI?", OnChoose = () => Converse(man, Pick(man, OwnLines(man))) });
+            opts.Add(new ChoiceMenu.Option { Label = "ADIOS.", OnChoose = () => { talkWith = null; } });
+            ChoiceMenu.Ensure().Open(man.DisplayName.ToUpperInvariant(), opts, () => talkWith = null, said);
+        }
+
+        /// <summary>The places one can ask the way to.</summary>
+        static readonly string[,] AskPlaces =
+        {
+            { "camp", "EL CAMPAMENTO DE LEONIDAS" }, { "ruins", "LAS RUINAS DE MICENAS" }, { "caves", "LA CUEVA DE LOS LOBOS" },
+            { "altar", "EL ALTAR DE HERMES" }, { "hunters", "LOS CAZADORES" }, { "bandits", "EL CAMPAMENTO DE LOS BANDIDOS" },
+            { "refugees", "EL CAMPO DE REFUGIADOS" }, { "village", "LA ALDEA" }, { "port", "EL PUERTO PESQUERO" },
+            { "sanctuary", "EL SANTUARIO DE ARTEMISA" }, { "tower1", "LA TORRE VIGIA" }, { "tower2", "LA TORRE DEL ACANTILADO" },
+            { "thebes", "TEBAS" },
+        };
+
+        void Where(Fighter man)
+        {
+            var opts = new List<ChoiceMenu.Option>();
+            for (int i = 0; i < AskPlaces.GetLength(0); i++)
+            {
+                string id = AskPlaces[i, 0], name = AskPlaces[i, 1];
+                Vector3 at = id == "thebes" ? Chapter1Places.ThebesGate : Chapter1Places.Spot(id);
+                if (at == Vector3.zero) continue;
+                opts.Add(new ChoiceMenu.Option { Label = name, OnChoose = () => Converse(man, Way(man, name, at)) });
+            }
+            opts.Add(new ChoiceMenu.Option { Label = "NADA, DEJALO.", OnChoose = () => Converse(man, "COMO QUIERAS.") });
+            ChoiceMenu.Ensure().Open(man.DisplayName.ToUpperInvariant(), opts, () => Converse(man, "COMO QUIERAS."), "¿QUE LUGAR BUSCAS?");
+        }
+
+        static readonly string[] Dirs = { "AL NORTE", "AL NORESTE", "AL ESTE", "AL SURESTE", "AL SUR", "AL SUROESTE", "AL OESTE", "AL NOROESTE" };
+        /// <summary>The way to a place from where <paramref name="man"/> stands: the wind it lies towards, and how far.</summary>
+        public static string Way(Fighter man, string name, Vector3 at)
+        {
+            Vector3 d = at - man.transform.position; d.y = 0f;
+            float m = d.magnitude;
+            if (m < 45f) return name + "... ¡ESTAS EN ELLO, ESPARTANO! MIRA A TU ALREDEDOR.";
+            float bearing = Mathf.Repeat(Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg, 360f);
+            string dir = Dirs[Mathf.RoundToInt(bearing / 45f) % 8];
+            string far = m < 400f ? "A UNOS " + (Mathf.Round(m / 50f) * 50f).ToString("0") + " PASOS" : m < 1500f ? "A UNOS " + (Mathf.Round(m / 100f) * 100f).ToString("0") + " PASOS, UN BUEN TRECHO" : "LEJOS, A MAS DE MEDIA JORNADA DE CAMINO";
+            return name + " ESTA " + dir + " DE AQUI, " + far + ". MIRA EL MAPA SI TE PIERDES.";
+        }
+
+        string Greeting(Fighter man)
+        {
+            kinds.TryGetValue(man, out string kind);
+            var Q = Chapter1Quests.Instance;
+            switch (kind)
+            {
+                case "hunter": return Q != null && Q.Done("hunter") ? "ESPARTANO. GRACIAS OTRA VEZ POR LO DE LISIAS." : Q != null && Q.Has("q_hunter") ? "¿HAS SABIDO ALGO DE LISIAS?" : "ESPARTANO... ¿TIENES UN MOMENTO?";
+                case "refugee": return Q != null && Q.Done("bandits") ? "¡EL ESPARTANO QUE NOS LIBRO DE LYKOS! BIENVENIDO." : "QUE LOS DIOSES TE GUARDEN, FORASTERO. AQUI NO NOS QUEDA NADA QUE OFRECERTE.";
+                case "priestess": return "LA PAZ DE ARTEMISA SEA CONTIGO, ESPARTANO.";
+                case "acolyte": return "BIENVENIDO AL SANTUARIO DE LA CAZADORA.";
+                case "fisher": return Q != null && Q.Has("port_free") ? "¡EL ESPARTANO! SIEMPRE HABRA PESCADO PARA TI EN ESTE PUERTO." : "¡AYUDA! ¡LOS PERSAS ESTAN POR TODAS PARTES!";
+                case "ally": return "SALUD, ESPARTANO. LOS DE TESPIAS ESTAMOS CONTIGO.";
+                default: return Random.value < 0.5f ? "MENSAJERO. ¿QUE NECESITAS?" : "SALUD, HERMANO. ¿QUE TE TRAE POR AQUI?";
+            }
+        }
+
+        /// <summary>What the player can bring up with this one about a quest (null: nothing).</summary>
+        string QuestTopic(Fighter man)
+        {
+            kinds.TryGetValue(man, out string kind);
+            var Q = Chapter1Quests.Instance; if (Q == null) return null;
+            switch (kind)
+            {
+                case "hunter": return !Q.Has("q_hunter") ? "PARECES PREOCUPADO. ¿QUE OCURRE?" : Q.Stage("hunter") == 3 ? "HE ENCONTRADO A LISIAS..." : Q.Done("hunter") ? null : "SOBRE LISIAS...";
+                case "refugee": return Q.Stage("bandits") == 2 ? "LYKOS HA MUERTO." : Q.Done("bandits") ? null : !Q.Has("q_bandits") ? "¿QUE OS HA PASADO?" : "SOBRE LOS BANDIDOS DE LYKOS...";
+                case "priestess":
+                    if (!Q.Has("q_artemis")) return "¿QUE HA PASADO EN EL SANTUARIO?";
+                    switch (Q.Stage("artemis")) { case 0: return "SOBRE LA ESTATUA DE LA DIOSA..."; case 1: return "HE TRAIDO LA ESTATUA."; case 2: return "¿Y LA CABEZA DE LA DIOSA?"; case 3: return "HE ENCONTRADO SU CABEZA."; case 4: return "ESTOY LISTO PARA EL RITO."; }
+                    return null;
+                case "fisher":
+                    if (man != Elder) return null;
+                    if (Q.Has("port_free") && !Q.Has("port_thanked")) return "EL PUERTO ESTA LIBRE, ANCIANO.";
+                    if (!Q.Has("port_thanked")) return null;
+                    if (!Q.Has("q_trident")) return "¿PUEDO HACER ALGO MAS POR VOSOTROS?";
+                    if (Q.Stage("trident") == 0) return "SOBRE EL TRIDENTE...";
+                    if (Q.Stage("trident") == 1) return "TRAIGO EL TRIDENTE DE POSEIDON.";
+                    return null;
+                case "acolyte": return null;
+                default: return !Q.Has("q_ruins") ? "¿HAY ORDENES PARA MI?" : null;
+            }
+        }
+
+        /// <summary>Asked for work by one who has none: who does need help (a quest not yet given), and where they are.</summary>
+        string MissionHint(Fighter man)
+        {
+            var Q = Chapter1Quests.Instance;
+            if (Q == null) return "NO, NADA. TU CAMINO LLEVA A TEBAS, MENSAJERO.";
+            var l = new List<string>();
+            if (!Q.Has("q_ruins")) l.Add("LEONIDAS QUERIA SABER QUE HAY EN LAS RUINAS DE MICENAS. PREGUNTA EN EL CAMPAMENTO.");
+            if (!Q.Has("q_hunter")) l.Add("YO NO, PERO UNOS CAZADORES BUSCAN A UNO DE LOS SUYOS. " + Way(man, "SU CAMPAMENTO", Chapter1Places.Spot("hunters")));
+            if (!Q.Has("q_bandits")) l.Add("LOS REFUGIADOS ESTAN DESESPERADOS POR CULPA DE UNOS BANDIDOS. " + Way(man, "SU CAMPO", Chapter1Places.Spot("refugees")));
+            if (!Q.Has("q_artemis")) l.Add("LA SACERDOTISA DE ARTEMISA NECESITA A ALGUIEN VALIENTE. " + Way(man, "EL SANTUARIO", Chapter1Places.Spot("sanctuary")));
+            if (!Q.Has("q_port")) l.Add("DICEN QUE EN EL PUERTO PESQUERO PIDEN AYUDA A GRITOS. " + Way(man, "EL PUERTO", Chapter1Places.Spot("port")));
+            if (Q.Has("port_thanked") && !Q.Has("q_trident")) l.Add("EUMEO, EL ANCIANO DEL PUERTO, QUERIA HABLAR CONTIGO OTRA VEZ.");
+            if (l.Count == 0) return "NO, NADA. YA HAS HECHO MUCHO POR ESTA TIERRA. TU CAMINO LLEVA A TEBAS, MENSAJERO.";
+            return l[Random.Range(0, l.Count)];
+        }
+
+        /// <summary>A rumour the player has not heard from this one yet (or one again, when there is no other).</summary>
+        string Rumor(Fighter man)
+        {
+            var r = Rumors();
+            if (r.Count == 0) return "NO HE OIDO NADA QUE TU NO SEPAS YA, ESPARTANO.";
+            RumorsTold++;
+            rumorsHeard.TryGetValue(man, out var heard);
+            if (heard == null) rumorsHeard[man] = heard = new HashSet<string>();
+            var fresh = r.FindAll(x => !heard.Contains(x));
+            if (fresh.Count == 0) return "YA TE CONTE LO QUE SE: " + r[Random.Range(0, r.Count)];
+            string rumor = fresh[Random.Range(0, fresh.Count)];
+            heard.Add(rumor);
+            Debug.Log("[CH1] a rumour: " + rumor);
+            return RumorStart[Random.Range(0, RumorStart.Length)] + rumor;
+        }
+        readonly Dictionary<Fighter, HashSet<string>> rumorsHeard = new Dictionary<Fighter, HashSet<string>>();
+
+        string AboutBandits(Fighter man)
+        {
+            var Q = Chapter1Quests.Instance;
+            string s = Q != null && Q.Has("chief_down")
+                ? "DICEN QUE ACABASTE CON LYKOS Y QUE SUS HOMBRES SE HAN DISPERSADO POR EL MONTE. YA ERA HORA."
+                : "LYKOS Y SU BANDA TIENEN SU CAMPAMENTO TRAS UNA EMPALIZADA, AL SUR DEL CAMINO DE LA MONTAÑA. ASALTAN A LOS QUE HUYEN DE LOS PERSAS Y QUEMAN LAS GRANJAS. " + Way(man, "SU CAMPAMENTO", Chapter1Places.Spot("bandits"));
+            s += Q != null && Q.Has("trident_taken")
+                ? " Y LOS DE LAS TORRES YA NO ROBARAN MAS TEMPLOS."
+                : " HAY OTROS EN LAS TORRES DEL ESTE: SE ESCONDEN BAJO TIERRA, EN UNAS CATACUMBAS. SU JEFE ES UN LADRON DE TEMPLOS.";
+            return s;
+        }
+
+        string AboutPersians()
+        {
+            var Q = Chapter1Quests.Instance;
+            string s = "EL REY JERJES HA TRAIDO MAS HOMBRES DE LOS QUE SE PUEDEN CONTAR. MIENTRAS LEONIDAS LOS FRENA EN EL PASO, SUS PARTIDAS SAQUEAN TODO LO QUE ENCUENTRAN. TIENEN TRES CAMPAMENTOS AL SUR DEL CAMINO DE LA MONTAÑA.";
+            if (Q != null && Q.Has("q_port") && !Q.Has("port_free")) s += " AHORA MISMO ESTAN ARRASANDO EL PUERTO PESQUERO.";
+            if (Q != null && !Q.Has("statue_taken")) s += " EN EL CAMPAMENTO MAS AL SUR GUARDAN LO QUE ROBARON DEL SANTUARIO DE ARTEMISA.";
+            if (Q != null && Q.Has("port_free") && Q.Has("statue_taken")) s += " PERO DICEN QUE UN ESPARTANO LES ESTA DANDO MAS DE UN DISGUSTO.";
+            return s;
+        }
+
+        /// <summary>What this one says of himself and his own (the old idle lines).</summary>
+        string[] OwnLines(Fighter man)
+        {
+            kinds.TryGetValue(man, out string kind);
+            var Q = Chapter1Quests.Instance;
+            switch (kind)
+            {
+                case "hunter": return Q != null && Q.Done("hunter") ? HunterAfter : HunterWait;
+                case "refugee": return Q != null && Q.Done("bandits") ? RefugeeAfter : RefugeeAsk;
+                case "priestess": return Q != null && Q.Done("artemis") ? PriestessAfter : PriestessWait;
+                case "acolyte": return Q != null && Q.Done("artemis") ? PriestessAfter : AcolyteLines;
+                case "fisher": return FisherAfter;
+                case "ally": return AllyLines;
+                default: return SpartanLines;
+            }
+        }
+
+        /// <summary>While talking: walking off, being struck or falling ends the talk.</summary>
+        void KeepTalk()
+        {
+            if (talkWith == null) return;
+            var menu = ChoiceMenu.Instance;
+            if (menu == null || !menu.IsOpen) { talkWith = null; return; }
+            Vector3 d = talkWith.transform.position - player.transform.position; d.y = 0f;
+            if (!player.IsAlive || !talkWith.IsAlive || d.magnitude > 6f || player.Health.Current < talkHp - 0.5f) { menu.Close(); talkWith = null; }
+        }
+
+        public int Talks { get; private set; }
+        public int RumorsTold { get; private set; }
+
+        /// <summary>What people say when they have nothing to ask: now and then a rumour about something one has not found
+        /// yet (where the statue's head went, the way into the barred tower, the trident, the mouth on the mountain, the
+        /// bandits' hoard); otherwise their own words.</summary>
+        string[] Chat(Fighter man, string[] lines)
+        {
+            var r = Rumors();
+            if (r.Count > 0 && (ForceRumor || Random.value < 0.45f))
+            {
+                RumorsTold++;
+                string rumor = r[Random.Range(0, r.Count)];
+                Debug.Log("[CH1] a rumour: " + rumor);
+                return new[] { RumorStart[Random.Range(0, RumorStart.Length)] + rumor };
+            }
+            return new[] { Pick(man, lines) };
+        }
+        /// <summary>For the tests: every chat is a rumour.</summary>
+        public static bool ForceRumor;
+        static readonly string[] RumorStart = { "HE OIDO UNA COSA... ", "DICEN POR AHI QUE ", "NO SE SI ES VERDAD, PERO ", "UN PASTOR CONTABA QUE " };
+
+        /// <summary>The rumours that still help (none about what is already found or done).</summary>
+        public List<string> Rumors()
+        {
+            var l = new List<string>();
+            var Q = Chapter1Quests.Instance; if (Q == null) return l;
+            if (!Q.Has("q_port")) l.Add("LOS PESCADORES DEL PUERTO PIDEN AYUDA: LOS PERSAS HAN CAIDO SOBRE SUS CASAS.");
+            if (!Q.Has("q_artemis")) l.Add("LA SACERDOTISA DEL SANTUARIO DE ARTEMISA BUSCA A ALGUIEN VALIENTE: LOS PERSAS LE ROBARON ALGO MUY QUERIDO.");
+            if (Q.Has("q_artemis") && !Q.Has("head_found")) l.Add("VIERON A UNOS BANDIDOS SUBIR ALGO ENVUELTO EN UN TRAPO A LO MAS ALTO DE LA TORRE DEL ACANTILADO. ALGO PESADO, COMO DE PIEDRA.");
+            if (!Q.Has("tower2_open")) l.Add("LA TORRE DEL ACANTILADO ESTA ATRANCADA POR DENTRO. LOS VIEJOS DICEN QUE BAJO LA TORRE VIGIA HAY UNA ESCALERA A UNAS CATACUMBAS QUE LLEGAN HASTA ELLA.");
+            if (Q.Has("q_trident") && !Q.Has("trident_taken")) l.Add("EL JEFE DE LOS BANDIDOS DE LAS TORRES PELEA CON UN TRIDENTE DE BRONCE. VIVE ABAJO, EN LAS CATACUMBAS.");
+            if (Q.Has("q_ruins") && !Q.Has("crypt_collapsed")) l.Add("EN LA LADERA DE LA MONTAÑA, MAS ARRIBA DE LAS RUINAS, HAY UNA BOCA EN LA ROCA DE LA QUE SALE UN AIRE FRIO. NADIE SABE ADONDE LLEVA.");
+            if (!Chapter1Loot.LootedAny("catacombs")) l.Add("LOS BANDIDOS DE LAS TORRES GUARDAN SU BOTIN BAJO TIERRA, EN UNA GUARIDA MAS ALLA DEL CALABOZO.");
+            if (!Chapter1Loot.LootedAny("ruins_under") && !Q.Has("lord_down")) l.Add("BAJO LAS RUINAS DE MICENAS DUERME UN SEÑOR ANTIGUO CON SU ORO. LAS SOMBRAS LO GUARDAN.");
+            return l;
+        }
+
+        // ------------------------------------------------------------------ the sanctuary of Artemis
+        static readonly string[] PriestessAsk =
+        {
+            "ESPARTANO... LOS PERSAS PROFANARON EL SANTUARIO. ROMPIERON LAS OFRENDAS Y SE LLEVARON LA ESTATUA DE LA DIOSA.",
+            "LA TIENEN EN SU CAMPAMENTO MAS AL SUR, JUNTO AL CAMINO DE LA MONTAÑA. LA GUARDA UNO DE ESOS INMORTALES. DEVUELVELA A SU PEDESTAL Y ARTEMISA SABRA PAGARTELO.",
+        };
+        static readonly string[] PriestessWait =
+        {
+            "EL CAMPAMENTO PERSA MAS AL SUR DEL CAMINO DE LA MONTAÑA. ALLI ESTA LA DIOSA, TIRADA EN EL SUELO COMO UN SACO.",
+            "TEN CUIDADO CON EL INMORTAL. DICEN QUE ESOS NO SIENTEN EL MIEDO.",
+            "SIN SU IMAGEN, EL TEMPLO ES SOLO PIEDRA. TRAELA DE VUELTA, TE LO RUEGO.",
+        };
+        static readonly string[] PriestessHead =
+        {
+            "SIN SU ROSTRO LA DIOSA NO PUEDE VERNOS. NO PODEMOS HACER EL RITO ASI.",
+            "NO SE DONDE ESCONDIERON SU CABEZA. LOS PERSAS NO LA TENIAN... ALGUIEN SE LA LLEVO ANTES.",
+            "BUSCALA, ESPARTANO. LA DIOSA GUIARA TUS PASOS.",
+        };
+        static readonly string[] PriestessAfter =
+        {
+            "LA CAZADORA VELA POR TI, ESPARTANO. CORRE COMO SUS CIERVAS.",
+            "CADA NOCHE ENCENDEMOS LOS BRASEROS EN TU NOMBRE.",
+            "ARTEMISA PROTEGE A LOS CAZADORES Y A LOS QUE ANDAN POR LOS BOSQUES. NO TE PERDERAS.",
+        };
+        static readonly string[] AcolyteLines =
+        {
+            "LA SACERDOTISA CALIRROE ESTA JUNTO AL ALTAR. HABLA CON ELLA.",
+            "LOS PERSAS SE RIERON MIENTRAS SE LA LLEVABAN. LA DIOSA NO OLVIDA.",
+            "DE NIÑAS SERVIMOS A ARTEMISA. NOS LLAMAN SUS OSAS.",
+        };
+        GameObject statueUp, statueDown, statueHead;
+        Mesh statueFull, statueHeadless;
+        bool doorOpened;
+        Light statueGlow;
+        bool statueMaking, riting;
+        public bool Blessed => Gladiator.Progression.Blessings.Artemis;
+        public GameObject StatueUp => statueUp;
+        public GameObject StatueDown => statueDown;
+        public GameObject StatueHead => statueHead;
+        public bool FullStatue => statueUp != null && statueUp.GetComponent<MeshFilter>().sharedMesh == statueFull;
+        public Fighter Priestess { get; private set; }
+
+        /// <summary>The statue, the braziers and the blessing as the facts say (the facts are shared: online too).</summary>
+        void Sanctuary()
+        {
+            var Q = Chapter1Quests.Instance;
+            if (Priestess == null) foreach (var f in Folk) if (f != null && kinds.TryGetValue(f, out var k) && k == "priestess") Priestess = f;
+            if (statueUp == null && !statueMaking) { statueMaking = true; StartCoroutine(MakeStatue()); return; }
+            if (statueUp == null || Q == null) return;
+            bool back = Q.Has("statue_back"), taken = Q.Has("statue_taken");
+            if (statueUp.activeSelf != back) statueUp.SetActive(back);
+            var want = Q.Has("head_back") ? statueFull : statueHeadless;
+            var smf = statueUp.GetComponent<MeshFilter>(); if (smf.sharedMesh != want) smf.sharedMesh = want;
+            if (statueHead != null && statueHead.activeSelf == Q.Has("head_found")) statueHead.SetActive(!Q.Has("head_found"));
+            // the cliff tower's door: unbarred from inside, it swings open
+            if (!doorOpened && Q.Has("tower2_open") && Chapter1Places.CliffDoor != null)
+            {
+                doorOpened = true;
+                if (Chapter1Places.CliffDoorCol != null) Chapter1Places.CliffDoorCol.enabled = false;
+                if (Chapter1Places.CliffBar != null) Chapter1Places.CliffBar.gameObject.SetActive(false);
+                StartCoroutine(Door(Chapter1Places.CliffDoor));
+            }
+            if (statueDown.activeSelf == taken) statueDown.SetActive(!taken);
+            foreach (var g in Chapter1Places.SanctuaryFlames) if (g != null && g.activeSelf != back) g.SetActive(back);
+            if (Q.Has("rite_done") && !Gladiator.Progression.Blessings.Artemis)
+            {
+                Gladiator.Progression.Blessings.GrantArtemis(player);
+                StartCoroutine(BlessedSay());
+            }
+        }
+
+        IEnumerator BlessedSay() { yield return new WaitForSeconds(4.2f); hud?.ShowMessage("BENDICION DE ARTEMISA: +20% DE VIDA Y +8% DE VELOCIDAD, PARA SIEMPRE", 5f); }
+
+        /// <summary>The goddess' image: a woman of the people of the game (a huntress, her bow in her hand), turned to
+        /// marble: her shape is taken once, standing, and the woman is gone.</summary>
+        IEnumerator MakeStatue()
+        {
+            var a = Gladiator.Character.CharacterAppearance.Random(new System.Random(8181), false);
+            a.Name = "Artemisa"; a.Helmet = false; a.Femininity = 1f; a.Outfit = 2; a.Shirt = 1; a.Height = 0.75f; a.Muscle = 0.45f; a.Fat = 0.1f; a.HairStyle = 2; a.Beard = 0;
+            var f = CharacterFactory.Create("Artemisa", a, new Vector3(0f, -900f, 0f), Quaternion.identity, player.TeamId, Gladiator.Character.ArmorSet.Empty);
+            f.Health.Unkillable = true; f.Harmless = true; f.Spectator = true;
+            f.Equip(WeaponFactory.Create(WeaponLibrary.Bow));
+            if (f.Controller != null) f.Controller.enabled = false;
+            for (int k = 0; k < 6; k++) yield return null;
+            var root = f.transform;
+            Matrix4x4 inv = root.worldToLocalMatrix;
+            var parts = new List<CombineInstance>();
+            var temp = new List<Mesh>();
+            foreach (var smr in f.GetComponentsInChildren<SkinnedMeshRenderer>())
+            {
+                if (!smr.enabled || smr.sharedMesh == null) continue;
+                var m = new Mesh(); smr.BakeMesh(m, true); temp.Add(m);
+                for (int s = 0; s < m.subMeshCount; s++) parts.Add(new CombineInstance { mesh = m, subMeshIndex = s, transform = inv * Matrix4x4.TRS(smr.transform.position, smr.transform.rotation, Vector3.one) });
+            }
+            foreach (var mf in f.GetComponentsInChildren<MeshFilter>())
+            {
+                var r = mf.GetComponent<MeshRenderer>();
+                if (r == null || !r.enabled || mf.sharedMesh == null || !mf.sharedMesh.isReadable) continue;
+                for (int s = 0; s < mf.sharedMesh.subMeshCount; s++) parts.Add(new CombineInstance { mesh = mf.sharedMesh, subMeshIndex = s, transform = inv * mf.transform.localToWorldMatrix });
+            }
+            var mesh = new Mesh { name = "artemis_statue", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            mesh.CombineMeshes(parts.ToArray(), true, true);
+            var col = new Color[mesh.vertexCount]; for (int i = 0; i < col.Length; i++) col[i] = Color.white; mesh.colors = col;
+            mesh.RecalculateBounds();
+            foreach (var m in temp) Destroy(m);
+            // the same, without the head (the Persians' plunder: someone took her head away), and the head alone
+            {
+                float neck = mesh.bounds.min.y + mesh.bounds.size.y * 0.855f;
+                var v = mesh.vertices; var body = new List<int>(); var head = new List<int>();
+                for (int s = 0; s < mesh.subMeshCount; s++)
+                {
+                    var tr = mesh.GetTriangles(s);
+                    for (int i = 0; i < tr.Length; i += 3) { float cy = (v[tr[i]].y + v[tr[i + 1]].y + v[tr[i + 2]].y) / 3f; (cy < neck ? body : head).AddRange(new[] { tr[i], tr[i + 1], tr[i + 2] }); }
+                }
+                Mesh Part(string n, List<int> tri) { var m = new Mesh { name = n, indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 }; m.vertices = v; m.normals = mesh.normals; m.uv = mesh.uv; m.colors = mesh.colors; m.SetTriangles(tri, 0); m.RecalculateBounds(); return m; }
+                statueFull = mesh; statueHeadless = Part("artemis_headless", body);
+                var headMesh = Part("artemis_head", head);
+                statueHead = new GameObject("ArtemisHead");
+                statueHead.AddComponent<MeshFilter>().sharedMesh = headMesh;
+                statueHead.AddComponent<MeshRenderer>().sharedMaterial = PS2Materials.Get("artemis_marble", Texture2D.whiteTexture, new Color(0.9f, 0.88f, 0.84f));
+                float sc = 2.2f / Mathf.Max(0.5f, mesh.bounds.size.y);
+                statueHead.transform.localScale = Vector3.one * sc;
+                if (Chapter1Places.Marks.TryGetValue("head_spot", out var hs)) statueHead.transform.SetPositionAndRotation(hs - Vector3.up * (neck - 0.02f) * sc, Quaternion.Euler(0f, 200f, 0f));
+                Debug.Log($"[CH1] the statue's head: {head.Count / 3} triangles, the body {body.Count / 3}");
+            }
+            Destroy(f.gameObject);
+            float tall = mesh.bounds.size.y;
+            var mat = PS2Materials.Get("artemis_marble", Texture2D.whiteTexture, new Color(0.9f, 0.88f, 0.84f));
+            GameObject Make(string n)
+            {
+                var go = new GameObject(n);
+                go.AddComponent<MeshFilter>().sharedMesh = statueHeadless;
+                go.AddComponent<MeshRenderer>().sharedMaterial = mat;
+                go.transform.localScale = Vector3.one * (2.2f / Mathf.Max(0.5f, tall));
+                return go;
+            }
+            var M = Chapter1Places.Marks;
+            statueUp = Make("ArtemisOnPedestal");
+            if (M.TryGetValue("artemis_pedestal", out var ped))
+            {
+                Vector3 face = M.TryGetValue("sanctuary", out var front) ? front - ped : Vector3.forward; face.y = 0f;
+                statueUp.transform.SetPositionAndRotation(ped, Quaternion.LookRotation(face));
+            }
+            statueGlow = new GameObject("ArtemisGlow").AddComponent<Light>();
+            statueGlow.transform.SetParent(statueUp.transform, false); statueGlow.transform.localPosition = new Vector3(0f, tall * 0.6f, 0.8f);
+            statueGlow.type = LightType.Point; statueGlow.range = 9f; statueGlow.intensity = 0f; statueGlow.color = new Color(0.7f, 0.82f, 1f); statueGlow.shadows = LightShadows.None;
+            statueUp.SetActive(false);
+            statueDown = Make("ArtemisStolen");
+            if (M.TryGetValue("statue_loot", out var loot))
+            {
+                Vector3 d = M.TryGetValue("statue_loot_dir", out var ld) ? ld - loot : Vector3.forward; d.y = 0f;
+                // lying on her back on the cloth, her feet towards the cart
+                statueDown.transform.SetPositionAndRotation(loot + Vector3.up * 0.22f + d.normalized * 1.1f, Quaternion.LookRotation(d) * Quaternion.Euler(-90f, 0f, 0f));
+            }
+            Debug.Log($"[CH1] the statue of Artemis: {mesh.vertexCount} verts from {parts.Count} parts, {tall:0.00} m made 2,2 m");
+        }
+
+        // ------------------------------------------------------------------ what he carries
+        // The statue (without her head) lies across his arms, the head is held in both hands before his chest, while his
+        // weapons are put away; with a weapon drawn they go on his back (the statue) or at his belt (the head). Online,
+        // only the one who took them carries them.
+        // Online, each player's game tells the others the armour he wears and what he carries (NetAvatars "XS":
+        // "id,id,...;statue|head|both|"), and his copy there is dressed and loaded the same.
+        class Kit { public GameObject Statue, Head; public Transform HugAt; public Gladiator.Character.HumanoidRig Rig; public float Chest; }
+        readonly Kit mine = new Kit();
+        readonly Dictionary<Gladiator.Net.RemoteFighter, Kit> theirs = new Dictionary<Gladiator.Net.RemoteFighter, Kit>();
+        readonly Dictionary<Gladiator.Net.RemoteFighter, string> theirArmor = new Dictionary<Gladiator.Net.RemoteFighter, string>();
+        bool tookStatue, tookHead;
+        public float CarryChest => mine.Chest;
+        /// <summary>"statue", "head", "both" or null.</summary>
+        public string Carrying { get; private set; }
+        public Transform CarryShown => Shown(mine);
+        static Transform Shown(Kit k) => k.Statue != null && k.Statue.activeSelf ? k.Statue.transform : k.Head != null && k.Head.activeSelf ? k.Head.transform : null;
+        /// <summary>For the tests: what a companion's copy shows in our game (null: nothing), and the armour it wears.</summary>
+        public Transform RemoteCarryShown(Gladiator.Net.RemoteFighter r) => r != null && theirs.TryGetValue(r, out var k) ? Shown(k) : null;
+        public static string ArmorKey(IEnumerable<string> ids) { var l = new List<string>(ids); l.Sort(System.StringComparer.Ordinal); return string.Join(",", l); }
+
+        /// <summary>For the tests: as if this player had picked them up himself.</summary>
+        public void TestTook(bool statue, bool head) { tookStatue |= statue; tookHead |= head; }
+
+        void LateUpdate()
+        {
+            Carry();
+            Companions();
+        }
+
+        string MyExtra() => ArmorKey(Chapter1Loot.Worn(player)) + ";" + (Carrying ?? "");
+
+        void Companions()
+        {
+            if (!online || player == null) return;
+            var av = GetComponent<Gladiator.Net.NetAvatars>();
+            if (av == null) return;
+            if (av.LocalExtra == null) av.LocalExtra = MyExtra;
+            foreach (var r in av.Remotes)
+            {
+                if (r == null || r.Fighter == null) continue;
+                if (!theirs.TryGetValue(r, out var k)) theirs[r] = k = new Kit();
+                string x = r.Extra;
+                if (x == null) { CarryOn(r.Fighter, k, false, false); continue; }
+                int semi = x.IndexOf(';');
+                string armor = semi >= 0 ? x.Substring(0, semi) : x, carry = semi >= 0 ? x.Substring(semi + 1) : "";
+                // dressed again when he changes it (or when his body was made anew from his profile)
+                if (!r.Fighter.Ragdolled && ArmorKey(Chapter1Loot.Worn(r.Fighter)) != armor)
+                {
+                    var ids = new List<string>();
+                    foreach (var s in armor.Split(',')) if (s.Length > 0) ids.Add(s);
+                    Chapter1Loot.Dress(r.Fighter, ids);
+                    k.Rig = null;
+                    if (!theirArmor.TryGetValue(r, out var was) || was != armor) Debug.Log($"[CH1] {r.Fighter.DisplayName} now wears: {(armor.Length > 0 ? armor : "nothing")}");
+                    theirArmor[r] = armor;
+                }
+                CarryOn(r.Fighter, k, carry == "statue" || carry == "both", carry == "head" || carry == "both");
+            }
+            List<Gladiator.Net.RemoteFighter> gone = null;
+            foreach (var kv in theirs) if (kv.Key == null) (gone ??= new List<Gladiator.Net.RemoteFighter>()).Add(kv.Key);
+            if (gone != null) foreach (var g in gone) { var k = theirs[g]; if (k.Statue != null) Destroy(k.Statue); if (k.Head != null) Destroy(k.Head); if (k.HugAt != null) Destroy(k.HugAt.gameObject); theirs.Remove(g); theirArmor.Remove(g); }
+        }
+
+        GameObject CarryPart(string n, Mesh m)
+        {
+            var go = new GameObject(n);
+            go.AddComponent<MeshFilter>().sharedMesh = m;
+            go.AddComponent<MeshRenderer>().sharedMaterial = PS2Materials.Get("artemis_marble", Texture2D.whiteTexture, new Color(0.9f, 0.88f, 0.84f));
+            go.SetActive(false);
+            return go;
+        }
+
+        void Hold(GameObject go, Transform body, Vector3 at, Quaternion rot, float sc)
+        {
+            if (go.transform.parent != body) go.transform.SetParent(body, false);
+            if (!go.activeSelf) go.SetActive(true);
+            var m = go.GetComponent<MeshFilter>().sharedMesh;
+            go.transform.localScale = Vector3.one * sc;
+            go.transform.localRotation = rot;
+            go.transform.localPosition = at - rot * (Middle(m) * sc);
+        }
+
+        /// <summary>The middle of what a mesh shows (the head and the headless body share all the statue's vertices,
+        /// so their bounds are the whole statue's).</summary>
+        readonly Dictionary<Mesh, Vector3> middles = new Dictionary<Mesh, Vector3>();
+        Vector3 Middle(Mesh m)
+        {
+            if (middles.TryGetValue(m, out var c)) return c;
+            var v = m.vertices; var t = m.triangles;
+            Vector3 lo = Vector3.one * 1e9f, hi = -lo;
+            foreach (int i in t) { lo = Vector3.Min(lo, v[i]); hi = Vector3.Max(hi, v[i]); }
+            c = t.Length > 0 ? (lo + hi) * 0.5f : m.bounds.center;
+            middles[m] = c;
+            return c;
+        }
+
+        void Carry()
+        {
+            if (player == null || statueHeadless == null || statueHead == null) return;
+            var Q = Chapter1Quests.Instance;
+            bool st = Q != null && Q.Has("statue_taken") && !Q.Has("statue_back") && (!online || tookStatue);
+            bool hd = Q != null && Q.Has("head_found") && !Q.Has("head_back") && (!online || tookHead);
+            Carrying = st && hd ? "both" : st ? "statue" : hd ? "head" : null;
+            CarryOn(player, mine, st, hd);
+        }
+
+        /// <summary>The statue and / or the head on this fighter (ours, or a companion's copy).</summary>
+        void CarryOn(Fighter f, Kit k, bool st, bool hd)
+        {
+            if (f == null || statueHeadless == null || statueHead == null) return;
+            bool show = (st || hd) && f.gameObject.activeInHierarchy && f.IsAlive && !f.InActivity && !f.Ragdolled;
+            if (k.Statue == null)
+            {
+                if (!show) return;
+                k.Statue = CarryPart("CarriedStatue", statueHeadless);
+                k.Head = CarryPart("CarriedHead", statueHead.GetComponent<MeshFilter>().sharedMesh);
+                k.HugAt = new GameObject("HugAt").transform;
+            }
+            if (!show || !st) { if (k.Statue.activeSelf) k.Statue.SetActive(false); }
+            if (!show || !hd) { if (k.Head.activeSelf) k.Head.SetActive(false); }
+            if (!show) { if (f.Hug == k.HugAt) f.Hug = null; return; }
+            Transform body = f.BodyRoot != null ? f.BodyRoot : f.transform;
+            if (k.HugAt.parent != body) k.HugAt.SetParent(body, false);
+            float sc = 2.2f / Mathf.Max(0.5f, statueFull.bounds.size.y);
+            bool arms = f.Sheathed && f.Mounted == null;
+            Vector3 hug = default;
+            // the height of his chest now (crouching, it goes down with him)
+            if (k.Rig == null) k.Rig = f.GetComponentInChildren<Gladiator.Character.HumanoidRig>();
+            float chest = k.Rig != null ? body.InverseTransformPoint(k.Rig.Bones[Gladiator.Character.SomaSkeleton.Chest].position).y : 1.21f;
+            k.Chest = chest;
+            float lift = chest - 1.21f; // 1.21: his chest standing
+            if (st)
+            {
+                // across the forearms, her face up; or lying across the shoulders, behind
+                if (arms) { hug = new Vector3(0f, 1.02f + lift, 0.4f); Hold(k.Statue, body, hug, Quaternion.LookRotation(Vector3.up, Vector3.right), sc); hug += Vector3.down * 0.1f; f.HugHalf = 0.3f; }
+                else Hold(k.Statue, body, new Vector3(0f, 1.22f + lift, -0.34f), Quaternion.LookRotation(Vector3.up, Vector3.left), sc);
+            }
+            if (hd)
+            {
+                // in both hands before the chest (when the arms are free), or at the belt
+                if (arms && !st) { hug = new Vector3(0f, 1.12f + lift, 0.36f); Hold(k.Head, body, hug, Quaternion.identity, sc); hug += Vector3.down * 0.02f; f.HugHalf = 0.13f; }
+                else Hold(k.Head, body, new Vector3(-0.26f, 0.92f + lift, 0.04f), Quaternion.Euler(0f, -90f, 0f), sc);
+            }
+            k.HugAt.localPosition = hug; k.HugAt.localRotation = Quaternion.identity;
+            f.Hug = arms ? k.HugAt : null;
+        }
+
+        void TakeHead()
+        {
+            tookHead = true;
+            var Q = Chapter1Quests.Instance; if (Q == null) return;
+            Q.Set("head_found");
+            hud?.ShowMessage(Q.Has("q_artemis") ? "BAJO EL TRAPO HAY UNA CABEZA DE MARMOL: ES LA DE ARTEMISA" : "BAJO EL TRAPO HAY UNA CABEZA DE MUJER, DE MARMOL. TE LA LLEVAS", 4f);
+            Debug.Log("[CH1] the statue's head found on top of the cliff tower");
+        }
+
+        void HeadBack()
+        {
+            var Q = Chapter1Quests.Instance; if (Q == null) return;
+            Q.Set("head_back");
+            Gladiator.Audio.AudioManager.Flat2D("horn_start", 0.25f);
+            hud?.ShowMessage("LA DIOSA VUELVE A TENER SU ROSTRO", 3f);
+            if (Priestess != null) StartCoroutine(Speak(Priestess.DisplayName.ToUpperInvariant(), new[] { "¡YA ESTA ENTERA! ESTA NOCHE, BAJO LA LUNA, HAREMOS EL RITO. HABLA CONMIGO AL ANOCHECER." }));
+            Debug.Log("[CH1] the statue of Artemis has her head again");
+        }
+
+        void TakeStatue()
+        {
+            tookStatue = true;
+            var Q = Chapter1Quests.Instance; if (Q == null) return;
+            if (!Q.Has("q_artemis")) Q.Set("q_artemis");
+            Q.Set("statue_taken");
+            Gladiator.Audio.AudioManager.At3D("door_open", player.transform.position, 0.5f);
+            hud?.ShowMessage("CARGAS CON LA ESTATUA DE ARTEMISA: LLEVALA A SU SANTUARIO", 3.5f);
+            Debug.Log("[CH1] the statue of Artemis taken from the Persians");
+        }
+
+        void StatueBack()
+        {
+            var Q = Chapter1Quests.Instance; if (Q == null) return;
+            Q.Set("statue_back");
+            Gladiator.Audio.AudioManager.Flat2D("horn_start", 0.25f);
+            hud?.ShowMessage("LA DIOSA VUELVE A SU CASA... PERO SIN CABEZA", 3.5f);
+            if (Priestess != null && hud?.Dialogue != null) StartCoroutine(Speak(Priestess.DisplayName.ToUpperInvariant(), Q.Has("head_found")
+                ? new[] { "¡Y TRAES TAMBIEN SU CABEZA! PONSELA, ESPARTANO." }
+                : new[] { "PERO... ¡LE FALTA LA CABEZA! SE LA ARRANCARON. SIN SU ROSTRO NO PODEMOS HACER EL RITO.", "LOS PERSAS NO LA TENIAN. NO SE DONDE PUEDE ESTAR... BUSCALA, TE LO RUEGO." }));
+            Debug.Log("[CH1] the statue of Artemis is back on her pedestal");
+        }
+
+        static bool Night => Chapter1.Hour >= 20f || Chapter1.Hour < 5f;
+
+        /// <summary>Under the moon: the priestess and her girls pray before the goddess, the statue shines silver, and
+        /// the Spartan has her blessing. By day she offers to wait with him for the night (alone; together the night
+        /// comes by itself).</summary>
+        IEnumerator Rite()
+        {
+            riting = true;
+            string who = Priestess != null ? Priestess.DisplayName.ToUpperInvariant() : "LA SACERDOTISA";
+            if (!Night)
+            {
+                if (online) { yield return Speak(who, new[] { "EL RITO SE HACE BAJO LA LUNA. VUELVE CUANDO ANOCHEZCA (DESDE LAS 20:00)." }); riting = false; yield break; }
+                yield return Speak(who, new[] { "EL RITO SE HACE BAJO LA LUNA. QUEDATE CONMIGO JUNTO AL ALTAR HASTA QUE ANOCHEZCA." });
+                var foes = Chapter1Foes.Instance;
+                if (foes != null) yield return foes.FadeTo(1f, 0.6f);
+                Chapter1.Advance((21f - Chapter1.Hour + 24f) % 24f);
+                yield return new WaitForSecondsRealtime(0.8f);
+                if (foes != null) yield return foes.FadeTo(0f, 0.8f);
+            }
+            // they kneel before the goddess
+            Vector3 ped = Chapter1Places.Marks.TryGetValue("artemis_pedestal", out var pp) ? pp : player.transform.position;
+            foreach (var f in Folk)
+                if (f != null && f.gameObject.activeInHierarchy && kinds.TryGetValue(f, out var k) && (k == "priestess" || k == "acolyte"))
+                {
+                    Vector3 to = ped - f.transform.position; to.y = 0f;
+                    if (to.sqrMagnitude > 0.01f) f.SetFacing(to);
+                    f.TryActivity(Fighter.ActPray);
+                }
+            yield return Speak(who, new[]
+            {
+                "ARTEMISA, SEÑORA DE LAS FIERAS, HIJA DE LETO, HERMANA DEL QUE HIERE DE LEJOS: TU IMAGEN HA VUELTO A SU CASA.",
+                "MIRA A ESTE HOMBRE QUE TE LA DEVOLVIO. QUE CORRA COMO TUS CIERVAS Y AGUANTE COMO TUS ROBLES.",
+            });
+            // the goddess answers: silver light on her
+            Gladiator.Audio.AudioManager.Flat2D("horn_start", 0.35f);
+            for (float t = 0f; t < 2.5f; t += Time.deltaTime) { if (statueGlow != null) statueGlow.intensity = Mathf.Sin(Mathf.Clamp01(t / 2.5f) * Mathf.PI) * 6f; yield return null; }
+            if (statueGlow != null) statueGlow.intensity = 0.8f;
+            Chapter1Quests.Instance?.Set("rite_done");
+            Sanctuary();
+            yield return Speak(who, new[] { "LA DIOSA TE HA OIDO, ESPARTANO. VE CON ELLA. Y CUANDO CACES, DEJALE SU PARTE." });
+            foreach (var f in Folk) if (f != null && f.InActivity && kinds.TryGetValue(f, out var k) && (k == "priestess" || k == "acolyte")) f.StopActivity();
+            Debug.Log($"[CH1] the rite of Artemis at {Journey.Clock(Chapter1.Hour)}: blessed={Gladiator.Progression.Blessings.Artemis}");
+            riting = false;
+        }
+
+        // ------------------------------------------------------------------ the trident of Poseidon
+        static readonly string[] TridentAsk =
+        {
+            "ESPARTANO, AUN TE PEDIRE ALGO MAS. HACE UNA LUNA UNOS SAQUEADORES ENTRARON EN EL SANTUARIO DEL PUERTO Y SE LLEVARON EL TRIDENTE DE POSEIDON.",
+            "ES NUESTRA RELIQUIA: CON EL BENDECIMOS LAS BARCAS ANTES DE SALIR AL MAR. DICEN LOS PASTORES QUE SU JEFE SE ESCONDE EN LAS TORRES. TRAENOSLO Y EL MAR VOLVERA A SERNOS PROPICIO.",
+        };
+        static readonly string[] TridentWait =
+        {
+            "EL TRIDENTE ESTA EN ALGUNA PARTE DE LAS TORRES. LO TIENE EL JEFE DE ESOS SAQUEADORES.",
+            "DESDE QUE NO ESTA EL TRIDENTE, LAS REDES SALEN VACIAS. POSEIDON ESTA ENFADADO.",
+            "SI LO ENCUENTRAS, USALO SIN MIEDO: POSEIDON PREFIERE VERLO EN MANOS DE UN VALIENTE QUE EN LAS DE UN LADRON.",
+        };
+        GameObject tridentShown;
+        WeaponStats lastArm;
+        bool tridentSaid;
+        static bool IsTrident(Weapon w) => w != null && w.Stats == WeaponLibrary.PoseidonTrident;
+        public bool HoldsTrident => player != null && (IsTrident(player.CurrentWeapon) || IsTrident(player.OffWeapon));
+        public GameObject TridentShown => tridentShown;
+
+        /// <summary>The trident in the Spartan's hands (the quest's step), the weapon he had before (given back at the
+        /// end), and the trident on the shrine of the port once it is back.</summary>
+        void Trident()
+        {
+            var Q = Chapter1Quests.Instance; if (Q == null || player == null) return;
+            if (HoldsTrident)
+            {
+                if (!Q.Has("trident_taken")) Q.Set("trident_taken");
+                if (!tridentSaid) { tridentSaid = true; hud?.ShowMessage("EL TRIDENTE DE POSEIDON: PUEDES LUCHAR CON EL HASTA DEVOLVERLO AL PUERTO", 4f); }
+            }
+            else if (player.CurrentWeapon != null && player.CurrentWeapon.Stats != null) lastArm = player.CurrentWeapon.Stats;
+            if (Q.Has("trident_back") && tridentShown == null && Chapter1Places.Marks.TryGetValue("poseidon_shrine", out var at))
+            {
+                var w = WeaponFactory.Create(WeaponLibrary.PoseidonTrident);
+                w.Relic = true;
+                w.enabled = false;
+                tridentShown = w.gameObject;
+                tridentShown.name = "PoseidonTridentOnShrine";
+                tridentShown.transform.SetPositionAndRotation(at + Vector3.up * 0.05f, Quaternion.Euler(0f, 0f, 0f));
+                // laid on the rest between the posts, its prongs to one side
+                // standing between the posts, its prongs up
+                tridentShown.transform.rotation = Quaternion.LookRotation(Vector3.up, Vector3.right);
+                var rs = tridentShown.GetComponentsInChildren<Renderer>(); Bounds bb = rs.Length > 0 ? rs[0].bounds : new Bounds(at, Vector3.zero); foreach (var r in rs) bb.Encapsulate(r.bounds);
+                tridentShown.transform.position += new Vector3(at.x - bb.center.x, at.y + 0.02f - bb.min.y, at.z - bb.center.z);
+            }
+        }
+
+        /// <summary>The trident given back: out of the Spartan's hands (his own weapon in them again), onto its shrine.</summary>
+        IEnumerator TridentBack()
+        {
+            var Q = Chapter1Quests.Instance;
+            var w = IsTrident(player.CurrentWeapon) ? player.CurrentWeapon : null;
+            if (w != null) { player.DropWeapon(Vector3.zero); Destroy(w.gameObject); }
+            player.Equip(WeaponFactory.Create(lastArm != null && lastArm != WeaponLibrary.PoseidonTrident ? lastArm : WeaponLibrary.Spear));
+            Q?.Set("trident_back");
+            Gladiator.Progression.Experience.Gain(150, "el tridente de Poseidon");
+            player.Health.Heal(player.Health.Max);
+            Trident();
+            Gladiator.Audio.AudioManager.Flat2D("horn_start", 0.3f);
+            string who = Elder != null ? Elder.DisplayName.ToUpperInvariant() : "EUMEO";
+            yield return Speak(who, new[]
+            {
+                "¡EL TRIDENTE! ¡HA VUELTO A CASA! MIRAD TODOS: EL ESPARTANO NOS LO HA DEVUELTO.",
+                "LO PONDREMOS EN SU SITIO, EN EL SANTUARIO DE LA PLAZA. MAÑANA LAS BARCAS SALDRAN BENDECIDAS. POSEIDON TE GUARDE EN EL MAR, HIJO DE ESPARTA.",
+            });
+            Debug.Log("[CH1] the trident of Poseidon is back in the port");
+        }
+
+        // ------------------------------------------------------------------ the fishing port
+        static readonly string[] FisherAfter =
+        {
+            "GRACIAS, ESPARTANO. CREIAMOS QUE NO SALDRIAMOS VIVOS DE CASA.",
+            "QUE POSEIDON TE GUARDE EN EL MAR Y EN LA TIERRA.",
+            "ROMPIERON LAS REDES Y SE LLEVARON EL PESCADO... PERO ESTAMOS VIVOS. GRACIAS A TI.",
+            "SI VAS HACIA TEBAS POR LA COSTA, EL CAMINO SIGUE AL SUR, JUNTO AL MAR.",
+            "MI MARIDO QUERIA SALIR A PELEAR CON UN REMO. MENOS MAL QUE LLEGASTE TU.",
+            "ESOS PERSAS VINIERON EN UNA BARCA DESDE SUS NAVES. VOLVERAN, PERO HOY NO.",
+        };
+        /// <summary>The people of the port are out of their houses (after the Persians were driven out).</summary>
+        bool portOut, portComing, thanking;
+        public bool PortOut => portOut;
+        public Fighter Elder { get; private set; }
+        public int CameOut { get; private set; }
+
+        void Port()
+        {
+            if (Elder == null) for (int i = 0; i < Folk.Count && i < Chapter1Places.Folk.Count; i++) if (Chapter1Places.Folk[i].Kind == "fisher" && Folk[i] != null && Folk[i].DisplayName.Contains("anciano")) Elder = Folk[i];
+            var Q = Chapter1Quests.Instance;
+            if (!portComing && Q != null && Q.Has("port_thanked")) { portComing = true; Settled(); }
+            if (!portComing && Q != null && Q.Has("port_free")) { portComing = true; StartCoroutine(ComeOut()); }
+            if (Elder != null && Elder.gameObject.activeInHierarchy) Chapter1Places.Marks["port_elder"] = Elder.transform.position;
+        }
+
+        /// <summary>A saved game: the people of the port out already, their doors open, standing where they stand.</summary>
+        void Settled()
+        {
+            foreach (var d in Chapter1Places.PortDoors)
+            {
+                if (d == null) continue;
+                var td = d.GetComponent<Gladiator.Town.TownDoor>();
+                if (td != null) { td.SetOpen(true); portOpen.Add(td); } else d.rotation = d.rotation * Quaternion.Euler(0f, -100f, 0f);
+            }
+            for (int i = 0; i < Folk.Count && i < Chapter1Places.Folk.Count; i++)
+            {
+                var m = Chapter1Places.Folk[i]; var f = Folk[i];
+                if (m.Kind != "fisher" || f == null) continue;
+                f.Controller.enabled = false; f.transform.SetPositionAndRotation(m.At, Quaternion.LookRotation(m.Face)); f.Controller.enabled = true;
+                f.gameObject.SetActive(true);
+                CameOut++;
+            }
+            portOut = true;
+        }
+
+        // ------------------------------------------------------------------ the fishermen's homes
+        readonly HashSet<Gladiator.Town.TownDoor> portOpen = new HashSet<Gladiator.Town.TownDoor>();
+        Gladiator.Town.HouseInterior homeIn;
+        /// <summary>The home the player is in now (its roof hidden), for the tests.</summary>
+        public Gladiator.Town.HouseInterior HomeIn => homeIn;
+
+        /// <summary>The port's homes: a door opens as one comes up to it (and shuts behind him, unless its people came
+        /// out of it); inside a storey (or at its door) its roof and the storeys above it hide, and its hearth is lit.</summary>
+        void PortHomes()
+        {
+            var homes = Chapter1Places.PortHomes;
+            if (homes.Count == 0 || player == null) return;
+            Vector3 p = player.transform.position;
+            if (Chapter1Places.Marks.TryGetValue("port", out var port) && (new Vector3(p.x - port.x, 0f, p.z - port.z)).sqrMagnitude > 120f * 120f)
+            { if (homeIn != null) { homeIn.ShowUpper(true); homeIn.SetLights(false); homeIn = null; } return; }
+            Gladiator.Town.HouseInterior inside = null;
+            foreach (var h in homes)
+            {
+                if (h == null) continue;
+                if (h.Contains(p)) inside = h;
+                var dr = h.Door;
+                if (dr == null) continue;
+                Vector3 c = dr.Center; float dd = (new Vector3(p.x - c.x, 0f, p.z - c.z)).magnitude, dy = Mathf.Abs(p.y - c.y);
+                if (dd < 1.9f && dy < 1.6f && !dr.IsOpen) dr.SetOpen(true);
+                else if (dr.IsOpen && dd > 4.5f && !portOpen.Contains(dr)) dr.SetOpen(false);
+                if (inside == null && dd < 2.4f && dy < 1.6f) inside = h;
+            }
+            if (inside == homeIn) return;
+            if (homeIn != null) { homeIn.ShowUpper(true); homeIn.SetLights(false); }
+            homeIn = inside;
+            if (homeIn != null) { homeIn.ShowUpper(false); homeIn.SetLights(true); }
+        }
+
+        IEnumerator Door(Transform d)
+        {
+            if (d == null) yield break;
+            var td = d.GetComponent<Gladiator.Town.TownDoor>();
+            if (td != null) { td.SetOpen(true); portOpen.Add(td); yield break; } // a home's door: it swings by itself
+            Gladiator.Audio.AudioManager.At3D("door_open", d.position, 0.8f);
+            Quaternion a = d.rotation, b = a * Quaternion.Euler(0f, -100f, 0f);
+            for (float k = 0f; k < 1f; k += Time.deltaTime / 0.7f) { d.rotation = Quaternion.Slerp(a, b, Mathf.SmoothStep(0f, 1f, k)); yield return null; }
+            d.rotation = b;
+        }
+
+        /// <summary>The Persians gone: the doors open one after another, the people come out, look about, and the
+        /// elder comes to thank the Spartan.</summary>
+        IEnumerator ComeOut()
+        {
+            yield return new WaitForSeconds(2.5f);
+            var opened = new HashSet<int>();
+            var walking = new List<int>();
+            for (int i = 0; i < Folk.Count && i < Chapter1Places.Folk.Count; i++)
+            {
+                var m = Chapter1Places.Folk[i]; var f = Folk[i];
+                if (m.Kind != "fisher" || f == null) continue;
+                if (opened.Add(m.Door) && m.Door >= 0 && m.Door < Chapter1Places.PortDoors.Count) { StartCoroutine(Door(Chapter1Places.PortDoors[m.Door])); yield return new WaitForSeconds(0.3f); }
+                f.Controller.enabled = false;
+                f.transform.SetPositionAndRotation(m.From, Quaternion.LookRotation(m.Face));
+                f.Controller.enabled = true;
+                f.gameObject.SetActive(true);
+                walking.Add(i);
+                CameOut++;
+                yield return new WaitForSeconds(0.2f);
+            }
+            portOut = true;
+            Debug.Log($"[CH1] the port: {CameOut} people come out of {opened.Count} houses");
+            // out to where they stand, then they look at the Spartan
+            for (float t = 0f; t < 9f && walking.Count > 0; t += Time.deltaTime)
+            {
+                for (int w = walking.Count - 1; w >= 0; w--)
+                {
+                    var f = Folk[walking[w]]; var m = Chapter1Places.Folk[walking[w]];
+                    if (f == null || !f.gameObject.activeInHierarchy) { walking.RemoveAt(w); continue; }
+                    Vector3 d = m.At - f.transform.position; d.y = 0f;
+                    if (d.magnitude < 0.5f || t > 8.5f) { f.Move(Vector3.zero); Vector3 to = player.transform.position - f.transform.position; to.y = 0f; if (to.sqrMagnitude > 0.01f) f.SetFacing(to); walking.RemoveAt(w); continue; }
+                    f.Move(d.normalized * 0.55f); f.SetFacing(d);
+                }
+                yield return null;
+            }
+            // the elder comes to the Spartan (when he is about) and thanks him
+            if (Elder != null && !Chapter1Quests.Instance.Has("port_thanked"))
+            {
+                for (float t = 0f; t < 18f; t += Time.deltaTime)
+                {
+                    Vector3 d = player.transform.position - Elder.transform.position; d.y = 0f;
+                    if (d.magnitude > 45f) break;           // he is gone: the elder waits for him
+                    if (d.magnitude < 2.4f) break;
+                    Elder.Move(d.normalized * 0.6f); Elder.SetFacing(d);
+                    yield return null;
+                }
+                Elder.Move(Vector3.zero);
+                Vector3 e = player.transform.position - Elder.transform.position; e.y = 0f;
+                if (e.magnitude < 6f && !thanking) yield return Thanks();
+            }
+        }
+
+        /// <summary>The elder's thanks (and the people's gift): the quest done.</summary>
+        IEnumerator Thanks()
+        {
+            thanking = true;
+            Vector3 to = player.transform.position - Elder.transform.position; to.y = 0f;
+            if (to.sqrMagnitude > 0.01f) Elder.SetFacing(to);
+            foreach (var f in Folk) if (f != null && f != Elder && f.gameObject.activeInHierarchy && kinds.TryGetValue(f, out var k) && k == "fisher") { Vector3 q = player.transform.position - f.transform.position; q.y = 0f; if (q.magnitude < 30f && q.sqrMagnitude > 0.01f) f.SetFacing(q); }
+            if (talking != null) StopCoroutine(talking);
+            string who = Elder.DisplayName.ToUpperInvariant();
+            Chapter1Quests.Instance?.Set("port_thanked");
+            player.Health.Heal(player.Health.Max);
+            hud?.ShowMessage("LOS PESCADORES: ¡GRACIAS, ESPARTANO! ¡GRACIAS!", 3f);
+            yield return Speak(who, new[]
+            {
+                "¡SE HAN IDO! SALID, SALID TODOS: EL ESPARTANO HA ECHADO A LOS PERSAS DEL PUERTO.",
+                "GRACIAS, HIJO DE ESPARTA. SI NO LLEGAS A VENIR, NOS HABRIAN QUEMADO LAS CASAS CON NOSOTROS DENTRO.",
+            });
+            yield return Speak(who, new[] { "NO TENEMOS ORO, PERO TOMA PESCADO SALADO Y VINO PARA EL CAMINO. QUE POSEIDON TE GUARDE." });
+            hud?.ShowMessage("LOS PESCADORES TE DAN PESCADO Y VINO: RECUPERAS TODAS TUS FUERZAS", 3f);
+            Debug.Log("[CH1] the port: the elder thanked the Spartan");
+            thanking = false;
+        }
+
+        /// <summary>E by the hunter's body in the cave.</summary>
+        void Examine()
+        {
+            hud?.Dialogue?.Say("LISIAS EL CAZADOR", "ES LISIAS. TIENE MORDISCOS POR TODO EL CUERPO: LOS LOBOS LO ARRASTRARON HASTA AQUI. SU LANZA ESTA ROTA A SU LADO.", 6f);
+            Chapter1Quests.Instance?.Set("body");
+        }
+
+    }
+}

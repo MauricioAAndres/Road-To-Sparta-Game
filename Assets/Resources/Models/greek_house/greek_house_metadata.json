@@ -1,0 +1,23 @@
+{
+  "task_id": "32330ee4-0a6a-43ac-8378-b1baa1007f5d",
+  "original_generation_task_id": "beb1788e-2b3f-4a1b-9692-5c5f13482e61",
+  "original_model_url": "https://openapi-dl.data.tripo3d.com/tcli_af214df3136f4037b860bb82d8a79830/20261119/beb1788e-2b3f-4a1b-9692-5c5f13482e61/tripo_model_beb1788e-2b3f-4a1b-9692-5c5f13482e61.glb?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9vcGVuYXBpLWRsLmRhdGEudHJpcG8zZC5jb20vdGNsaV9hZjIxNGRmMzEzNmY0MDM3Yjg2MGJiODJkOGE3OTgzMC8yMDI2MTExOS9iZWIxNzg4ZS0yYjNmLTRhMWItOTY5Mi01YzVmMTM0ODJlNjEvdHJpcG9fbW9kZWxfYmViMTc4OGUtMmIzZi00YTFiLTk2OTItNWM1ZjEzNDgyZTYxLmdsYiIsIkNvbmRpdGlvbiI6eyJEYXRlTGVzc1RoYW4iOnsiQVdTOkVwb2NoVGltZSI6MTc5NTE4NzkxNH19fV19&Signature=um6pNRLVPdbPM7VHPHMkljG7mWiDzZPizYaGeOy9BPkLPd-prHpDfgn5VDYx2coIIJsRCjVdPfiG7fwHvXDr8qTFv-YoRaKi54VHcqK~WteIXz4KR4jtOl3j9U3VUIvuRK3~eAflgaeJnA7TiJ2SfaY6eqcKxMNzLYrZffhA3FRV09GiBcAcGtFTkS1d4o-NMeT8414uCRlRV54NyCACthYdfSFmnsngKINLfzLub0uC3ljl4E6V7pQWTatW4SrfOjNrz4PRuFQbD5nez9~PH9-64Cf6q62LDxqKoKK5mDa-jrV-Tm6BlaxLzfFAqwvWNSuG4eiUeu~PKe9y9vB0yQ__&Key-Pair-Id=K1676C64NMVM2J",
+  "generation_type": "text_to_model",
+  "generation_date": "2026-11-19T12:18:40.584963",
+  "description": "Small ancient Greek house, whitewashed rough plaster walls, terracotta tiled gable roof, one wooden door and one small window on the front wall, simple box shape. Low-poly game prop, PS2 era style, hand-painted texture, single object, no ground plane.",
+  "negative_prompt": "modern, plastic, text, base plate",
+  "pose_type": "Default",
+  "model_version": "P1-20260311",
+  "pbr": false,
+  "face_limit": 3000,
+  "quad": false,
+  "convert_to_fbx": true,
+  "texture_files": [
+    {
+      "role": "BaseColor",
+      "path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\greek_house\\greek_house_BaseColor.jpg",
+      "mime_type": "image/jpeg"
+    }
+  ],
+  "file_path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\greek_house\\greek_house.fbx"
+}

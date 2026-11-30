@@ -1,0 +1,23 @@
+{
+  "task_id": "d2167ed9-6ef3-46d9-8098-7995f9a6ec3d",
+  "original_generation_task_id": "2bbb6a4e-706b-4bc7-a56b-0176ffacb33d",
+  "original_model_url": "https://openapi-dl.data.tripo3d.com/tcli_af214df3136f4037b860bb82d8a79830/20261119/2bbb6a4e-706b-4bc7-a56b-0176ffacb33d/tripo_model_2bbb6a4e-706b-4bc7-a56b-0176ffacb33d.glb?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9vcGVuYXBpLWRsLmRhdGEudHJpcG8zZC5jb20vdGNsaV9hZjIxNGRmMzEzNmY0MDM3Yjg2MGJiODJkOGE3OTgzMC8yMDI2MTExOS8yYmJiNmE0ZS03MDZiLTRiYzctYTU2Yi0wMTc2ZmZhY2IzM2QvdHJpcG9fbW9kZWxfMmJiYjZhNGUtNzA2Yi00YmM3LWE1NmItMDE3NmZmYWNiMzNkLmdsYiIsIkNvbmRpdGlvbiI6eyJEYXRlTGVzc1RoYW4iOnsiQVdTOkVwb2NoVGltZSI6MTc5NTE4Nzg1M319fV19&Signature=ccd3x3pW6CwYJP7lPFXdMcFYSKcSWY7wS0sDocydNyfxPwE9qj9u6N6AuMCHabogGkL8mA-iYSb8pnaGKA2bLwkMVy8wx64lungP~oAiQYosNN3cHMCfr0xb5bwylHBPkXR5P0XYvOxMJv9~NkO6uMBxDrnLcTuCBsF9U7lAXk5iRuQyQ-GC6RQvMVojz-QDo7zdI0N-A1MytwsqIJlFj-4j5nG7jME1BIkxItW~9eXE15s-tLcOzx2kzyWCJK6cs2OhmEK7qzW1DA5Ox903uM-mIQOCcVWqtXkQeU5cVhu5Pzlm4tMBqYJCDKnXOFtEfBRf1g2vE02de5Q3e0MufQ__&Key-Pair-Id=K1676C64NMVM2J",
+  "generation_type": "text_to_model",
+  "generation_date": "2026-11-19T12:17:54.959022",
+  "description": "Round Mediterranean shrub, dense small dusty green leaves, low and wide, a few twigs. Low-poly game prop, PS2 era style, hand-painted texture, single object, no ground plane.",
+  "negative_prompt": "modern, plastic, text, base plate",
+  "pose_type": "Default",
+  "model_version": "P1-20260311",
+  "pbr": false,
+  "face_limit": 2000,
+  "quad": false,
+  "convert_to_fbx": true,
+  "texture_files": [
+    {
+      "role": "BaseColor",
+      "path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\greek_bush\\greek_bush_BaseColor.jpg",
+      "mime_type": "image/jpeg"
+    }
+  ],
+  "file_path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\greek_bush\\greek_bush.fbx"
+}

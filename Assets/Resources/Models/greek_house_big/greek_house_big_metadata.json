@@ -1,0 +1,23 @@
+{
+  "task_id": "c24072b4-98f2-40da-8a1a-581f6dad1945",
+  "original_generation_task_id": "f9e1d0cf-203b-4df8-bbc7-9457baf82e47",
+  "original_model_url": "https://openapi-dl.data.tripo3d.com/tcli_af214df3136f4037b860bb82d8a79830/20261119/f9e1d0cf-203b-4df8-bbc7-9457baf82e47/tripo_model_f9e1d0cf-203b-4df8-bbc7-9457baf82e47.glb?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9vcGVuYXBpLWRsLmRhdGEudHJpcG8zZC5jb20vdGNsaV9hZjIxNGRmMzEzNmY0MDM3Yjg2MGJiODJkOGE3OTgzMC8yMDI2MTExOS9mOWUxZDBjZi0yMDNiLTRkZjgtYmJjNy05NDU3YmFmODJlNDcvdHJpcG9fbW9kZWxfZjllMWQwY2YtMjAzYi00ZGY4LWJiYzctOTQ1N2JhZjgyZTQ3LmdsYiIsIkNvbmRpdGlvbiI6eyJEYXRlTGVzc1RoYW4iOnsiQVdTOkVwb2NoVGltZSI6MTc5NTE4NzkxMX19fV19&Signature=xQjo20~VPDsIRFajkc1wY4fPs11rvkLJkmrt-YnWpQUPNzx7kMIlJQqjdPZX-re4Uzsq24NHhcYoRQ4m2nJtywCNjizBorpGup2BjeWWLUrmh02G3hVN-mPNUBztt5zy2Wq9Ssrwg4zj164vAaFlVi2AELEe~saNylMwPISU-Mj2N9EwwTCkl5vCOEuMx8Cgm8DP-jnyhNvDCyf9suw3GmSfXyR7FqKAqaPBT5vDLZ-k~WQ4A2fqRu2ZngHWs-VqKIv8tx5-gU1zS8Cj1quol-vQRb4DFmb0YFrIgpmOMr0VGO8ohtNiztBDTJ05g9f2aSyFiP4-60ksjiYZrX7T3Q__&Key-Pair-Id=K1676C64NMVM2J",
+  "generation_type": "text_to_model",
+  "generation_date": "2026-11-19T12:18:36.452663",
+  "description": "Two-storey ancient Greek town house, ochre plaster walls, terracotta tiled roof, wooden door, small square windows, a little wooden balcony. Low-poly game prop, PS2 era style, hand-painted texture, single object, no ground plane.",
+  "negative_prompt": "modern, plastic, text, base plate",
+  "pose_type": "Default",
+  "model_version": "P1-20260311",
+  "pbr": false,
+  "face_limit": 4000,
+  "quad": false,
+  "convert_to_fbx": true,
+  "texture_files": [
+    {
+      "role": "BaseColor",
+      "path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\greek_house_big\\greek_house_big_BaseColor.jpg",
+      "mime_type": "image/jpeg"
+    }
+  ],
+  "file_path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\greek_house_big\\greek_house_big.fbx"
+}

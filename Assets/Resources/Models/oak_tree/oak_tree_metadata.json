@@ -1,0 +1,23 @@
+{
+  "task_id": "bca2179c-8507-406d-b0b8-1b0a0bbf53e6",
+  "original_generation_task_id": "470d5ca6-31a2-4e68-b3bb-523bc642d858",
+  "original_model_url": "https://openapi-dl.data.tripo3d.com/tcli_af214df3136f4037b860bb82d8a79830/20261119/470d5ca6-31a2-4e68-b3bb-523bc642d858/tripo_model_470d5ca6-31a2-4e68-b3bb-523bc642d858.glb?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9vcGVuYXBpLWRsLmRhdGEudHJpcG8zZC5jb20vdGNsaV9hZjIxNGRmMzEzNmY0MDM3Yjg2MGJiODJkOGE3OTgzMC8yMDI2MTExOS80NzBkNWNhNi0zMWEyLTRlNjgtYjNiYi01MjNiYzY0MmQ4NTgvdHJpcG9fbW9kZWxfNDcwZDVjYTYtMzFhMi00ZTY4LWIzYmItNTIzYmM2NDJkODU4LmdsYiIsIkNvbmRpdGlvbiI6eyJEYXRlTGVzc1RoYW4iOnsiQVdTOkVwb2NoVGltZSI6MTc5NTE4Nzg2MX19fV19&Signature=hVkDQ4JL72UWDLtXbdrQv4f6odRS-N6Zz8Ns1I8RAcmcjcF4BKMVXnQHqFc-alR6wG2RTS68hcnZd-nMRDg-v0fNnxZV-9Ksmg-BSzCrkuRwegqPTVe2ohxRq0~3WIjIT6zxxO4bZT0~OEb33jq3emATgKfpMRRD5JE~qsOIqLIbW3omLRiIc2s4m-4rJeJ1IfDEO4aOXEaH4Gy3k6PxuY3RZFDCWW3Mi2l3iWIx1VkX58Jxvv6qwEkKI3qwSxW5ymMBinNQ3nKvcoa2794NyJNVOh5aBSGnbPDfuO2jDNGiAw1gWyYsDlO8kC~Fp~RcjGuCFkW98qVVaSfGOfIV3A__&Key-Pair-Id=K1676C64NMVM2J",
+  "generation_type": "text_to_model",
+  "generation_date": "2026-11-19T12:17:48.822376",
+  "description": "Broad leafy oak tree, thick brown trunk, large round green canopy. Low-poly game prop, PS2 era style, hand-painted texture, single object, no ground plane.",
+  "negative_prompt": "modern, plastic, text, base plate",
+  "pose_type": "Default",
+  "model_version": "P1-20260311",
+  "pbr": false,
+  "face_limit": 4000,
+  "quad": false,
+  "convert_to_fbx": true,
+  "texture_files": [
+    {
+      "role": "BaseColor",
+      "path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\oak_tree\\oak_tree_BaseColor.jpg",
+      "mime_type": "image/jpeg"
+    }
+  ],
+  "file_path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\oak_tree\\oak_tree.fbx"
+}

@@ -1,0 +1,23 @@
+{
+  "task_id": "59f5e056-84e0-4ce6-ba35-c2b408809533",
+  "original_generation_task_id": "3c753d35-c06e-4461-87c8-48949cb73b78",
+  "original_model_url": "https://openapi-dl.data.tripo3d.com/tcli_af214df3136f4037b860bb82d8a79830/20261119/3c753d35-c06e-4461-87c8-48949cb73b78/tripo_model_3c753d35-c06e-4461-87c8-48949cb73b78.glb?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9vcGVuYXBpLWRsLmRhdGEudHJpcG8zZC5jb20vdGNsaV9hZjIxNGRmMzEzNmY0MDM3Yjg2MGJiODJkOGE3OTgzMC8yMDI2MTExOS8zYzc1M2QzNS1jMDZlLTQ0NjEtODdjOC00ODk0OWNiNzNiNzgvdHJpcG9fbW9kZWxfM2M3NTNkMzUtYzA2ZS00NDYxLTg3YzgtNDg5NDljYjczYjc4LmdsYiIsIkNvbmRpdGlvbiI6eyJEYXRlTGVzc1RoYW4iOnsiQVdTOkVwb2NoVGltZSI6MTc5NTE4NzkxNn19fV19&Signature=Kn~aO4KIeqw-uGyitFMuA36YhsSigp272p2wwgZO1RQpvWbB8S-XU1nI~Fn-5eDodY3Cc2kjDMkZmJS4pEk9AYj7BB2nxcHjg3KEu8m53I-3rneq2cSuPXNB~r7Ohh2i~iqo~TNl2tEN-ZmAOLk-BB8Mlvfypq-74C3iM9p7oGxRkyX8tnNJWZ~7jlx0auZtuNp7rnRhh0bYvdtP~asQ1CmcQUFTxoZeYhR9uK9cI2rj5QUnAA64ihyzSzW9hloXkkZctba~pdku3CH6oQCoqsFJZUd~KBsUVrJY0A-7qMXhMcwQueHabSREyfjhDvIzSsZ11TtJYzZ2GcXdEWnCeQ__&Key-Pair-Id=K1676C64NMVM2J",
+  "generation_type": "text_to_model",
+  "generation_date": "2026-11-19T12:18:44.252186",
+  "description": "Ancient Greek trireme warship, long dark wooden hull with three rows of oars, bronze ram at the bow, one square sail with a red stripe, painted eye on the bow. Low-poly game prop, PS2 era style, hand-painted texture, single object, no ground plane.",
+  "negative_prompt": "modern, plastic, text, base plate",
+  "pose_type": "Default",
+  "model_version": "P1-20260311",
+  "pbr": false,
+  "face_limit": 5000,
+  "quad": false,
+  "convert_to_fbx": true,
+  "texture_files": [
+    {
+      "role": "BaseColor",
+      "path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\trireme\\trireme_BaseColor.jpg",
+      "mime_type": "image/jpeg"
+    }
+  ],
+  "file_path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\trireme\\trireme.fbx"
+}

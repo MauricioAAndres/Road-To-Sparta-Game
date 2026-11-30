@@ -1,0 +1,23 @@
+{
+  "task_id": "9dc91a02-94ef-4393-8a53-b1b2106f8277",
+  "original_generation_task_id": "8bde1fcd-83d1-4c6b-a728-748a4560a967",
+  "original_model_url": "https://openapi-dl.data.tripo3d.com/tcli_af214df3136f4037b860bb82d8a79830/20261122/8bde1fcd-83d1-4c6b-a728-748a4560a967/tripo_model_8bde1fcd-83d1-4c6b-a728-748a4560a967.glb?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9vcGVuYXBpLWRsLmRhdGEudHJpcG8zZC5jb20vdGNsaV9hZjIxNGRmMzEzNmY0MDM3Yjg2MGJiODJkOGE3OTgzMC8yMDI2MTEyMi84YmRlMWZjZC04M2QxLTRjNmItYTcyOC03NDhhNDU2MGE5NjcvdHJpcG9fbW9kZWxfOGJkZTFmY2QtODNkMS00YzZiLWE3MjgtNzQ4YTQ1NjBhOTY3LmdsYiIsIkNvbmRpdGlvbiI6eyJEYXRlTGVzc1RoYW4iOnsiQVdTOkVwb2NoVGltZSI6MTc5NTM5ODg1OX19fV19&Signature=FAUOtP7H7vCZzdLGixCdlnMRQ-z3EgTJID7kL8bGRQpoRtOmeYrofK0fFQm3ORJF3RsnxiqxG8ovSkjp4HO27oviIL6SZSY4Nj3AWNPQptOGTF9KcJ810~X5m2V30ypjMIchh-FYCXoHKjqmA22-28muoB~pw2UW0V2eUVNRf8wT8Z4qjbug3EVzZ7MByW-9a82LBAzgmgihNkAac65BsbLAreboI-vMgqrDwchle-JPsJb81FKRKqRILhAqY~37FhmfKzfIf8X8pldgFyMgj8hUsEscZsrXumnEreiKp19gp9r6HzpxgnSTMKH~oYGZ~HZNwTXoj4aPZwLxEJA5zA__&Key-Pair-Id=K1676C64NMVM2J",
+  "generation_type": "text_to_model",
+  "generation_date": "2026-11-21T22:54:25.485164",
+  "description": "Ancient Greek outdoor stone altar for offerings to the gods: a waist-high rectangular block of white marble with carved volutes at the corners and a frieze of laurel, a shallow bronze fire bowl on top holding glowing embers, a few fruits and a laurel branch laid beside it. Low-poly game prop, PS2 era style, hand-painted texture, single object, no ground plane.",
+  "negative_prompt": "modern, plastic, text, base plate, ground",
+  "pose_type": "Default",
+  "model_version": "P1-20260311",
+  "pbr": false,
+  "face_limit": 3000,
+  "quad": false,
+  "convert_to_fbx": true,
+  "texture_files": [
+    {
+      "role": "BaseColor",
+      "path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\greek_altar\\greek_altar_BaseColor.jpg",
+      "mime_type": "image/jpeg"
+    }
+  ],
+  "file_path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\greek_altar\\greek_altar.fbx"
+}

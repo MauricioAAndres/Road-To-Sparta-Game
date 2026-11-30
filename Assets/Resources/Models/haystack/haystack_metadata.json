@@ -1,0 +1,23 @@
+{
+  "task_id": "550ba910-b112-411e-a7ae-8abd8d3c5a72",
+  "original_generation_task_id": "a0f12961-8a06-4754-8af4-c5467581bde4",
+  "original_model_url": "https://openapi-dl.data.tripo3d.com/tcli_af214df3136f4037b860bb82d8a79830/20261119/a0f12961-8a06-4754-8af4-c5467581bde4/tripo_model_a0f12961-8a06-4754-8af4-c5467581bde4.glb?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9vcGVuYXBpLWRsLmRhdGEudHJpcG8zZC5jb20vdGNsaV9hZjIxNGRmMzEzNmY0MDM3Yjg2MGJiODJkOGE3OTgzMC8yMDI2MTExOS9hMGYxMjk2MS04YTA2LTQ3NTQtOGFmNC1jNTQ2NzU4MWJkZTQvdHJpcG9fbW9kZWxfYTBmMTI5NjEtOGEwNi00NzU0LThhZjQtYzU0Njc1ODFiZGU0LmdsYiIsIkNvbmRpdGlvbiI6eyJEYXRlTGVzc1RoYW4iOnsiQVdTOkVwb2NoVGltZSI6MTc5NTE4NzkxM319fV19&Signature=kv~nkXm7j6TecaoILUFVCdO5XriEWwRFXvsd3il7B~WbVJKgLOqxBORWodAK1stE3Sf0I06aPNbBnz0RXB6t4Ne1vbSNWHanRIyEbS4E71lS3UPpkFAm1rouvqeZYk8q7RdAyAlalis~dgwZDT-Qx2MgAXtJwpSXbT8KCxg9214uU1dwQOCpokuLC~raEb3hybv6iE08YUtDffkOT~elLDEyDvSTlhCOQJdwIL~E05N71lamLzZOvLjgHr-a9Dng6gec~p5gZnKIZESy1UK8KZS9vQTEbR9k18B~75y1I4TUiA1Z63dQ3fYhQWgRdKQPej3jeOyGqJOBMmiLZCDYgw__&Key-Pair-Id=K1676C64NMVM2J",
+  "generation_type": "text_to_model",
+  "generation_date": "2026-11-19T12:18:45.764010",
+  "description": "Round golden haystack with a wooden pole in the middle, farm field prop. Low-poly game prop, PS2 era style, hand-painted texture, single object, no ground plane.",
+  "negative_prompt": "modern, plastic, text, base plate",
+  "pose_type": "Default",
+  "model_version": "P1-20260311",
+  "pbr": false,
+  "face_limit": 1500,
+  "quad": false,
+  "convert_to_fbx": true,
+  "texture_files": [
+    {
+      "role": "BaseColor",
+      "path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\haystack\\haystack_BaseColor.jpg",
+      "mime_type": "image/jpeg"
+    }
+  ],
+  "file_path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\haystack\\haystack.fbx"
+}

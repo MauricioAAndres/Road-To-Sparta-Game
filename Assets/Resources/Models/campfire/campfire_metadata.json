@@ -1,0 +1,23 @@
+{
+  "task_id": "f1613e98-276b-474c-ac5c-3f9d43361b74",
+  "original_generation_task_id": "71f5f432-3dc7-497d-a854-f10e70946820",
+  "original_model_url": "https://openapi-dl.data.tripo3d.com/tcli_af214df3136f4037b860bb82d8a79830/20261119/71f5f432-3dc7-497d-a854-f10e70946820/tripo_model_71f5f432-3dc7-497d-a854-f10e70946820.glb?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9vcGVuYXBpLWRsLmRhdGEudHJpcG8zZC5jb20vdGNsaV9hZjIxNGRmMzEzNmY0MDM3Yjg2MGJiODJkOGE3OTgzMC8yMDI2MTExOS83MWY1ZjQzMi0zZGM3LTQ5N2QtYTg1NC1mMTBlNzA5NDY4MjAvdHJpcG9fbW9kZWxfNzFmNWY0MzItM2RjNy00OTdkLWE4NTQtZjEwZTcwOTQ2ODIwLmdsYiIsIkNvbmRpdGlvbiI6eyJEYXRlTGVzc1RoYW4iOnsiQVdTOkVwb2NoVGltZSI6MTc5NTE4MjMzN319fV19&Signature=IW-i54HJ2wyJTzZvKXpzky3Ee8PFs7wmDVr04Cl90wjEUURnagygCdifUhnP2cEikDfB0bOFpUDOp3iZOqqKSg34RhAhwYSBCyBmhWZgJKJDD5xqfGij0PQ~1Sjxv-kk8wcIulpfFyNS9sfZf79iFD06O7irTT7slMC9lHL1F975vGsgCpNLOM3ry8rUPZxm3iaViU0zwX3Y1hszDkMLSmYErKrNVY-g1soXroLA~vln~3F9-K0YSchyhsw-x925X-AnL5RRljUwDA8QdOgwzAOq7iF~i--3KTObw~2hLR5Ein0TNaowo76A1WdsGagOc0Wmf2sGI~5PXNncx19xjg__&Key-Pair-Id=K1676C64NMVM2J",
+  "generation_type": "text_to_model",
+  "generation_date": "2026-11-19T10:45:47.827242",
+  "description": "Campfire with burning logs and glowing embers inside a ring of stones, small flames. Low-poly game prop, PS2 era style, hand-painted texture, single object, no ground plane.",
+  "negative_prompt": "modern, plastic, text, base plate",
+  "pose_type": "Default",
+  "model_version": "P1-20260311",
+  "pbr": false,
+  "face_limit": 2500,
+  "quad": false,
+  "convert_to_fbx": true,
+  "texture_files": [
+    {
+      "role": "BaseColor",
+      "path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\campfire\\campfire_BaseColor.jpg",
+      "mime_type": "image/jpeg"
+    }
+  ],
+  "file_path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\campfire\\campfire.fbx"
+}

@@ -1,0 +1,23 @@
+{
+  "task_id": "908b0490-8bac-4282-ac22-f695c7883a12",
+  "original_generation_task_id": "73d7835f-cb73-4076-9c5b-fa4aabece85e",
+  "original_model_url": "https://openapi-dl.data.tripo3d.com/tcli_af214df3136f4037b860bb82d8a79830/20261119/73d7835f-cb73-4076-9c5b-fa4aabece85e/tripo_model_73d7835f-cb73-4076-9c5b-fa4aabece85e.glb?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9vcGVuYXBpLWRsLmRhdGEudHJpcG8zZC5jb20vdGNsaV9hZjIxNGRmMzEzNmY0MDM3Yjg2MGJiODJkOGE3OTgzMC8yMDI2MTExOS83M2Q3ODM1Zi1jYjczLTQwNzYtOWM1Yi1mYTRhYWJlY2U4NWUvdHJpcG9fbW9kZWxfNzNkNzgzNWYtY2I3My00MDc2LTljNWItZmE0YWFiZWNlODVlLmdsYiIsIkNvbmRpdGlvbiI6eyJEYXRlTGVzc1RoYW4iOnsiQVdTOkVwb2NoVGltZSI6MTc5NTE4Nzg1OX19fV19&Signature=Yov45KVfPV5GhFGO01OGs8X~LcQ6jksMrbK2qpDzlmuKcMLa3cnIlFdbOz3goSk3M12tSFv2TQcWRfxXhs2eSCnMTzkEsyUpxB-Fwe8leCusvn77Mjz2ixENZ9Bfbd-QDjNcbh5TMmIOi5nTgu0psVK7sFDTyijrHfbgHIFBsFY~btrkwSw6E-z4EiKvjPkYiLII1Q0AAnmpAyzTI8WV4hGVmpGjFgtKb3BBsZ0BZePMDvtrgyO-YtTrM9ZU587H~KDkP0iP4i~FVwrrpKxLrTaWm7udAjmE9oVccZsPAIVawvSh50bOUdrl~SPHnQB~nEclAvi048qdxEpN4qn3Ow__&Key-Pair-Id=K1676C64NMVM2J",
+  "generation_type": "text_to_model",
+  "generation_date": "2026-11-19T12:17:52.457088",
+  "description": "Ancient Greek soldier's ridge tent, plain undyed beige linen canvas over a wooden ridge pole, open front, ropes and pegs. Low-poly game prop, PS2 era style, hand-painted texture, single object, no ground plane.",
+  "negative_prompt": "modern, plastic, text, base plate",
+  "pose_type": "Default",
+  "model_version": "P1-20260311",
+  "pbr": false,
+  "face_limit": 2500,
+  "quad": false,
+  "convert_to_fbx": true,
+  "texture_files": [
+    {
+      "role": "BaseColor",
+      "path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\canvas_tent\\canvas_tent_BaseColor.jpg",
+      "mime_type": "image/jpeg"
+    }
+  ],
+  "file_path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\canvas_tent\\canvas_tent.fbx"
+}

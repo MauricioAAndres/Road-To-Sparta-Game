@@ -1,0 +1,23 @@
+{
+  "task_id": "b9a10d03-b4cd-4d7c-9226-ca738e80001b",
+  "original_generation_task_id": "048907ab-0adc-4a1a-9f80-45cbdfa84141",
+  "original_model_url": "https://openapi-dl.data.tripo3d.com/tcli_af214df3136f4037b860bb82d8a79830/20261120/048907ab-0adc-4a1a-9f80-45cbdfa84141/tripo_model_048907ab-0adc-4a1a-9f80-45cbdfa84141.glb?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9vcGVuYXBpLWRsLmRhdGEudHJpcG8zZC5jb20vdGNsaV9hZjIxNGRmMzEzNmY0MDM3Yjg2MGJiODJkOGE3OTgzMC8yMDI2MTEyMC8wNDg5MDdhYi0wYWRjLTRhMWEtOWY4MC00NWNiZGZhODQxNDEvdHJpcG9fbW9kZWxfMDQ4OTA3YWItMGFkYy00YTFhLTlmODAtNDVjYmRmYTg0MTQxLmdsYiIsIkNvbmRpdGlvbiI6eyJEYXRlTGVzc1RoYW4iOnsiQVdTOkVwb2NoVGltZSI6MTc5NTIzMDc1N319fV19&Signature=v0m4M4hQxP~XE55pxbkPdTe4GToT5~E8CEoNOWvNDz6TSJNmdr1b-y4kpmgUe6aZN3hwh9E1MU8AWrIaCaauAoRt5w-RWeiM6yaqKTyZAy3wfb3EZj~H4Q~w1Wxu02PGW~mz4fixTyS58vI-qEHxixpBKFr096r3WEldK4YVtYFakgBVoJ72iuqfioGXBhPFLviHfFLPgafGN-CVFpi80sKycj1HdjIXFz6yrWMWMLRECIfAg-9Mg27aTFUeRy1N~S5h-pF7YU2R5MDF4hQep9YXnV4d-r1F16v8IRA4jynkO0ngt2h0DXzgY-Em1-38Qjyzpb5w9ANEndf0TIWD-Q__&Key-Pair-Id=K1676C64NMVM2J",
+  "generation_type": "text_to_model",
+  "generation_date": "2026-11-20T00:12:42.601995",
+  "description": "Ancient Greek two-wheeled wooden farm cart with a solid flat wooden plank floor bed and low plank side walls, the bed loaded with grain sacks and two clay amphorae resting on the planks, two wooden spoked wheels, shafts in front. Closed solid cart bed, no gaps. Low-poly game prop, PS2 era style, hand-painted texture, single object, no ground plane.",
+  "negative_prompt": "modern, plastic, text, base plate, sword, floating parts, broken",
+  "pose_type": "Default",
+  "model_version": "P1-20260311",
+  "pbr": false,
+  "face_limit": 4000,
+  "quad": false,
+  "convert_to_fbx": true,
+  "texture_files": [
+    {
+      "role": "BaseColor",
+      "path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\supply_cart_v2\\supply_cart_v2_BaseColor.jpg",
+      "mime_type": "image/jpeg"
+    }
+  ],
+  "file_path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\supply_cart_v2\\supply_cart_v2.fbx"
+}

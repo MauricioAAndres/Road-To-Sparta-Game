@@ -1,0 +1,23 @@
+{
+  "task_id": "055628dd-bde7-42c6-9d85-b38b40f45d7f",
+  "original_generation_task_id": "ec83a3c8-d36c-49f5-9290-5d04b819352e",
+  "original_model_url": "https://openapi-dl.data.tripo3d.com/tcli_af214df3136f4037b860bb82d8a79830/20261119/ec83a3c8-d36c-49f5-9290-5d04b819352e/tripo_model_ec83a3c8-d36c-49f5-9290-5d04b819352e.glb?Policy=eyJTdGF0ZW1lbnQiOlt7IlJlc291cmNlIjoiaHR0cHM6Ly9vcGVuYXBpLWRsLmRhdGEudHJpcG8zZC5jb20vdGNsaV9hZjIxNGRmMzEzNmY0MDM3Yjg2MGJiODJkOGE3OTgzMC8yMDI2MTExOS9lYzgzYTNjOC1kMzZjLTQ5ZjUtOTI5MC01ZDA0YjgxOTM1MmUvdHJpcG9fbW9kZWxfZWM4M2EzYzgtZDM2Yy00OWY1LTkyOTAtNWQwNGI4MTkzNTJlLmdsYiIsIkNvbmRpdGlvbiI6eyJEYXRlTGVzc1RoYW4iOnsiQVdTOkVwb2NoVGltZSI6MTc5NTE5NDYxOH19fV19&Signature=DMj0AtXVzauyhN0VQwbJnM-tvz8tXSfhLy-1V41bCaHwh1y~qL4qTgnyjOp3x~Bbp8I5KD2~-1u8aX8Ucer094H1amITS5mbibDXaRaL62cnrb~O61XgJJvDE1CVgJzHoQCl6MImF97NLW7geEmy79jlFPAbARv24Np1Z-sx7FKts8~DgDwBR5bhtONyyxiD69LcxVWTYrCCjDTsZxBaY3qwUwPbS7uHT30uCObIf80H4EnLBg3QmyY6T0tTJJFaD461F--9QCsSLofvzS4hMBTECqMwaulMcg-70xFH050rU~vJOf2e0wY9POY~7QQmZgADKaoEfe8rRl30dcrAQw__&Key-Pair-Id=K1676C64NMVM2J",
+  "generation_type": "text_to_model",
+  "generation_date": "2026-11-19T14:10:23.628925",
+  "description": "Ancient Greek horse standing on four legs, chestnut brown coat, dark mane and tail, simple leather bridle, no saddle, static pose. Low-poly game prop, PS2 era style, hand-painted texture, single object, no ground plane.",
+  "negative_prompt": "modern, plastic, text, base plate, rider, person",
+  "pose_type": "Default",
+  "model_version": "P1-20260311",
+  "pbr": false,
+  "face_limit": 4000,
+  "quad": false,
+  "convert_to_fbx": true,
+  "texture_files": [
+    {
+      "role": "BaseColor",
+      "path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\horse\\horse_BaseColor.jpg",
+      "mime_type": "image/jpeg"
+    }
+  ],
+  "file_path": "C:\\Users\\The Chains\\Desktop\\MensajeroEsparta\\Assets\\Generated_Models\\horse\\horse.fbx"
+}

@@ -1,0 +1,328 @@
+using System.Collections.Generic;
+using Gladiator.Combat;
+using Gladiator.Core;
+using Gladiator.UI;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace Gladiator.Arena
+{
+    /// <summary>
+    /// The side quests of chapter I. What has happened is kept as facts ("ruins_seen", "lord_down"...): a quest is given by
+    /// one fact and each of its steps is done by another, so whatever order things happen in, the quest shows the step after
+    /// the last one done. Together the facts are shared (each game tells the others what it saw; the host tells everything
+    /// now and then), so the party has the same quests. A line at the top right follows one quest (the compass points to
+    /// its objective); Tab lists them all, and E there follows another one.
+    /// </summary>
+    public class Chapter1Quests : MonoBehaviour
+    {
+        public static Chapter1Quests Instance { get; private set; }
+
+        public class Quest
+        {
+            public string Id, Title, Given;
+            public string[] Steps, Facts, Where; // Where: the mark the compass points to for each step (null: none)
+            public bool Ordered; // its steps are done one after the other (a fact found early counts when its turn comes)
+            public float[] Kill;  // for the steps that are to kill: how far round the step's mark the enemies are shown on the compass
+        }
+
+        public static readonly Quest[] All =
+        {
+            new Quest { Id = "ruins", Title = "EXPLORAR LAS RUINAS DE MICENAS", Given = "q_ruins",
+                Steps = new[] { "VE A LAS RUINAS DE LA FORTALEZA MICENICA, AL OESTE", "BUSCA ENTRE LAS RUINAS LA ENTRADA AL FUERTE" },
+                Facts = new[] { "ruins_seen", "crypt_found" }, Where = new[] { "ruins", "crypt_door" } },
+            new Quest { Id = "lord", Title = "EL SEÑOR DE MICENAS", Given = "crypt_found",
+                Steps = new[] { "BAJA AL FUERTE BAJO LAS RUINAS", "ACABA CON LOS GUARDIANES DEL FUERTE", "MATA AL SEÑOR DE MICENAS EN SU TUMBA" },
+                Facts = new[] { "crypt_in", "guards_down", "lord_down" }, Where = new[] { "crypt_door", "tomb", "lord" }, Kill = new[] { 0f, 45f, 30f } },
+            new Quest { Id = "hunter", Title = "EL CAZADOR PERDIDO", Given = "q_hunter",
+                Steps = new[] { "VE AL ALTAR DE HERMES, JUNTO AL CAMINO DE LA MONTAÑA", "SIGUE EL RASTRO DE SANGRE", "BUSCA A LISIAS EN LA CUEVA", "VUELVE CON LOS CAZADORES" },
+                Facts = new[] { "altar", "cave_in", "body", "hunters_told" }, Where = new[] { "altar", null, "hunter_body", "hunters" } },
+            new Quest { Id = "bandits", Title = "LOS BANDIDOS DE LA MONTAÑA", Given = "q_bandits",
+                Steps = new[] { "VE AL CAMPAMENTO DE LOS BANDIDOS, AL SUR DEL CAMINO DE LA MONTAÑA", "DERROTA A LYKOS, EL JEFE DE LOS BANDIDOS", "VUELVE AL CAMPO DE REFUGIADOS" },
+                Facts = new[] { "bandits_seen", "chief_down", "refugees_told" }, Where = new[] { "bandits", "bandits", "refugees" }, Kill = new[] { 0f, 75f, 0f } },
+            new Quest { Id = "port", Title = "EL PUERTO ATACADO", Given = "q_port",
+                Steps = new[] { "ELIMINA A LOS 12 PERSAS QUE ATACAN EL PUERTO PESQUERO", "HABLA CON EUMEO, EL ANCIANO DEL PUERTO" },
+                Facts = new[] { "port_free", "port_thanked" }, Where = new[] { "port", "port_elder" }, Kill = new[] { 95f, 0f } },
+            new Quest { Id = "trident", Title = "EL TRIDENTE DE POSEIDON", Given = "q_trident",
+                Steps = new[] { "RECUPERA EL TRIDENTE DE POSEIDON", "DEVUELVE EL TRIDENTE A EUMEO, EN EL PUERTO PESQUERO" },
+                Facts = new[] { "trident_taken", "trident_back" }, Where = new[] { null, "port_elder" }, Ordered = true },
+            new Quest { Id = "artemis", Title = "LA ESTATUA ROBADA", Given = "q_artemis",
+                Steps = new[] { "RECUPERA LA ESTATUA DE ARTEMISA DEL CAMPAMENTO PERSA MAS AL SUR DEL CAMINO DE LA MONTAÑA", "DEVUELVE LA ESTATUA A SU PEDESTAL EN EL SANTUARIO DE ARTEMISA", "ENCUENTRA LA CABEZA DE LA ESTATUA", "PON LA CABEZA EN LA ESTATUA DE ARTEMISA", "HABLA CON LA SACERDOTISA CALIRROE AL CAER LA NOCHE" },
+                Facts = new[] { "statue_taken", "statue_back", "head_found", "head_back", "rite_done" }, Where = new[] { "statue_loot", "artemis_pedestal", null, "artemis_pedestal", "priestess" }, Ordered = true, Kill = new[] { 40f, 0f, 0f, 0f, 0f } },
+        };
+
+        public static Quest ById(string id) { foreach (var q in All) if (q.Id == id) return q; return null; }
+
+        readonly HashSet<string> facts = new HashSet<string>();
+        readonly Dictionary<string, int> stage = new Dictionary<string, int>();
+        public string Tracked { get; private set; }
+        public int Completed { get; private set; }
+        Fighter player; GameHUD hud;
+        Text line;
+        float checkT, syncT;
+        Gladiator.Net.NetSession hooked;
+        static Gladiator.Net.NetSession Net { get { var n = Gladiator.Net.NetSession.Instance; return n != null && n.InGame ? n : null; } }
+
+        public static Chapter1Quests Attach(GameObject host, Fighter p, GameHUD h)
+        {
+            var c = host.AddComponent<Chapter1Quests>();
+            c.player = p; c.hud = h;
+            Instance = c;
+            foreach (var q in All) c.stage[q.Id] = -1;
+            c.MakeLine();
+            if (h != null) { h.InfoExtra = c.Journal; h.InfoAction = c.Next; }
+            return c;
+        }
+
+        void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+            if (hooked != null) hooked.GameMessage -= OnNet;
+            if (line != null) Destroy(line.gameObject);
+        }
+
+        public bool Has(string fact) => facts.Contains(fact);
+        public int FactCount => facts.Count;
+        public IEnumerable<string> AllFacts => facts;
+
+        /// <summary>The facts of a saved game, quietly (no banners, nothing told to the others but by the usual sync).</summary>
+        public void Restore(IEnumerable<string> saved)
+        {
+            if (saved == null) return;
+            foreach (var f in saved) if (!string.IsNullOrEmpty(f)) facts.Add(f);
+            Completed = 0;
+            foreach (var q in All) { stage[q.Id] = Compute(q, facts); if (stage[q.Id] >= q.Steps.Length) Completed++; }
+            Tracked = FirstActive();
+            Paint();
+            Debug.Log($"[CH1] quests restored: {facts.Count} facts, {Completed} done, following {Tracked ?? "none"}");
+        }
+
+        /// <summary>-1 not given; 0..n-1 the step to do; n done.</summary>
+        public int Stage(string id) => stage.TryGetValue(id, out int s) ? s : -1;
+        public bool Done(string id) { var q = ById(id); return q != null && Stage(id) >= q.Steps.Length; }
+        public bool Active(string id) { var q = ById(id); int s = Stage(id); return q != null && s >= 0 && s < q.Steps.Length; }
+
+        static int Compute(Quest q, HashSet<string> f)
+        {
+            if (!f.Contains(q.Given)) return -1;
+            int k = 0;
+            if (q.Ordered) { while (k < q.Facts.Length && f.Contains(q.Facts[k])) k++; return k; }
+            for (int i = 0; i < q.Facts.Length; i++) if (f.Contains(q.Facts[i])) k = i + 1;
+            return k;
+        }
+
+        /// <summary>Something has happened (said to everybody when it is new).</summary>
+        public void Set(string fact, bool tell = true)
+        {
+            if (string.IsNullOrEmpty(fact) || !facts.Add(fact)) return;
+            Debug.Log($"[CH1] quest fact: {fact}");
+            if (tell) Net?.Send("C1Q", fact);
+            Refresh();
+        }
+
+        /// <summary>The quests again after the facts changed: new ones, steps done, quests finished.</summary>
+        void Refresh()
+        {
+            foreach (var q in All)
+            {
+                int was = stage[q.Id], now = Compute(q, facts);
+                if (now == was) continue;
+                stage[q.Id] = now;
+                if (now < 0) continue;
+                bool done = now >= q.Steps.Length;
+                if (was < 0)
+                {
+                    if (done) { Completed++; Show("MISION CUMPLIDA", q.Title, new Color(1f, 0.8f, 0.25f)); }
+                    else { Show("NUEVA MISION: " + q.Title, q.Steps[now], new Color(0.95f, 0.85f, 0.55f)); Tracked = q.Id; }
+                }
+                else if (done) { Completed++; Show("MISION CUMPLIDA", q.Title, new Color(1f, 0.8f, 0.25f)); if (Tracked == q.Id) Tracked = FirstActive(); }
+                else { hud?.ShowMessage("OBJETIVO: " + q.Steps[now], 3.5f); if (Tracked == null) Tracked = q.Id; }
+                Debug.Log($"[CH1] quest {q.Id}: stage {was} -> {now}{(done ? " (done)" : "")}");
+            }
+            if (Tracked != null && !Active(Tracked)) Tracked = FirstActive();
+            Paint();
+        }
+
+        string FirstActive() { foreach (var q in All) if (Active(q.Id)) return q.Id; return null; }
+
+        float bannerOff;
+        readonly Queue<(string, string, Color)> banners = new Queue<(string, string, Color)>();
+        public string LastBanner { get; private set; }
+        void Show(string title, string sub, Color c) { banners.Enqueue((title, sub, c)); }
+        void NextBanner()
+        {
+            if (hud == null || banners.Count == 0) return;
+            var (title, sub, c) = banners.Dequeue();
+            hud.ShowBanner(title, sub, c);
+            LastBanner = title + " / " + sub;
+            bannerOff = Time.time + 3.6f;
+            Gladiator.Audio.AudioManager.Flat2D("horn_start", 0.18f);
+        }
+
+        /// <summary>Tab, E: follow the next quest still to do.</summary>
+        public void Next()
+        {
+            var act = new List<string>();
+            foreach (var q in All) if (Active(q.Id)) act.Add(q.Id);
+            if (act.Count == 0) { Tracked = null; Paint(); return; }
+            int i = Tracked != null ? act.IndexOf(Tracked) : -1;
+            Tracked = act[(i + 1) % act.Count];
+            Paint();
+        }
+
+        /// <summary>The list in the Tab panel.</summary>
+        string Journal()
+        {
+            var sb = new System.Text.StringBuilder("MISIONES" + (FirstActive() != null ? "   [" + (GameInput.UsingGamepad ? "A" : "E") + "] SEGUIR OTRA" : "") + "\n");
+            bool any = false;
+            foreach (var q in All)
+            {
+                int s = Stage(q.Id); if (s < 0) continue;
+                any = true;
+                bool done = s >= q.Steps.Length;
+                sb.Append(done ? "  + " : q.Id == Tracked ? "  > " : "  - ").Append(q.Title);
+                sb.Append(done ? "  (CUMPLIDA)" : ": " + q.Steps[s]).Append('\n');
+            }
+            if (!any) sb.Append("  NINGUNA TODAVIA: HABLA CON LA GENTE QUE ENCUENTRES\n");
+            return sb.ToString();
+        }
+
+        /// <summary>Where the followed quest's objective is (null: nowhere to point at).</summary>
+        public Vector3? Objective()
+        {
+            var q = Tracked != null ? ById(Tracked) : null;
+            int s = q != null ? Stage(q.Id) : -1;
+            if (q == null || s < 0 || s >= q.Steps.Length || q.Where[s] == null) return null;
+            return Chapter1Places.Marks.TryGetValue(q.Where[s], out var at) ? at : (Vector3?)null;
+        }
+
+        void MakeLine()
+        {
+            if (hud == null || hud.Compass == null) return;
+            var root = hud.Compass.transform.parent as RectTransform;
+            var go = new GameObject("Ch1Quest", typeof(RectTransform));
+            go.transform.SetParent(root, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1f, 1f);
+            rt.anchoredPosition = new Vector2(-12f, -10f);
+            rt.sizeDelta = new Vector2(360f, 60f);
+            line = go.AddComponent<Text>();
+            line.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            line.fontSize = 13; line.alignment = TextAnchor.UpperRight; line.raycastTarget = false;
+            line.horizontalOverflow = HorizontalWrapMode.Wrap; line.verticalOverflow = VerticalWrapMode.Overflow;
+            line.color = new Color(1f, 0.93f, 0.78f);
+            line.supportRichText = true;
+            var sh = go.AddComponent<Shadow>(); sh.effectColor = Color.black; sh.effectDistance = new Vector2(1, -1);
+            Paint();
+        }
+
+        /// <summary>The line at the top right: the followed quest and its step.</summary>
+        void Paint()
+        {
+            if (line == null) return;
+            var q = Tracked != null ? ById(Tracked) : null;
+            int s = q != null ? Stage(q.Id) : -1;
+            line.text = q == null || s < 0 || s >= q.Steps.Length ? "" : "<color=#ffcc55>" + q.Title + "</color>\n" + q.Steps[s];
+        }
+
+        public string Line => line != null ? line.text : "";
+
+        void Update()
+        {
+            if (player == null) return;
+            var n = Net;
+            if (n != hooked) { if (hooked != null) hooked.GameMessage -= OnNet; hooked = n; if (n != null) n.GameMessage += OnNet; }
+            if (bannerOff > 0f && Time.time > bannerOff) { bannerOff = 0f; hud?.HideBanner(); }
+            if (bannerOff <= 0f && banners.Count > 0) NextBanner();
+            // the host tells all it knows now and then (for whoever missed something)
+            if (n != null && n.IsHost && (syncT -= Time.deltaTime) <= 0f) { syncT = 5f; if (facts.Count > 0) n.Send("C1QS", string.Join(",", facts)); }
+            if (hud != null && hud.Compass != null)
+            {
+                var at = Objective();
+                if (at.HasValue) { hud.Compass.Target = at.Value; hud.Compass.TargetName = Tracked == "hunter" && Stage("hunter") == 3 ? "CAZADORES" : TargetName(); }
+                else if (Tracked != null) { hud.Compass.Target = null; }
+                else { hud.Compass.Target = Chapter1Places.ThebesGate; hud.Compass.TargetName = "TEBAS"; }
+            }
+            if (hud != null && hud.Compass != null && (foesT -= Time.deltaTime) <= 0f) { foesT = 0.25f; FoesOnCompass(); }
+            if (line != null) line.enabled = hud == null || !(hud.InfoOpen || GameHUD.ForceInfo || GameHUD.MapOpen);
+            if ((checkT -= Time.deltaTime) > 0f) return;
+            checkT = 0.4f;
+            See(player.transform.position);
+        }
+
+        float foesT;
+        /// <summary>A step that is to kill: the enemies still standing round its mark, red diamonds on the compass.</summary>
+        void FoesOnCompass()
+        {
+            var list = hud.Compass.Foes;
+            list.Clear();
+            var q = Tracked != null ? ById(Tracked) : null;
+            int s = q != null ? Stage(q.Id) : -1;
+            if (q == null || q.Kill == null || s < 0 || s >= q.Kill.Length || q.Kill[s] <= 0f || q.Where[s] == null) return;
+            if (Chapter1Foes.Instance == null || !Chapter1Places.Marks.TryGetValue(q.Where[s], out var at)) return;
+            Chapter1Foes.Instance.Hostiles(at, q.Kill[s], list);
+        }
+
+        /// <summary>For the tests: how many enemies the compass shows.</summary>
+        public int FoesShown => hud != null && hud.Compass != null ? hud.Compass.Foes.Count : 0;
+
+        string TargetName()
+        {
+            var q = ById(Tracked); int s = Stage(Tracked);
+            switch (q.Where[s]) { case "ruins": return "RUINAS"; case "crypt_door": return "FUERTE"; case "tomb": case "lord": return "TUMBA"; case "altar": return "ALTAR"; case "hunter_body": return "LISIAS"; case "bandits": return "BANDIDOS"; case "refugees": return "REFUGIADOS"; case "hunters": return "CAZADORES"; case "port": return "PUERTO"; case "port_elder": return "EUMEO"; case "statue_loot": return "ESTATUA"; case "artemis_pedestal": return "SANTUARIO"; case "priestess": return "SACERDOTISA"; }
+            return "";
+        }
+
+        static float Flat(Vector3 a, Vector3 b) { a.y = 0f; b.y = 0f; return Vector3.Distance(a, b); }
+
+        /// <summary>What the player has come to see with his own eyes.</summary>
+        void See(Vector3 p)
+        {
+            var M = Chapter1Places.Marks;
+            bool above = p.y > Chapter1Places.Under + 100f;
+            if (above)
+            {
+                if (!Has("ruins_seen") && M.TryGetValue("ruins", out var r) && Flat(p, r) < 60f) Set("ruins_seen");
+                if (!Has("crypt_found") && M.TryGetValue("crypt_door", out var cd) && Flat(p, cd) < 9f)
+                {
+                    hud?.Dialogue?.Say("UNA INSCRIPCION SOBRE LA PUERTA", "AQUI DUERME EL SEÑOR DE MICENAS. MALDITO QUIEN TURBE SU SUEÑO.", 5f);
+                    Set("crypt_found");
+                }
+                if (!Has("altar") && M.TryGetValue("altar", out var al) && Flat(p, al) < 10f)
+                {
+                    if (Active("hunter")) hud?.ShowMessage("HAY SANGRE JUNTO AL ALTAR... UN RASTRO SE PIERDE ENTRE LOS ARBOLES, HACIA EL OESTE", 4.5f);
+                    Set("altar");
+                }
+                if (!Has("bandits_seen") && M.TryGetValue("bandits", out var b) && Flat(p, b) < 80f) Set("bandits_seen");
+                // the sanctuary: plundered (the priestess will tell)
+                if (!Has("sanctuary_seen") && M.TryGetValue("sanctuary", out var sa) && Flat(p, sa) < 35f)
+                {
+                    if (!Has("q_artemis")) hud?.ShowMessage("EL SANTUARIO HA SIDO SAQUEADO. HABLA CON LA SACERDOTISA", 4.5f);
+                    Set("sanctuary_seen");
+                }
+                // the port: shouts from it as one comes near (while the Persians are there)
+                if (!Has("q_port") && M.TryGetValue("port", out var pt) && Flat(p, pt) < 130f)
+                {
+                    if (!Has("port_free")) hud?.Dialogue?.Say("GRITOS DESDE EL PUERTO", "¡LOS PERSAS! ¡ESTAN ROMPIENDO LAS PUERTAS! ¡QUE ALGUIEN NOS AYUDE, POR LOS DIOSES!", 5f);
+                    Set("q_port");
+                }
+            }
+            if (Chapter1Foes.Inside == "crypt") Set("crypt_in");
+            if (Chapter1Foes.Inside == "cave") Set("cave_in");
+        }
+
+        void OnNet(int from, string type, string payload)
+        {
+            if (type == "C1Q") { if (facts.Add(payload)) { Debug.Log($"[CH1] quest fact (from {from}): {payload}"); Refresh(); } }
+            else if (type == "C1QS")
+            {
+                bool any = false;
+                foreach (var f in payload.Split(',')) if (f.Length > 0 && facts.Add(f)) any = true;
+                if (any) Refresh();
+            }
+        }
+
+        /// <summary>For the tests: the facts known.</summary>
+        public string Facts() { var l = new List<string>(facts); l.Sort(); return string.Join(",", l); }
+    }
+}
