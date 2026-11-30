@@ -31,12 +31,12 @@ namespace Gladiator.UI
         Text press, logoA, logoB, help;
         float t, menuT;
 
-        System.Action onContinue, onCreate, onPrologue, onRoad, onMulti;
-        bool hasSave;
+        System.Action onContinue, onCreate, onPrologue, onRoad, onOptions;
+        bool hasSave, confirmNew;
 
         /// <summary>Puts the title up (once per run; never in the scripted tests unless asked with -titletest).
-        /// <paramref name="onMulti"/>: the MULTIJUGADOR choice (the room), when given.</summary>
-        public static TitleScreen Show(bool hasSave, System.Action onContinue, System.Action onCreate, System.Action onPrologue, System.Action onRoad, System.Action onMulti = null)
+        /// <paramref name="onRoad"/> starts or continues chapter I (its save decides); <paramref name="onOptions"/>: OPCIONES.</summary>
+        public static TitleScreen Show(bool hasSave, System.Action onContinue, System.Action onCreate, System.Action onPrologue, System.Action onRoad, System.Action onOptions = null)
         {
             bool test = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-titletest") >= 0;
             if (shownThisRun || (ScreenCard.ScriptedTest && !test)) return null;
@@ -44,7 +44,7 @@ namespace Gladiator.UI
             var go = new GameObject("TitleScreen");
             var ts = go.AddComponent<TitleScreen>();
             ts.hasSave = hasSave;
-            ts.onContinue = onContinue; ts.onCreate = onCreate; ts.onPrologue = onPrologue; ts.onRoad = onRoad; ts.onMulti = onMulti;
+            ts.onContinue = onContinue; ts.onCreate = onCreate; ts.onPrologue = onPrologue; ts.onRoad = onRoad; ts.onOptions = onOptions;
             ts.Build();
             if (test)
             {
@@ -115,23 +115,37 @@ namespace Gladiator.UI
             var gold = PS2UI.Rect(panel, "Line", new Color(1f, 0.8f, 0.32f, 0.8f)); PS2UI.Anchored(gold, new Vector2(0.5f, 1f), Vector2.zero, new Vector2(620, 3));
             var gold2 = PS2UI.Rect(panel, "Line", new Color(1f, 0.8f, 0.32f, 0.8f)); PS2UI.Anchored(gold2, new Vector2(0.5f, 0f), Vector2.zero, new Vector2(620, 3));
 
-            entries.Add(new Entry { Label = "PROLOGO: LAS TERMOPILAS", Act = () => Leave(onPrologue) });
-            bool ch1 = Gladiator.Progression.ChapterSave.HasChapter1;
-            entries.Add(new Entry { Label = ch1 ? "CAPITULO I: CONTINUAR" : "CAPITULO I: EL CAMINO A TEBAS", Act = () => Leave(onRoad) });
-            if (ch1) entries.Add(new Entry { Label = "CAPITULO I: EMPEZAR DE NUEVO", Act = () => { Gladiator.Progression.ChapterSave.ClearChapter1(); Gladiator.Progression.Blessings.ForgetArtemis(); Leave(onRoad); } });
-            entries.Add(new Entry { Label = Gladiator.Progression.ChapterSave.Chapter2Label, Act = () => { if (help != null) help.text = Gladiator.Progression.ChapterSave.Chapter2Note.ToUpperInvariant(); } });
-            if (onMulti != null)
+            // PROLOGO, CAPITULO I, CONTINUAR, CREAR TU ESPARTANO, OPCIONES, SALIR (chapter II stays hidden until it exists)
+            entries.Add(new Entry { Label = "PROLOGO", Act = () => Leave(onPrologue) });
+            entries.Add(new Entry { Label = "CAPITULO I", Act = () =>
             {
-                var ns = Gladiator.Net.NetSession.Instance;
-                entries.Add(new Entry { Label = ns != null && ns.Active ? "MULTIJUGADOR: VOLVER A LA SALA" : "MULTIJUGADOR", Act = () => Leave(onMulti) });
-            }
-            entries.Add(new Entry { Label = hasSave ? "CREAR UN NUEVO HOPLITA" : "CREAR TU HOPLITA", Act = () => Leave(onCreate) });
+                // a chapter I under way: the first press warns, the second starts it from the beginning
+                if (Gladiator.Progression.ChapterSave.HasChapter1 && !confirmNew)
+                {
+                    confirmNew = true;
+                    help.text = "YA TIENES UNA PARTIDA: PULSA OTRA VEZ PARA EMPEZAR DE CERO (O ELIGE CONTINUAR)";
+                    return;
+                }
+                if (Gladiator.Progression.ChapterSave.HasChapter1)
+                {
+                    Gladiator.Progression.ChapterSave.ClearChapter1();
+                    Gladiator.Progression.Blessings.ForgetArtemis();
+                }
+                Leave(onRoad);
+            } });
+            entries.Add(new Entry { Label = "CONTINUAR", Act = () =>
+            {
+                if (Gladiator.Progression.ChapterSave.HasChapter1) Leave(onRoad);
+                else help.text = "TODAVIA NO HAY PARTIDA GUARDADA: EMPIEZA EL CAPITULO I";
+            } });
+            entries.Add(new Entry { Label = "CREAR TU ESPARTANO", Act = () => Leave(onCreate) });
+            if (onOptions != null) entries.Add(new Entry { Label = "OPCIONES", Act = () => Leave(onOptions) });
             entries.Add(new Entry { Label = "SALIR", Act = () => { Debug.Log("[TITLE] quit"); Application.Quit(); } });
             const float rowH = 62f;
             panel.sizeDelta = new Vector2(620, entries.Count * rowH + 40f);
             for (int i = 0; i < entries.Count; i++)
                 rows.Add(Words(panel, entries[i].Label, 38, new Vector2(0.5f, 1f), new Vector2(0, -20 - rowH * 0.5f - i * rowH + 22f), Color.white, FontStyle.Bold));
-            help = Words(menuGroup.transform, "", 24, new Vector2(0.5f, 0f), new Vector2(0, 30), new Color(0.9f, 0.85f, 0.72f), FontStyle.Normal);
+            help = Words(menuGroup.transform, "", 24, new Vector2(0.5f, 0f), new Vector2(0, 75), new Color(0.9f, 0.85f, 0.72f), FontStyle.Normal);
             menuGroup.alpha = 0f;
             Now = Stage.Cover;
             Refresh();
@@ -178,9 +192,8 @@ namespace Gladiator.UI
                 rows[i].color = on ? new Color(1f, 0.82f, 0.32f) : new Color(0.93f, 0.88f, 0.78f, 0.85f);
                 rows[i].fontSize = on ? 40 : 36;
             }
-            help.text = sel >= 0 && sel < entries.Count && entries[sel].Label == Gladiator.Progression.ChapterSave.Chapter2Label
-                ? Gladiator.Progression.ChapterSave.Chapter2Note.ToUpperInvariant()
-                : GameInput.UsingGamepad ? "(CRUCETA) ELEGIR      (A) ACEPTAR" : "W / S  ELEGIR      ENTER  ACEPTAR";
+            confirmNew = false;
+            help.text = GameInput.UsingGamepad ? "(CRUCETA) ELEGIR      (A) ACEPTAR" : "W / S  ELEGIR      ENTER  ACEPTAR";
         }
 
         /// <summary>The cover gives way to the menu.</summary>
@@ -297,7 +310,7 @@ namespace Gladiator.UI
             Log($"menu: {string.Join(" | ", System.Linq.Enumerable.Select(ts.Entries, e => e.Label))}");
             yield return Shot("02_titulo");
             int pick = 0;
-            for (int i = 0; i < ts.Entries.Count; i++) if (ts.Entries[i].Label.Contains("TERMOPILAS")) pick = i;
+            for (int i = 0; i < ts.Entries.Count; i++) if (ts.Entries[i].Label.Contains("PROLOGO")) pick = i;
             ts.Select(pick);
             ts.Accept();
             // the prologue's card (in the tests it does not wait for Enter)

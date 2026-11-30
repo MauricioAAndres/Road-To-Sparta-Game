@@ -66,7 +66,16 @@ namespace Gladiator.Core
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Boot()
         {
+            bool firstRun = !PlayerPrefs.HasKey(Prefix + "Preset");
             Load();
+            if (firstRun && !Application.isEditor)
+            {
+                // the first time the game opens: full screen at 1080p (or the desktop's size if the monitor has no 1080p)
+                ResolutionIndex = Resolutions.IndexOf(new Vector2Int(1920, 1080));
+                Save();
+                Apply(true);
+                return;
+            }
             Apply(false);
         }
 
@@ -76,15 +85,15 @@ namespace Gladiator.Core
             MasterVolume = PlayerPrefs.GetFloat(Prefix + "Master", 1f);
             MusicVolume = PlayerPrefs.GetFloat(Prefix + "Music", 0.8f);
             SfxVolume = PlayerPrefs.GetFloat(Prefix + "Sfx", 1f);
-            Fullscreen = PlayerPrefs.GetInt(Prefix + "Fullscreen", Screen.fullScreen ? 1 : 0) == 1;
+            Fullscreen = PlayerPrefs.GetInt(Prefix + "Fullscreen", 1) == 1;
             ResolutionIndex = PlayerPrefs.GetInt(Prefix + "Resolution", -1);
             FpsCapIndex = PlayerPrefs.GetInt(Prefix + "FpsCap", 1);
             VSync = PlayerPrefs.GetInt(Prefix + "VSync", 1) == 1;
             PostProcessing = PlayerPrefs.GetInt(Prefix + "Post", 0) == 1;
             VertexSnapping = PlayerPrefs.GetInt(Prefix + "Snap", 0) == 1;
-            RenderHeightIndex = PlayerPrefs.GetInt(Prefix + "RenderHeight", 0);
-            GraphicsPreset = PlayerPrefs.GetInt(Prefix + "Preset", 0);
-            CameraMode = PlayerPrefs.GetInt(Prefix + "CameraMode", 0);
+            RenderHeightIndex = PlayerPrefs.GetInt(Prefix + "RenderHeight", 2); // native
+            GraphicsPreset = PlayerPrefs.GetInt(Prefix + "Preset", 1); // PS3
+            CameraMode = PlayerPrefs.GetInt(Prefix + "CameraMode", 1); // over the shoulder
             CameraSensitivity = PlayerPrefs.GetFloat(Prefix + "CameraSens", 1f);
             InvertY = PlayerPrefs.GetInt(Prefix + "InvertY", 0) == 1;
         }

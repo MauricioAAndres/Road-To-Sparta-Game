@@ -96,7 +96,14 @@ namespace Gladiator.Character
             return TitleScreen.Show(CharacterAppearance.HasSaved, null, null,
                 () => { KeepLook(); Gladiator.Arena.Prologue.StartOffline(); },
                 () => { KeepLook(); Gladiator.Arena.Chapter1.StartOffline(); },
-                OpenRoom);
+                OpenOptions);
+        }
+
+        /// <summary>OPCIONES from the title: the settings pages over the creator; closing them brings the title back.</summary>
+        void OpenOptions()
+        {
+            titleAgain = true;
+            if (Gladiator.UI.PauseMenu.Instance != null) Gladiator.UI.PauseMenu.Instance.OpenOptions();
         }
 
         /// <summary>The multiplayer room over the creator (from the title, or back from a chapter online); when it is

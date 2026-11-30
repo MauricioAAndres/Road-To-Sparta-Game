@@ -23,7 +23,7 @@ namespace Gladiator.UI
         public static PauseMenu Instance { get; private set; }
         public bool IsOpen { get; private set; }
 
-        public enum Page { Main, Sound, Graphics, Camera, Controls, ArenaOnline, ConfirmNew, ConfirmQuit, Multi, Lobby, ConfirmKick }
+        public enum Page { Main, Sound, Graphics, Camera, Controls, ArenaOnline, ConfirmNew, ConfirmQuit, Multi, Lobby, ConfirmKick, Options }
         public Page Current { get; private set; }
 
         class Row
@@ -146,7 +146,6 @@ namespace Gladiator.UI
                         Close();
                         Gladiator.Arena.Chapter1.StartOffline();
                     });
-                    Add(Gladiator.Progression.ChapterSave.Chapter2Label, () => { note.text = Gladiator.Progression.ChapterSave.Chapter2Note; });
                     {
                         // the level's points, one at a time, right here (the pad has no I key)
                         int pts = Gladiator.Progression.Experience.Unspent;
@@ -176,12 +175,20 @@ namespace Gladiator.UI
                     Add("CONTROLES", () => Show(Page.Controls));
                     Add("SALIR DEL JUEGO", () => Show(Page.ConfirmQuit));
                     break;
+                case Page.Options:
+                    title.text = "OPCIONES";
+                    Add("SONIDO", () => Show(Page.Sound));
+                    Add("GRAFICOS", () => Show(Page.Graphics));
+                    Add("CAMARA", () => Show(Page.Camera));
+                    Add("CONTROLES", () => Show(Page.Controls));
+                    Add("VOLVER AL MENU", Close);
+                    break;
                 case Page.Sound:
                     title.text = "SONIDO";
                     AddValue("VOLUMEN GENERAL", () => Pct(GameSettings.MasterVolume), d => { GameSettings.MasterVolume = Step(GameSettings.MasterVolume, d); Changed(false); });
                     AddValue("MUSICA", () => Pct(GameSettings.MusicVolume), d => { GameSettings.MusicVolume = Step(GameSettings.MusicVolume, d); Changed(false); });
                     AddValue("EFECTOS", () => Pct(GameSettings.SfxVolume), d => { GameSettings.SfxVolume = Step(GameSettings.SfxVolume, d); Changed(false); });
-                    Add("VOLVER", () => Show(Page.Main));
+                    Add("VOLVER", () => Show(Home));
                     note.text = "Musica: lira, tambores y cuernos generados por codigo.\nEfectos: golpes, pasos, publico...";
                     break;
                 case Page.Graphics:
@@ -204,7 +211,7 @@ namespace Gladiator.UI
                         d => { GameSettings.RenderHeightIndex = Wrap(GameSettings.RenderHeightIndex + d, GameSettings.RenderHeights.Length); Changed(false); });
                     AddValue("FILTRO PS2 (F1)", () => GameSettings.PostProcessing ? "SI" : "NO", d => { GameSettings.PostProcessing = !GameSettings.PostProcessing; Changed(false); });
                     AddValue("TEMBLOR DE VERTICES (F2)", () => GameSettings.VertexSnapping ? "SI" : "NO", d => { GameSettings.VertexSnapping = !GameSettings.VertexSnapping; Changed(false); });
-                    Add("VOLVER", () => Show(Page.Main));
+                    Add("VOLVER", () => Show(Home));
                     note.text = GameSettings.PS3
                         ? "PS3: resolucion nativa, antialiasing, luz por pixel y sombras\nreales del sol (calidad interna y filtro PS2 no se usan)."
                         : "PS2: el aspecto original. Si se traba: VSYNC SI, 60 FPS\ny el filtro PS2 apagado.";
@@ -216,7 +223,7 @@ namespace Gladiator.UI
                     AddValue("SENSIBILIDAD", () => Mathf.RoundToInt(GameSettings.CameraSensitivity * 100f) + "%",
                         d => { GameSettings.CameraSensitivity = Mathf.Clamp(Mathf.Round((GameSettings.CameraSensitivity + d * 0.1f) * 10f) / 10f, 0.3f, 2.5f); Changed(false); });
                     AddValue("INVERTIR EJE Y", () => GameSettings.InvertY ? "SI" : "NO", d => { GameSettings.InvertY = !GameSettings.InvertY; Changed(false); });
-                    Add("VOLVER", () => Show(Page.Main));
+                    Add("VOLVER", () => Show(Home));
                     note.text = GameSettings.ShoulderCamera
                         ? "Al hombro: el raton / stick derecho gira la camara.\nFIJAR objetivo: rueda del raton (clic) o TAB / R3 (patada: LB)."
                         : "Clasica: camara alta del coliseo, apuntas con el raton.\nGIRAR: manten la rueda (o TAB / R3) y mueve el raton o el stick; un toque la endereza.";
@@ -236,7 +243,7 @@ namespace Gladiator.UI
                         });
                     }
                     Add("RESTAURAR POR DEFECTO", () => { InputBindings.ResetDefaults(); AudioManager.UI("ui_select"); Refresh(); });
-                    Add("VOLVER", () => Show(Page.Main));
+                    Add("VOLVER", () => Show(Home));
                     note.text = "Elige una accion y pulsa la tecla, el boton del raton o del mando nuevo\n(teclado | mando).  ESC cancela.  Si ya la usaba otra accion, se intercambian.";
                     break;
                 case Page.ArenaOnline:
@@ -571,6 +578,17 @@ namespace Gladiator.UI
             fromTitle = true;
             Show(Page.Multi);
         }
+
+        /// <summary>From the title: the options (sound, graphics, camera, controls); going back closes them.</summary>
+        public void OpenOptions()
+        {
+            Open();
+            fromTitle = true;
+            Show(Page.Options);
+        }
+
+        /// <summary>Where a settings page goes back to: the options list when opened from the title, else the pause.</summary>
+        Page Home => fromTitle ? Page.Options : Page.Main;
         /// <summary>Opened from the title: going back closes it (the title comes up again), there is no game to pause.</summary>
         bool fromTitle;
 
@@ -665,9 +683,9 @@ namespace Gladiator.UI
             if (back)
             {
                 AudioManager.UI("ui_back");
-                if (Current == Page.Main || (fromTitle && (Current == Page.Multi || Current == Page.Lobby))) Close();
+                if (Current == Page.Main || (fromTitle && (Current == Page.Multi || Current == Page.Lobby || Current == Page.Options))) Close();
                 else if (Current == Page.ConfirmKick) Show(Page.Lobby);
-                else Show(Page.Main);
+                else Show(Home);
                 return;
             }
 
