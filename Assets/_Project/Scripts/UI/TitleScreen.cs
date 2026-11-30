@@ -31,11 +31,12 @@ namespace Gladiator.UI
         Text press, logoA, logoB, help;
         float t, menuT;
 
-        System.Action onContinue, onCreate, onPrologue, onRoad;
+        System.Action onContinue, onCreate, onPrologue, onRoad, onMulti;
         bool hasSave;
 
-        /// <summary>Puts the title up (once per run; never in the scripted tests unless asked with -titletest).</summary>
-        public static TitleScreen Show(bool hasSave, System.Action onContinue, System.Action onCreate, System.Action onPrologue, System.Action onRoad)
+        /// <summary>Puts the title up (once per run; never in the scripted tests unless asked with -titletest).
+        /// <paramref name="onMulti"/>: the MULTIJUGADOR choice (the room), when given.</summary>
+        public static TitleScreen Show(bool hasSave, System.Action onContinue, System.Action onCreate, System.Action onPrologue, System.Action onRoad, System.Action onMulti = null)
         {
             bool test = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-titletest") >= 0;
             if (shownThisRun || (ScreenCard.ScriptedTest && !test)) return null;
@@ -43,7 +44,7 @@ namespace Gladiator.UI
             var go = new GameObject("TitleScreen");
             var ts = go.AddComponent<TitleScreen>();
             ts.hasSave = hasSave;
-            ts.onContinue = onContinue; ts.onCreate = onCreate; ts.onPrologue = onPrologue; ts.onRoad = onRoad;
+            ts.onContinue = onContinue; ts.onCreate = onCreate; ts.onPrologue = onPrologue; ts.onRoad = onRoad; ts.onMulti = onMulti;
             ts.Build();
             if (test)
             {
@@ -54,6 +55,18 @@ namespace Gladiator.UI
             }
             return ts;
         }
+
+        /// <summary>Lets the title come up again in this run (the creator finished, a campaign ended, "main menu").</summary>
+        public static void AllowAgain() => shownThisRun = false;
+
+        /// <summary>Back to the title from anywhere: the first scene, with the title over it.</summary>
+        public static void BackToTitle()
+        {
+            AllowAgain();
+            Time.timeScale = 1f;
+            ScreenCard.LoadScene(TitleScene);
+        }
+        public const string TitleScene = "Creator";
 
         void Build()
         {
@@ -86,7 +99,7 @@ namespace Gladiator.UI
             frt.anchorMin = Vector2.zero; frt.anchorMax = new Vector2(1, 0); frt.pivot = new Vector2(0.5f, 0f);
             frt.sizeDelta = new Vector2(0, 220); frt.anchoredPosition = Vector2.zero;
 
-            logoA = Words(coverGroup.transform, "MENSAJERO DE ESPARTA", 104, new Vector2(0.5f, 1f), new Vector2(0, -70), new Color(1f, 0.8f, 0.32f), FontStyle.Bold);
+            logoA = Words(coverGroup.transform, "ROAD TO SPARTA", 104, new Vector2(0.5f, 1f), new Vector2(0, -70), new Color(1f, 0.8f, 0.32f), FontStyle.Bold);
             logoB = Words(coverGroup.transform, "LAS TERMOPILAS  ·  480 A.C.", 34, new Vector2(0.5f, 1f), new Vector2(0, -205), new Color(0.97f, 0.9f, 0.78f), FontStyle.Normal);
             press = Words(coverGroup.transform, "", 34, new Vector2(0.5f, 0f), new Vector2(0, 70), new Color(1f, 0.88f, 0.55f), FontStyle.Bold);
 
@@ -96,18 +109,22 @@ namespace Gladiator.UI
             var mvrt = (RectTransform)mveil.transform;
             mvrt.anchorMin = new Vector2(0, 1); mvrt.anchorMax = new Vector2(1, 1); mvrt.pivot = new Vector2(0.5f, 1f);
             mvrt.sizeDelta = new Vector2(0, 300); mvrt.anchoredPosition = Vector2.zero; mvrt.localScale = new Vector3(1, -1, 1);
-            Words(menuGroup.transform, "MENSAJERO DE ESPARTA", 72, new Vector2(0.5f, 1f), new Vector2(0, -50), new Color(1f, 0.8f, 0.32f), FontStyle.Bold);
+            Words(menuGroup.transform, "ROAD TO SPARTA", 72, new Vector2(0.5f, 1f), new Vector2(0, -50), new Color(1f, 0.8f, 0.32f), FontStyle.Bold);
             var panel = PS2UI.Rect(menuGroup.transform, "Panel", new Color(0.05f, 0.03f, 0.02f, 0.62f));
             PS2UI.Anchored(panel, new Vector2(0.5f, 0.5f), new Vector2(0, -90), new Vector2(620, 0));
             var gold = PS2UI.Rect(panel, "Line", new Color(1f, 0.8f, 0.32f, 0.8f)); PS2UI.Anchored(gold, new Vector2(0.5f, 1f), Vector2.zero, new Vector2(620, 3));
             var gold2 = PS2UI.Rect(panel, "Line", new Color(1f, 0.8f, 0.32f, 0.8f)); PS2UI.Anchored(gold2, new Vector2(0.5f, 0f), Vector2.zero, new Vector2(620, 3));
 
-            if (hasSave) entries.Add(new Entry { Label = "CONTINUAR", Act = () => Leave(onContinue) });
             entries.Add(new Entry { Label = "PROLOGO: LAS TERMOPILAS", Act = () => Leave(onPrologue) });
             bool ch1 = Gladiator.Progression.ChapterSave.HasChapter1;
             entries.Add(new Entry { Label = ch1 ? "CAPITULO I: CONTINUAR" : "CAPITULO I: EL CAMINO A TEBAS", Act = () => Leave(onRoad) });
             if (ch1) entries.Add(new Entry { Label = "CAPITULO I: EMPEZAR DE NUEVO", Act = () => { Gladiator.Progression.ChapterSave.ClearChapter1(); Gladiator.Progression.Blessings.ForgetArtemis(); Leave(onRoad); } });
             entries.Add(new Entry { Label = Gladiator.Progression.ChapterSave.Chapter2Label, Act = () => { if (help != null) help.text = Gladiator.Progression.ChapterSave.Chapter2Note.ToUpperInvariant(); } });
+            if (onMulti != null)
+            {
+                var ns = Gladiator.Net.NetSession.Instance;
+                entries.Add(new Entry { Label = ns != null && ns.Active ? "MULTIJUGADOR: VOLVER A LA SALA" : "MULTIJUGADOR", Act = () => Leave(onMulti) });
+            }
             entries.Add(new Entry { Label = hasSave ? "CREAR UN NUEVO HOPLITA" : "CREAR TU HOPLITA", Act = () => Leave(onCreate) });
             entries.Add(new Entry { Label = "SALIR", Act = () => { Debug.Log("[TITLE] quit"); Application.Quit(); } });
             const float rowH = 62f;

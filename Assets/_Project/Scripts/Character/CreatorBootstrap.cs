@@ -83,11 +83,32 @@ namespace Gladiator.Character
             Rebuild();
 
             if (GameManager.AutoTest) gameObject.AddComponent<CreatorAutoTest>().Init(this);
+            // back from a chapter played online: straight into the room (the host picks the next one)
+            var ns = Gladiator.Net.NetSession.Instance;
+            if (ns != null && ns.Active && !GameManager.AutoTest) OpenRoom();
             // the game opens on its cover and title; the creator waits under them
-            TitleScreen.Show(CharacterAppearance.HasSaved, Finish, null,
-                () => { KeepLook(); Gladiator.Arena.Prologue.StartOffline(); },
-                () => { KeepLook(); Gladiator.Arena.Chapter1.StartOffline(); });
+            else ShowTitle();
         }
+
+        /// <summary>The title over the creator: the campaign's chapters, the room, or the creator itself.</summary>
+        TitleScreen ShowTitle()
+        {
+            return TitleScreen.Show(CharacterAppearance.HasSaved, null, null,
+                () => { KeepLook(); Gladiator.Arena.Prologue.StartOffline(); },
+                () => { KeepLook(); Gladiator.Arena.Chapter1.StartOffline(); },
+                OpenRoom);
+        }
+
+        /// <summary>The multiplayer room over the creator (from the title, or back from a chapter online); when it is
+        /// closed without a chapter starting, the title comes back.</summary>
+        void OpenRoom()
+        {
+            KeepLook(); // the others see the hoplite on the plinth
+            if (Gladiator.UI.PauseMenu.Instance == null) { titleAgain = true; return; }
+            Gladiator.UI.PauseMenu.Instance.OpenMultiplayer();
+            titleAgain = true;
+        }
+        bool titleAgain;
 
         /// <summary>Armour shown on the plinth (none by default: armour is bought from the mercator). Autotest only.</summary>
         public ArmorSet PreviewArmor;
@@ -171,12 +192,24 @@ namespace Gladiator.Character
             gm.Profile.Name = Look.Name;
             if (!GameManager.AutoTest) Look.Save();
             Debug.Log("[CREATOR] finished: " + JsonUtility.ToJson(Look));
-            ScreenCard.LoadScene(NextScene);
+            // the hoplite made: back to the title's menu to choose a chapter (no ludus in Road to Sparta)
+            if (GameManager.AutoTest) { ScreenCard.LoadScene(NextScene); return; }
+            TitleScreen.AllowAgain();
+            ShowTitle()?.ToMenu();
         }
 
         void Update()
         {
             if (dirty) Rebuild();
+            // the room closed and no chapter is loading: the title again, on its menu
+            var room = Gladiator.Net.NetSession.Instance;
+            bool starting = room != null && room.Active && room.Phase != Gladiator.Net.NetSession.PhaseLobby; // the host started a chapter
+            if (titleAgain && !starting && !TitleScreen.Open && !ScreenCard.Showing && (Gladiator.UI.PauseMenu.Instance == null || !Gladiator.UI.PauseMenu.Instance.IsOpen))
+            {
+                titleAgain = false;
+                TitleScreen.AllowAgain();
+                ShowTitle()?.ToMenu();
+            }
             if (Menu != null && !Menu.Confirming && !TitleScreen.Open)
             {
                 Yaw += GameInput.PreviewTurn(Time.unscaledDeltaTime);

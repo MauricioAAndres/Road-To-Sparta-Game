@@ -592,7 +592,7 @@ namespace Gladiator.Net
             if (simT != null && session.IsHost) simT.AdvanceTo(Gladiator.Progression.DayCycleManager.ArenaCloses);
             Debug.Log($"[NETARENA] purse={purse} players={players} share={Share} paid={paid} won={iWon}");
             string money = paid ? "+" + Share + " DENARIOS (bolsa de " + purse + " entre " + players + ")   " : "AMISTOSO: HOY YA COBRASTE   ";
-            hud?.ShowBanner(text, money + (session.IsHost ? "VOLVEIS AL LUDUS EN UNOS SEGUNDOS" : "EL ANFITRION OS LLEVARA AL LUDUS"),
+            hud?.ShowBanner(text, money + (session.IsHost ? "VOLVEIS A LA SALA EN UNOS SEGUNDOS" : "EL ANFITRION OS LLEVARA A LA SALA"),
                             iWon ? new Color(1f, 0.8f, 0.25f) : new Color(0.85f, 0.15f, 0.1f));
         }
 
@@ -651,7 +651,7 @@ namespace Gladiator.Net
             {
                 endAt = -1f;
                 if (session.ArenaMode == NetSession.ModePrologue) session.StartArena(false, false, NetSession.ModePrologue); // the battle again
-                else session.StartGame();
+                else session.BackToLobby();
             }
         }
     }

@@ -167,8 +167,8 @@ namespace Gladiator.Arena
             City = GreekCity.Corinth;
             if (from == GreekCity.Sparta)
             {
-                // the end of the road: back to the gladiator's town
-                Gladiator.UI.ScreenCard.LoadScene(DayCycleManager.TownScene);
+                // the end of the road: back to the title (no ludus in Road to Sparta)
+                Gladiator.UI.TitleScreen.BackToTitle();
                 return;
             }
             Journey.StartOffline(Cities[(int)from].Stop);

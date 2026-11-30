@@ -163,7 +163,7 @@ namespace Gladiator.Net
     public class NetSession : MonoBehaviour
     {
         public const int DefaultPort = 7787, DiscoveryPort = 7788, MaxPlayers = 4;
-        public const string Version = "COLISEO-MP3";
+        public const string Version = "SPARTA-MP1";
         public const string PhaseLobby = "lobby", PhaseLudus = "ludus", PhaseArena = "arena";
         public static readonly string[] ColorNames = { "ROJO", "VERDE", "AZUL", "GRIS" };
         public static readonly Color[] TeamColors =
@@ -318,6 +318,18 @@ namespace Gladiator.Net
             BroadcastRoster();
             Broadcast("START\n" + Phase);
             Debug.Log("[NET] start " + Phase + " players=" + Players.Count);
+            LoadPhase();
+        }
+
+        /// <summary>Host: a chapter is over (or given up): everybody back to the room, over the title's scene, where the
+        /// host picks the next one. Replaces the coliseum's shared ludus.</summary>
+        public void BackToLobby()
+        {
+            if (!IsHost) return;
+            Phase = PhaseLobby;
+            BroadcastRoster();
+            Broadcast("START\n" + Phase);
+            Debug.Log("[NET] back to the room, players=" + Players.Count);
             LoadPhase();
         }
 
@@ -734,7 +746,14 @@ namespace Gladiator.Net
             if (PauseMenu.Instance != null && PauseMenu.Instance.IsOpen) PauseMenu.Instance.Close();
             if (ChoiceMenu.Instance != null) ChoiceMenu.Instance.Close();
             Time.timeScale = 1f;
-            if (Phase == PhaseLudus) SceneManager.LoadScene("Town"); // the ludus is inside the town
+            if (Phase == PhaseLobby)
+            {
+                // the room, over the title's scene: whatever chapter was on is over
+                Gladiator.Arena.Chapter1.Active = false; Gladiator.Arena.Prologue.Active = false; Gladiator.Arena.Journey.Active = false;
+                Gladiator.UI.TitleScreen.AllowAgain();
+                SceneManager.LoadScene(Gladiator.UI.TitleScreen.TitleScene);
+            }
+            else if (Phase == PhaseLudus) SceneManager.LoadScene("Town"); // the ludus is inside the town (the coliseum's; unused)
             else if (Phase == PhaseArena) SceneManager.LoadScene("Arena");
         }
 

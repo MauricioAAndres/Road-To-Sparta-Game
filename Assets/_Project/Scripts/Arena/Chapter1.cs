@@ -372,8 +372,8 @@ namespace Gladiator.Arena
             yield return new WaitForSecondsRealtime(4f);
             Chapter1.Active = false;
             var net = Net;
-            if (net != null) { if (net.IsHost) net.StartGame(); yield break; } // together: the host takes everybody back
-            ScreenCard.LoadScene(Progression.DayCycleManager.TownScene);
+            if (net != null) { if (net.IsHost) net.BackToLobby(); yield break; } // together: the host takes everybody back to the room
+            Gladiator.UI.TitleScreen.BackToTitle(); // the chapter over: back to the title (no ludus in Road to Sparta)
         }
     }
 

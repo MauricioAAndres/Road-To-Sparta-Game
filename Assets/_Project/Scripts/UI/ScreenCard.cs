@@ -241,7 +241,7 @@ namespace Gladiator.UI
                 return ("load_city", "LA CIUDAD", "EL AGORA, EL LUDUS Y LAS TABERNAS", null);
             }
             if (scene == "Training") return ("load_ludus", "EL LUDUS", "SUDOR HOY, GLORIA MAÑANA", null);
-            if (scene == "Creator") return ("title", "MENSAJERO DE ESPARTA", "", null);
+            if (scene == "Creator") return ("title", "ROAD TO SPARTA", "", null);
             return ("load_road", "", "", null);
         }
 

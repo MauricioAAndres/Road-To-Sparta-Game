@@ -125,7 +125,7 @@ namespace Gladiator.UI
                     Add("PROLOGO: LAS TERMOPILAS", () =>
                     {
                         var nsC = NetSession.Instance;
-                        if (nsC != null && nsC.InGame) { note.text = "En linea: el anfitrion la elige en MULTIJUGADOR > ARENA ONLINE\n(modo CAMPAÑA: TERMOPILAS)."; return; }
+                        if (nsC != null && nsC.InGame) { note.text = "En linea: el anfitrion elige el capitulo en MULTIJUGADOR (la sala)."; return; }
                         Close();
                         Gladiator.Arena.Prologue.StartOffline();
                     });
@@ -133,14 +133,14 @@ namespace Gladiator.UI
                     Add(ch1 ? "CAPITULO I: CONTINUAR" : "CAPITULO I: EL CAMINO A TEBAS", () =>
                     {
                         var nsC = NetSession.Instance;
-                        if (nsC != null && nsC.InGame) { note.text = "En linea: el anfitrion lo elige en MULTIJUGADOR > ARENA ONLINE."; return; }
+                        if (nsC != null && nsC.InGame) { note.text = "En linea: el anfitrion elige el capitulo en MULTIJUGADOR (la sala)."; return; }
                         Close();
                         Gladiator.Arena.Chapter1.StartOffline();
                     });
                     if (ch1) Add("CAPITULO I: EMPEZAR DE NUEVO", () =>
                     {
                         var nsC = NetSession.Instance;
-                        if (nsC != null && nsC.InGame) { note.text = "En linea: el anfitrion lo elige en MULTIJUGADOR > ARENA ONLINE."; return; }
+                        if (nsC != null && nsC.InGame) { note.text = "En linea: el anfitrion elige el capitulo en MULTIJUGADOR (la sala)."; return; }
                         Gladiator.Progression.ChapterSave.ClearChapter1();
                         Gladiator.Progression.Blessings.ForgetArtemis();
                         Close();
@@ -164,7 +164,12 @@ namespace Gladiator.UI
                             }
                         }
                     }
-                    Add("NUEVA PARTIDA", () => Show(Page.ConfirmNew));
+                    {
+                        // online, the host: end the chapter for everybody and pick another in the room
+                        var nsR = NetSession.Instance;
+                        if (nsR != null && nsR.InGame && nsR.IsHost) Add("VOLVER TODOS A LA SALA", () => { Close(); nsR.BackToLobby(); });
+                    }
+                    Add("MENU PRINCIPAL", () => Show(Page.ConfirmNew));
                     Add("SONIDO", () => Show(Page.Sound));
                     Add("GRAFICOS", () => Show(Page.Graphics));
                     Add("CAMARA", () => Show(Page.Camera));
@@ -257,9 +262,9 @@ namespace Gladiator.UI
                     break;
                 }
                 case Page.ConfirmNew:
-                    title.text = "NUEVA PARTIDA";
-                    note.text = "Se pierde el progreso de esta partida\n(dias, denarios, estadisticas y equipo).";
-                    Add("SI, EMPEZAR DE NUEVO", NewGame);
+                    title.text = "MENU PRINCIPAL";
+                    note.text = Gladiator.Arena.Chapter1.Active ? "Lo que no hayas guardado (GUARDAR PARTIDA) se pierde." : "Se pierde el avance desde el ultimo punto de control.";
+                    Add("SI, VOLVER AL MENU", NewGame);
                     Add("NO", () => Show(Page.Main));
                     break;
                 case Page.Multi:
@@ -306,12 +311,12 @@ namespace Gladiator.UI
             foreach (var g in games)
             {
                 var gg = g;
-                Add("UNIRSE A " + g.HostName.ToUpperInvariant() + "  (" + g.Count + "/" + NetSession.MaxPlayers + ")" + (g.Phase == NetSession.PhaseLobby ? "" : " EN EL LUDUS"),
+                Add("UNIRSE A " + g.HostName.ToUpperInvariant() + "  (" + g.Count + "/" + NetSession.MaxPlayers + ")" + (g.Phase == NetSession.PhaseLobby ? "" : " EN PARTIDA"),
                     () => JoinGame(gg.Address + ":" + gg.Port));
             }
             AddValue("IP DEL ANFITRION", () => (ipText ?? "") + (EditingIp ? ((Time.unscaledTime % 1f) < 0.55f ? "_" : " ") : ""), d => BeginIpEdit());
             Add("UNIRSE POR IP", () => JoinGame(ipText));
-            Add("VOLVER", () => Show(Page.Main));
+            Add("VOLVER", () => { if (fromTitle) Close(); else Show(Page.Main); });
             if (ns.LastHelp != null && Time.unscaledTime - ns.LastHelpTime < 120f)
                 note.text = ns.LastHelp;
             else
@@ -341,15 +346,22 @@ namespace Gladiator.UI
                 else Add(label, null);
             }
             if (ns.IsHost && ns.Phase == NetSession.PhaseLobby)
-                Add("INICIAR: LUDUS COMPARTIDO", () => { Close(); ns.StartGame(); });
+            {
+                // the host picks the chapter; everybody goes in together (no shared ludus in Road to Sparta)
+                Add("INICIAR: PROLOGO, LAS TERMOPILAS", () => { Close(); ns.StartArena(false, true, NetSession.ModePrologue); });
+                Add("INICIAR: CAMINO A ESPARTA", () => { Close(); ns.StartArena(false, true, NetSession.ModeRoad, Gladiator.Arena.Journey.SavedCheckpoint); });
+                Add("INICIAR: CAPITULO I, EL CAMINO A TEBAS", () =>
+                {
+                    if (ns.Players.Count > 4) { note.text = "El Capitulo I es para 4 jugadores como mucho."; return; }
+                    Close(); ns.StartArena(false, true, NetSession.ModeChapter1);
+                });
+            }
             {
                 var me = ns.Local;
                 AddValue("TU COLOR", () => ns.Local != null ? NetSession.ColorNames[ns.Local.Color] : "-",
                     d => { if (ns.Local != null) ns.SetColor((ns.Local.Color + d + NetSession.ColorNames.Length) % NetSession.ColorNames.Length); });
             }
-            if (ns.IsHost && ns.Phase == NetSession.PhaseLudus)
-                Add("ARENA ONLINE...", () => Show(Page.ArenaOnline));
-            Add("VOLVER AL JUEGO", Close);
+            Add(fromTitle ? "VOLVER AL MENU" : "VOLVER AL JUEGO", Close);
             Add(ns.IsHost ? "CERRAR LA SALA" : "SALIR DE LA SALA", () => { ns.Leave(); Show(Page.Multi); });
             if (ns.IsHost)
             {
@@ -361,7 +373,7 @@ namespace Gladiator.UI
                 note.text = "DALES UNA DE ESTAS IP:\n" + (lines.Count > 0 ? string.Join("\n", lines) : "?") + pub +
                             (vpn ? "" : "\nPor internet sin estar en la misma Wi-Fi: usad Radmin VPN (la de Wi-Fi no sirve).");
             }
-            else note.text = ns.Phase == NetSession.PhaseLobby ? "Esperando a que el anfitrion inicie la partida..." : "Estais en el ludus compartido.";
+            else note.text = ns.Phase == NetSession.PhaseLobby ? "Esperando a que el anfitrion elija un capitulo..." : "La partida esta en marcha.";
             return true;
         }
 
@@ -541,6 +553,7 @@ namespace Gladiator.UI
         {
             if (!IsOpen) return;
             IsOpen = false;
+            fromTitle = false;
             EndIpEdit();
             if (NetSession.Instance != null) NetSession.Instance.StopBrowsing();
             root.SetActive(false);
@@ -551,14 +564,26 @@ namespace Gladiator.UI
 
         public void ShowPage(Page p) { if (IsOpen) Show(p); }
 
+        /// <summary>From the title: the multiplayer page (or the room, if already in one).</summary>
+        public void OpenMultiplayer()
+        {
+            Open();
+            fromTitle = true;
+            Show(Page.Multi);
+        }
+        /// <summary>Opened from the title: going back closes it (the title comes up again), there is no game to pause.</summary>
+        bool fromTitle;
+
         void NewGame()
         {
             Close();
             Time.timeScale = 1f;
-            if (GameManager.Instance != null) Destroy(GameManager.Instance.gameObject); // fresh profile + day 1
-            Gladiator.Progression.Experience.Reset(); // and level 1
+            // back to the title (the chapters' saves stay, and the hoplite)
+            if (NetSession.Instance != null && NetSession.Instance.Active) NetSession.Instance.Leave();
             Gladiator.Arena.Chapter1.Active = false;
-            SceneManager.LoadScene("Creator");
+            Gladiator.Arena.Prologue.Active = false;
+            Gladiator.Arena.Journey.Active = false;
+            TitleScreen.BackToTitle();
         }
 
         static void Quit()
@@ -640,7 +665,7 @@ namespace Gladiator.UI
             if (back)
             {
                 AudioManager.UI("ui_back");
-                if (Current == Page.Main) Close();
+                if (Current == Page.Main || (fromTitle && (Current == Page.Multi || Current == Page.Lobby))) Close();
                 else if (Current == Page.ConfirmKick) Show(Page.Lobby);
                 else Show(Page.Main);
                 return;

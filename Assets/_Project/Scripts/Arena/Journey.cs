@@ -1557,10 +1557,10 @@ namespace Gladiator.Arena
             leaving = true;
             Journey.Active = false;
             var net = Net;
-            if (net != null) { if (net.IsHost) net.StartGame(); return; }
+            if (net != null) { if (net.IsHost) net.BackToLobby(); return; } // together: back to the room
             // the letter delivered: into Sparta (a living city), the ephors' guests until the player goes home
             if (Now == Stage.Done && !Corinth.SkipStay) { Corinth.Enter(GreekCity.Sparta); return; }
-            Gladiator.UI.ScreenCard.LoadScene(Gladiator.Progression.DayCycleManager.TownScene);
+            Gladiator.UI.TitleScreen.BackToTitle(); // no ludus in Road to Sparta: back to the title
         }
 
         void OnNet(int from, string type, string payload)
