@@ -11,7 +11,9 @@ namespace Gladiator.UI
     {
         /// <summary>Fighter taunt kind for each slot: up, right, down, left.</summary>
         public static readonly int[] Kinds = { 2, 3, 4, 5 };
-        public static readonly string[] Labels = { "LEVANTAR LOS BRAZOS", "SALUDAR", "REVERENCIA", "NEGAR" };
+        public static readonly string[] Labels = { "LEVANTAR LOS BRAZOS", "SALUDAR", "REVERENCIA", "LLAMAR AL CABALLO" };
+        /// <summary>The player's wheel: its left slot is the horse (claim the one here, or call yours).</summary>
+        public const int HorseSlot = 3;
         static readonly Vector2[] Offsets = { new Vector2(0, 92), new Vector2(170, 0), new Vector2(0, -92), new Vector2(-170, 0) };
 
         static readonly Color Normal = new Color(0.08f, 0.05f, 0.03f, 0.82f);
@@ -22,6 +24,7 @@ namespace Gladiator.UI
 
         GameObject root;
         readonly Image[] boxes = new Image[4];
+        readonly Text[] texts = new Text[4];
         Font font;
 
         /// <summary>Activity wheel (hold X): fighter activity kind for each slot (up, right, down, left).</summary>
@@ -67,7 +70,7 @@ namespace Gladiator.UI
             {
                 boxes[i] = Box(rrt, Offsets[i], new Vector2(200, 46), Normal);
                 if (labels[i] == null) { boxes[i].gameObject.SetActive(false); continue; }
-                Label(boxes[i].rectTransform, labels[i] + "\n<size=10>" + (i + 1) + "</size>", 15);
+                texts[i] = Label(boxes[i].rectTransform, labels[i] + "\n<size=10>" + (i + 1) + "</size>", 15);
             }
             root.SetActive(false);
         }
@@ -88,7 +91,7 @@ namespace Gladiator.UI
             return img;
         }
 
-        void Label(RectTransform parent, string s, int size)
+        Text Label(RectTransform parent, string s, int size)
         {
             var go = new GameObject("Text", typeof(RectTransform));
             go.transform.SetParent(parent, false);
@@ -103,6 +106,16 @@ namespace Gladiator.UI
             t.supportRichText = true;
             t.raycastTarget = false;
             t.text = s;
+            return t;
+        }
+
+        /// <summary>Changes one slot's words (the horse slot says what it will do now).</summary>
+        public void SetLabel(int i, string s)
+        {
+            if (i < 0 || i >= 4 || texts[i] == null || labels[i] == s) return;
+            if (ReferenceEquals(labels, Labels)) labels = (string[])labels.Clone();
+            labels[i] = s;
+            texts[i].text = s + "\n<size=10>" + (i + 1) + "</size>";
         }
 
         public void Open()

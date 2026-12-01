@@ -674,7 +674,7 @@ namespace Gladiator.Character
             if (!shieldArm) b[SK.LeftHand].rotation = body.rotation * Quaternion.Euler(0f, 0f, -80f);
             b[SK.RightHand].rotation = body.rotation * Quaternion.Euler(0f, 0f, 80f);
         }
-        bool Reins => Fighter != null && Fighter.Mounted != null && Fighter.MountAnim >= 1f && Fighter.State == FighterState.Idle
+        bool Reins => Fighter != null && Fighter.Mounted != null && !Fighter.Pillion && Fighter.MountAnim >= 1f && Fighter.State == FighterState.Idle
                       && (Fighter.CurrentWeapon == null || Fighter.Sheathed) && !Fighter.TorchOn;
 
         // ---- on a ladder: the body leans along it, the hands take the rungs over the head and the feet the rungs

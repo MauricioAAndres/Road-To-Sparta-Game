@@ -493,11 +493,16 @@ namespace Gladiator.Combat
         /// <paramref name="force"/>: whatever he is doing (an online copy).</summary>
         public bool TryMount(HorseRide h, bool force = false)
         {
-            if (h == null || riding || h.Rider != null || !IsAlive) return false;
+            if (h == null || riding || !IsAlive) return false;
+            // a rider on it already: up on the croup behind him (a friend's horse, a free seat)
+            bool behind = h.Rider != null;
+            if (behind && (h.Rider == this || h.Passenger != null || (!force && !h.CanRideBehind(this)))) return false;
+            if (!behind && !force && !h.CanDrive(this)) return false; // somebody else's horse
             if (!force && ((state != FighterState.Idle && state != FighterState.Blocking) || !IsGrounded || Carried != null)) return false;
             var poser = GetComponentInChildren<Gladiator.Character.HumanoidPoser>();
             float hip = poser != null ? poser.HipHeight : 0.95f;
             RideLift = Mathf.Max(0.1f, h.SaddleY - hip);
+            if (behind) return MountBehind(h);
             Mounted = h;
             // the side he stood on: he climbs up from there
             { Vector3 rel = transform.position - h.transform.position; MountSide = Vector3.Dot(rel, Vector3.Cross(Vector3.up, h.Forward)) >= 0f ? 1 : -1; }
@@ -529,6 +534,63 @@ namespace Gladiator.Combat
             return true;
         }
 
+        /// <summary>On the croup, behind the one who steers: the horse carries him (no capsule of his own meanwhile), he
+        /// turns in the seat to strike or shoot.</summary>
+        public bool Pillion { get; private set; }
+
+        bool MountBehind(HorseRide h)
+        {
+            Mounted = h;
+            Pillion = true;
+            { Vector3 rel = transform.position - h.transform.position; MountSide = Vector3.Dot(rel, Vector3.Cross(Vector3.up, h.Forward)) >= 0f ? 1 : -1; }
+            MountAnim = 0f; DismountAnim = 1f;
+            riding = true;
+            bufferedAttack = null;
+            crouchHeld = false;
+            if (Controller != null)
+            {
+                ccCenter0 = Controller.center;
+                ccRadius0 = Controller.radius;
+                Controller.enabled = false;
+            }
+            transform.rotation = Quaternion.LookRotation(h.Forward);
+            desiredFacing = h.Forward;
+            rideSpeed = 0f;
+            verticalVelocity = 0f;
+            h.TakePassenger(this);
+            AnyMove?.Invoke(this, "ride");
+            return true;
+        }
+
+        /// <summary>The one in front got down: from the croup into the saddle; the reins are his now.</summary>
+        internal void MoveUpToSaddle(HorseRide h)
+        {
+            if (!riding || Mounted != h) return;
+            Pillion = false;
+            h.Take(this);
+            transform.SetPositionAndRotation(h.transform.position + Vector3.up * RideLift + h.Forward * HorseRide.SeatAhead, Quaternion.LookRotation(h.Forward));
+            desiredFacing = h.Forward;
+            if (Controller != null)
+            {
+                Controller.center = ccCenter0 - Vector3.up * RideLift;
+                Controller.radius = Mathf.Min(0.6f, Controller.height * 0.5f);
+                Controller.enabled = true;
+            }
+            rideSpeed = 0f;
+            h.Follow(this);
+        }
+
+        void PillionLocomotion(float dt)
+        {
+            var h = Mounted;
+            rideSpeed = h != null ? h.Speed : 0f;
+            Vector3 want = desiredFacing; want.y = 0f;
+            if (want.sqrMagnitude < 1e-4f) want = h != null ? h.Forward : transform.forward;
+            transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(want.normalized), 540f * dt);
+            knockback = Vector3.zero;
+            verticalVelocity = 0f;
+        }
+
         /// <summary>Gets down beside the horse (it stays there). <paramref name="thrown"/>: knocked out of the saddle
         /// (killed, knocked down): the body falls from where it is.</summary>
         public void Dismount(bool thrown = false)
@@ -539,7 +601,9 @@ namespace Gladiator.Combat
             MountAnim = 1f;
             riding = false;
             Mounted = null;
-            bool was = Controller != null && Controller.enabled;
+            bool behind = Pillion;
+            Pillion = false;
+            bool was = Controller != null && (Controller.enabled || behind);
             if (Controller != null)
             {
                 Controller.enabled = false;
@@ -566,7 +630,7 @@ namespace Gladiator.Combat
             }
             if (thrown) DismountAnim = 1f;
             if (Controller != null) Controller.enabled = was;
-            if (h != null) h.Release();
+            if (h != null) { if (behind) h.DropPassenger(this); else h.Release(); }
             rideSpeed = 0f;
             RideLift = 0f;
             AnyMove?.Invoke(this, "unride");
@@ -1432,7 +1496,7 @@ namespace Gladiator.Combat
 
         void Locomotion(float dt)
         {
-            if (riding) { RideLocomotion(dt); return; }
+            if (riding) { if (Pillion) PillionLocomotion(dt); else RideLocomotion(dt); return; }
             float mul;
             switch (state)
             {

@@ -67,6 +67,7 @@ namespace Gladiator.Net
             Fighter.AnyMove += OnMove;
             Fighter.AnyWeaponThrown += OnThrown;
             Fighter.AnyHitResolved += OnHitLocal;
+            HorseRide.LocalOrder += OnHorseOrder;
         }
 
         void OnDestroy()
@@ -76,6 +77,7 @@ namespace Gladiator.Net
             Fighter.AnyMove -= OnMove;
             Fighter.AnyWeaponThrown -= OnThrown;
             Fighter.AnyHitResolved -= OnHitLocal;
+            HorseRide.LocalOrder -= OnHorseOrder;
             foreach (var g in ghosts) if (g.w != null) Destroy(g.w.gameObject);
             Unhook();
         }
@@ -240,7 +242,7 @@ namespace Gladiator.Net
             switch (kind)
             {
                 case "jump": case "vault": case "climb": case "dodge": case "dodge_back": case "taunt": case "cheer": case "gesture": case "knockdown": case "sheathe": case "draw": case "torch_on": case "torch_off": case "ride": case "unride":
-                    NetSession.Instance.Send("MV", kind + "|" + local.TauntKind + "|" + PosYaw());
+                    NetSession.Instance.Send("MV", kind + "|" + (kind == "ride" ? (local.Pillion ? 1 : 0) : local.TauntKind) + "|" + PosYaw()); // ride: 1 = on the croup
                     break;
                 case "activity" when local.OnFurniture:
                 {
@@ -255,6 +257,14 @@ namespace Gladiator.Net
                     NetSession.Instance.Send("MV", kind + "|" + local.ActivityKind + "|" + PosYaw());
                     break;
             }
+        }
+
+        /// <summary>We claimed a horse, or called ours: the others do it to the same horse (the one nearest where it is).</summary>
+        void OnHorseOrder(Fighter f, HorseRide h, string kind)
+        {
+            if (f != local || h == null || NetSession.Instance == null || !NetSession.Instance.InGame) return;
+            Vector3 p = h.transform.position;
+            NetSession.Instance.Send("HO", kind + "|" + NetSession.F(p.x) + "|" + NetSession.F(p.y) + "|" + NetSession.F(p.z));
         }
 
         /// <summary>Our weapon flew: the others see a copy fly the same way.</summary>
@@ -326,6 +336,21 @@ namespace Gladiator.Net
                 case "XS":
                     r.Extra = payload;
                     break;
+                case "HO":
+                {
+                    // another player claimed a horse (its saddle cloth takes his colour) or called his
+                    if (a.Length < 4) return;
+                    var h = HorseRide.NearestAny(new Vector3(NetSession.PF(a[1]), NetSession.PF(a[2]), NetSession.PF(a[3])), 6f);
+                    if (h == null) return;
+                    if (a[0] == "claim")
+                    {
+                        var np = session != null ? session.Get(from) : null;
+                        int c = np != null ? Mathf.Clamp(np.Color, 0, NetSession.TeamColors.Length - 1) : 0;
+                        h.Claim(r.Fighter, NetSession.TeamColors[c], false);
+                    }
+                    else if (a[0] == "call" && h.Owner == r.Fighter) h.CallTo(r.Fighter, false);
+                    break;
+                }
                 case "TH":
                     if (a.Length < 7) return;
                     var stats = WeaponLibrary.ByName(a[0]);
@@ -432,6 +457,8 @@ namespace Gladiator.Net
         }
         // could not start yet (still landing, mid gesture...): retried for a moment
         (int kind, Pose at, Vector3 stand, float until)? pendingFurniture;
+        /// <summary>Up on the croup behind a rider who is not on his horse here yet: retried for a moment.</summary>
+        (Vector3 pos, float until)? pendingCroup;
 
         /// <summary>Times we saw this player knocked out (tests).</summary>
         public int Knockdowns { get; private set; }
@@ -449,13 +476,21 @@ namespace Gladiator.Net
             {
                 // on horseback: the same horse if we have it there, else one of ours
                 Fighter.Dismount();
+                pendingCroup = null;
+                if (tauntKind == 1)
+                {
+                    // up on the croup behind a rider: the horse that rider sits on here (he may not be up yet: retried)
+                    var hc = HorseRide.NearestAny(pos, 3.5f, true);
+                    if (hc == null || !Fighter.TryMount(hc, true)) pendingCroup = (pos, Time.time + 2f);
+                    return;
+                }
                 Vector3 fw = Quaternion.Euler(0, yaw, 0) * Vector3.forward;
                 var h = HorseRide.Nearest(pos, 3.5f);
                 if (h == null) h = HorseRide.SpawnAt(pos - Vector3.up * 0.6f, Mathf.Atan2(fw.x, fw.z) * Mathf.Rad2Deg);
                 Fighter.TryMount(h, true);
                 return;
             }
-            if (kind == "unride") { Fighter.Dismount(); Teleport(pos, yaw); return; }
+            if (kind == "unride") { pendingCroup = null; Fighter.Dismount(); Teleport(pos, yaw); return; }
             SnapIfFar(pos, yaw, 0.35f);
             Vector3 fwd = Quaternion.Euler(0, yaw, 0) * Vector3.forward;
             switch (kind)
@@ -516,6 +551,21 @@ namespace Gladiator.Net
             }
             if (Fighter.OnFurniture) return; // placed on the furniture: no chasing the network position
             if (Fighter.Ragdolled) return; // on the ground: the body lies where it fell here
+            if (pendingCroup.HasValue)
+            {
+                var pc = pendingCroup.Value;
+                var hc = Fighter.Mounted == null ? HorseRide.NearestAny(pc.pos, 3.5f, true) : null;
+                if (Time.time > pc.until || Fighter.Mounted != null || (hc != null && Fighter.TryMount(hc, true))) pendingCroup = null;
+            }
+            if (Fighter.Pillion)
+            {
+                // on the croup: the horse carries the copy; it only turns where its player aims
+                Fighter.Move(Vector3.zero);
+                Fighter.SetFacing(Quaternion.Euler(0, netYaw, 0) * Vector3.forward);
+                Fighter.SetBlock((flags & 1) != 0);
+                Fighter.SetCharge((flags & 4) != 0);
+                return;
+            }
             StatesSeen.Add(Fighter.State);
             Travelled = Mathf.Max(Travelled, (transform.position - startPos).magnitude);
             float age = Mathf.Min(Time.time - recvTime, 0.25f);

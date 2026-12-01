@@ -66,6 +66,7 @@ namespace Gladiator.Combat
                 if (h.HeldTime >= WheelDelay && !h.Open)
                 {
                     if (h.Wheel == null) h.Wheel = Gladiator.UI.TauntWheel.Create(title, labels);
+                    if (h == tauntWheel) h.Wheel.SetLabel(Gladiator.UI.TauntWheel.HorseSlot, HorseLabel());
                     h.Mouse = Vector2.zero;
                     h.Wheel.Open();
                     GameInput.WheelOpen = true;
@@ -127,6 +128,7 @@ namespace Gladiator.Combat
                 int t = UpdateWheel(tauntWheel, GameInput.TauntHeld, "BURLA", Gladiator.UI.TauntWheel.Labels, out busyT);
                 if (t == -1 && Phalanx.Instance != null && Phalanx.Instance.LocalLeads) Phalanx.Instance.Order(fighter, Phalanx.OrderHold); // leading the phalanx: "aguantad!"
                 else if (t == -1) fighter.TryTaunt(Random.Range(0, 2)); // tap: beat the chest or beckon
+                else if (t == Gladiator.UI.TauntWheel.HorseSlot) HorseOrder();
                 else if (t >= 0) fighter.TryTaunt(Gladiator.UI.TauntWheel.Kinds[t]);
             }
             if (!tauntWheel.Open)
@@ -182,6 +184,25 @@ namespace Gladiator.Combat
                 if (GameInput.InteractPressed && fighter.MountAnim >= 1f) { if (fighter.RideSpeedNow < 3.5f) fighter.Dismount(); else fighter.LeapOff(); return; }
                 // still climbing into the saddle: no blows, spur or weapon changes until he sits
                 if (fighter.MountAnim < 1f) { fighter.Spur = false; fighter.SetCharge(false); fighter.SetBlock(false); return; }
+                if (fighter.Pillion)
+                {
+                    // on the croup: the other one steers; this one turns in the seat to strike or shoot where he aims
+                    fighter.Spur = false;
+                    bool fighting = GameInput.LightAttackPressed || GameInput.HeavyAttackPressed || GameInput.HeavyAttackHeld || GameInput.BlockHeld || fighter.IsAttacking;
+                    Vector3 aim = PillionAim(fwd, right);
+                    if ((GameInput.LightAttackPressed || GameInput.HeavyAttackPressed) && !fighter.IsAttacking && aim.sqrMagnitude > 0.01f)
+                        transform.rotation = Quaternion.LookRotation(aim);
+                    fighter.SetFacing(fighting && aim.sqrMagnitude > 0.01f ? aim : fighter.Mounted.Forward);
+                    if (GameInput.SheathPressed) fighter.ToggleSheath();
+                    if (GameInput.TorchPressed) { Torch.Ensure(fighter); fighter.ToggleTorch(); }
+                    if (GameInput.SwapPressed) { var swp = GetComponent<WeaponSwap>(); if (swp != null) swp.Swap(); }
+                    if (GameInput.LightAttackPressed) fighter.TryAttack(AttackType.Light);
+                    if (GameInput.HeavyAttackPressed) fighter.TryAttack(AttackType.Heavy);
+                    fighter.SetCharge(GameInput.HeavyAttackHeld);
+                    fighter.SetBlock(GameInput.BlockHeld);
+                    fighter.SetCrouch(false);
+                    return;
+                }
                 // the jump key held, with no weapon in hand: the spur
                 fighter.Spur = GameInput.SpurHeld && (fighter.CurrentWeapon == null || fighter.Sheathed);
                 if (GameInput.SheathPressed) fighter.ToggleSheath();
@@ -280,16 +301,82 @@ namespace Gladiator.Combat
             NearbyWeapon = Weapon.FindNearestGround(transform.position, Fighter.PickupRadius);
             bool picked = NearbyWeapon != null && GameInput.InteractPressed && fighter.TryPickup(NearbyWeapon);
             // no weapon there: a horse to get up on
-            NearbyHorse = NearbyWeapon == null ? HorseRide.Nearest(transform.position, 2.6f) : null;
+            NearbyHorse = NearbyWeapon == null ? HorseRide.NearestFor(fighter, transform.position, 2.6f) : null;
             if (!picked && NearbyHorse != null && GameInput.InteractPressed && fighter.TryMount(NearbyHorse))
             {
                 picked = true;
                 var gh = FindAnyObjectByType<Gladiator.UI.GameHUD>();
-                if (gh != null) gh.ShowMessage("¡A CABALLO!   CLIC: GOLPEAR A LOS LADOS   [E] BAJAR", 3f);
+                if (gh != null) gh.ShowMessage(fighter.Pillion ? "¡A LA GRUPA!   TU COMPAÑERO LLEVA EL CABALLO   CLIC: ATACAR / DISPARAR   [E] BAJAR"
+                                                               : "¡A CABALLO!   CLIC: GOLPEAR A LOS LADOS   [E] BAJAR", 3f);
             }
             // Gamepad A is both pick up and jump: picking up wins.
             if (!picked && GameInput.JumpPressed) fighter.TryJump(move);
             if (GameInput.DodgePressed) fighter.TryDodge(move);
+        }
+
+        /// <summary>On the croup: where he aims (the shoulder camera's look or the lock-on, the right stick, the mouse).</summary>
+        Vector3 PillionAim(Vector3 fwd, Vector3 right)
+        {
+            Vector3 face = Vector3.zero;
+            var orbit = Gladiator.Arena.ArenaCamera.Instance;
+            if (orbit != null && orbit.ShoulderActive)
+                face = orbit.LockTarget != null ? orbit.LockTarget.transform.position - transform.position : fwd;
+            else if (GameInput.UsingGamepad)
+            {
+                Vector2 a = GameInput.AimStick;
+                if (a.sqrMagnitude > 0.09f) face = fwd * a.y + right * a.x;
+                else { var e = ClosestEnemy(SoftLockRange); face = e != null ? e.transform.position - transform.position : fwd; }
+            }
+            else
+            {
+                Ray ray = PS2RenderSetup.Instance != null
+                    ? PS2RenderSetup.Instance.ScreenPointToRay(GameInput.MouseScreenPosition)
+                    : AimCamera.ScreenPointToRay(GameInput.MouseScreenPosition);
+                var plane = new Plane(Vector3.up, transform.position);
+                if (plane.Raycast(ray, out float d)) face = ray.GetPoint(d) - transform.position;
+            }
+            face.y = 0f;
+            return face.sqrMagnitude > 0.01f ? face.normalized : Vector3.zero;
+        }
+
+        // ------------------------------------------------------------------ the horse slot of the T wheel
+        /// <summary>A free horse here he could claim (the one he rides, or one beside him).</summary>
+        HorseRide ClaimableHere()
+        {
+            if (fighter.Mounted != null)
+                return !fighter.Pillion && fighter.Mounted.Owner == null ? fighter.Mounted : null;
+            var h = HorseRide.Nearest(transform.position, 4f);
+            return h != null && h.Owner == null && h.Passenger == null ? h : null;
+        }
+
+        string HorseLabel() => ClaimableHere() != null ? "RECLAMAR ESTE CABALLO" : "LLAMAR AL CABALLO";
+
+        /// <summary>The colour of this player's saddle cloth: his colour in the room online, red alone.</summary>
+        Color ClothColour()
+        {
+            var ns = Gladiator.Net.NetSession.Instance;
+            int c = ns != null && ns.Active && ns.Local != null ? ns.Local.Color : 0;
+            return Gladiator.Net.NetSession.TeamColors[Mathf.Clamp(c, 0, Gladiator.Net.NetSession.TeamColors.Length - 1)];
+        }
+
+        void HorseOrder()
+        {
+            var gh = FindAnyObjectByType<Gladiator.UI.GameHUD>();
+            var claim = ClaimableHere();
+            var mine = HorseRide.OwnedBy(fighter);
+            if (claim != null)
+            {
+                claim.Claim(fighter, ClothColour(), true);
+                gh?.ShowMessage(mine != null && mine != claim ? "CABALLO RECLAMADO (EL ANTERIOR QUEDA LIBRE): SOLO TU LO LLEVAS"
+                                                              : "CABALLO RECLAMADO: SOLO TU LO LLEVAS.  [T] MANTENIDO: LLAMARLO", 3.5f);
+                return;
+            }
+            if (mine == null) { gh?.ShowMessage("AUN NO TIENES CABALLO: ACERCATE A UNO LIBRE (O SUBETE) Y RECLAMALO CON [T]", 3.5f); return; }
+            if (fighter.Mounted == mine) { gh?.ShowMessage("YA VAS EN TU CABALLO", 2f); return; }
+            if (fighter.Mounted != null) { gh?.ShowMessage("BAJA DEL CABALLO PARA LLAMAR AL TUYO", 2.5f); return; }
+            if (mine.Rider != null) { gh?.ShowMessage("TU CABALLO VA OCUPADO", 2f); return; }
+            mine.CallTo(fighter, true);
+            gh?.ShowMessage("LLAMAS A TU CABALLO...", 2f);
         }
 
         Fighter ClosestEnemy(float range)

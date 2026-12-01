@@ -20,6 +20,14 @@ namespace Gladiator.Combat
         public AnimalLife Life;
         public Collider Blocker;
         public Fighter Rider { get; private set; }
+        /// <summary>The second one, on the croup behind the rider: he does not steer, he fights (sword, spear, bow).</summary>
+        public Fighter Passenger { get; private set; }
+        /// <summary>The player who claimed it (T wheel): only he takes the reins, and he can call it. One horse each.</summary>
+        public Fighter Owner { get; private set; }
+        /// <summary>How far behind the horse's middle the one on the croup sits.</summary>
+        public const float PillionBehind = 0.45f;
+        /// <summary>The local player claimed a horse or called his ("claim" / "call"): the others online do the same.</summary>
+        public static event System.Action<Fighter, HorseRide, string> LocalOrder;
 
         /// <summary>The height of the saddle over the hooves.</summary>
         public float SaddleY => transform.localScale.y * 0.63f;
@@ -75,8 +83,218 @@ namespace Gladiator.Combat
             return best;
         }
 
+        /// <summary>Who may get on it: in the saddle when it is free (and his, or nobody's); on the croup behind a rider of
+        /// his own side when that seat is free.</summary>
+        public bool CanDrive(Fighter f) => Rider == null && Passenger == null && (Owner == null || Owner == f);
+        public bool CanRideBehind(Fighter f) => Rider != null && Rider != f && Passenger == null && Rider.MountAnim >= 1f && Rider.TeamId == f.TeamId;
+
+        /// <summary>The horse <paramref name="f"/> can get on nearest to <paramref name="p"/> (saddle or croup).</summary>
+        public static HorseRide NearestFor(Fighter f, Vector3 p, float range, float rise = 3.5f)
+        {
+            HorseRide best = null;
+            float bestD = range * range;
+            foreach (var h in All)
+            {
+                if (h == null || !h.isActiveAndEnabled || !(h.CanDrive(f) || h.CanRideBehind(f))) continue;
+                Vector3 d = h.transform.position - p;
+                if (Mathf.Abs(d.y) > rise) continue;
+                d.y = 0f;
+                if (d.sqrMagnitude < bestD) { bestD = d.sqrMagnitude; best = h; }
+            }
+            return best;
+        }
+
+        /// <summary>Any horse near <paramref name="p"/>, ridden or not (online: the one another player means);
+        /// <paramref name="ridden"/>: only one with a rider and a free croup.</summary>
+        public static HorseRide NearestAny(Vector3 p, float range, bool ridden = false)
+        {
+            HorseRide best = null;
+            float bestD = range * range;
+            foreach (var h in All)
+            {
+                if (h == null || !h.isActiveAndEnabled) continue;
+                if (ridden && (h.Rider == null || h.Passenger != null)) continue;
+                Vector3 d = h.transform.position - p; d.y *= 0.5f;
+                if (d.sqrMagnitude < bestD) { bestD = d.sqrMagnitude; best = h; }
+            }
+            return best;
+        }
+
+        /// <summary>The horse <paramref name="f"/> has claimed, or null.</summary>
+        public static HorseRide OwnedBy(Fighter f)
+        {
+            if (f == null) return null;
+            foreach (var h in All) if (h != null && h.Owner == f) return h;
+            return null;
+        }
+
+        // ------------------------------------------------------------------ claimed: the coloured saddle cloth
+        GameObject cloth;
+
+        /// <summary><paramref name="f"/> claims it (his other horse, if any, is free again); the saddle cloth takes his
+        /// colour. <paramref name="announce"/>: the local player did it (the others online are told).</summary>
+        public void Claim(Fighter f, Color colour, bool announce)
+        {
+            if (f == null || (Owner != null && Owner != f)) return;
+            var old = OwnedBy(f);
+            if (old != null && old != this) old.Unclaim();
+            Owner = f;
+            if (cloth != null) Destroy(cloth);
+            // a blanket over its back under the saddle, hanging down both flanks, and a band of the colour on the chest
+            Vector3 s = transform.lossyScale;
+            Vector3 Local(Vector3 world) => new Vector3(world.x / Mathf.Max(0.01f, s.x), world.y / Mathf.Max(0.01f, s.y), world.z / Mathf.Max(0.01f, s.z));
+            var mat = Gladiator.PS2Style.PS2Materials.Get("horse_cloth_" + ColorUtility.ToHtmlStringRGB(colour), null, colour);
+            var trim = Gladiator.PS2Style.PS2Materials.Get("horse_cloth_trim", null, new Color(0.85f, 0.66f, 0.25f));
+            cloth = new GameObject("ClaimCloth");
+            cloth.transform.SetParent(transform, false);
+            // the model faces its -z: the seat is a little forward of the middle
+            PS2Spawn.Box(cloth.transform, "Blanket", Local(new Vector3(0.78f, 0.05f, 0.95f)), Local(new Vector3(0f, SaddleY - 0.02f, -0.05f)), mat);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                PS2Spawn.Box(cloth.transform, "Flank", Local(new Vector3(0.04f, 0.3f, 0.8f)), Local(new Vector3(side * 0.37f, SaddleY - 0.17f, -0.05f)), mat);
+                PS2Spawn.Box(cloth.transform, "Trim", Local(new Vector3(0.05f, 0.04f, 0.82f)), Local(new Vector3(side * 0.375f, SaddleY - 0.33f, -0.05f)), trim);
+            }
+            if (announce) LocalOrder?.Invoke(f, this, "claim");
+            Debug.Log($"[HORSE] {f.name} claimed a horse at {transform.position}");
+        }
+
+        public void Unclaim()
+        {
+            Owner = null;
+            if (cloth != null) Destroy(cloth);
+            cloth = null;
+        }
+
+        // ------------------------------------------------------------------ called (T wheel): it comes to its owner
+        Fighter calledBy;
+        float callSpeed, callTime, stuckClock, lastDist;
+        public bool Coming => calledBy != null;
+
+        /// <summary>Comes to <paramref name="f"/> at a gallop, round what is in its way; too far, or stuck, it turns up
+        /// out of sight behind him.</summary>
+        public void CallTo(Fighter f, bool announce)
+        {
+            if (f == null || Rider != null) return;
+            calledBy = f;
+            callTime = 0f; stuckClock = 0f; callSpeed = 0f;
+            lastDist = float.MaxValue;
+            transform.SetParent(null, true);
+            if (Blocker != null) { Blocker.transform.SetParent(transform, true); Blocker.enabled = false; }
+            if (Life != null) Life.SetRidden(true);
+            Gladiator.Audio.AudioManager.At3D("horse_neigh", transform.position + Vector3.up * 1.5f, 0.9f);
+            if (announce) LocalOrder?.Invoke(f, this, "call");
+        }
+
+        void StopCall()
+        {
+            calledBy = null;
+            callSpeed = 0f;
+            Speed = 0f;
+            if (Life != null) { Life.Drive(0f, 1f); if (Rider == null && Passenger == null) Life.SetRidden(false); }
+            if (Blocker != null && Rider == null && Passenger == null) Blocker.enabled = true;
+        }
+
+        void Update()
+        {
+            if (Owner == null && cloth != null) Unclaim(); // its owner left the game
+            if (calledBy == null) return;
+            float dt = Time.deltaTime;
+            if (dt <= 0f) return;
+            if (Rider != null || !calledBy.IsAlive || calledBy.Mounted != null) { StopCall(); return; }
+            Vector3 me = transform.position;
+            Vector3 to = calledBy.transform.position - me; to.y = 0f;
+            float d = to.magnitude;
+            if (d < 3f) { StopCall(); return; }
+            callTime += dt;
+            // no nearer for a while (a wall, a river), or very far: it turns up behind him, out of sight
+            if (d < lastDist - 1f) { lastDist = d; stuckClock = 0f; } else stuckClock += dt;
+            if (d > 80f || stuckClock > 3f || callTime > 35f)
+            {
+                ComeUpBehind(calledBy);
+                stuckClock = 0f; lastDist = float.MaxValue;
+                return;
+            }
+            Vector3 dir = to / d;
+            float want = d > 14f ? Fighter.GallopSpeed : d > 6f ? 4.5f : 2.2f;
+            // round what is in its way: the first free heading of a few, nearest the straight one
+            Vector3 chest = me + Vector3.up * 1.1f;
+            if (Blocked(chest, dir))
+            {
+                bool found = false;
+                foreach (float a in new[] { 35f, -35f, 70f, -70f, 110f, -110f })
+                {
+                    Vector3 alt = Quaternion.Euler(0f, a, 0f) * dir;
+                    if (!Blocked(chest, alt)) { dir = alt; found = true; break; }
+                }
+                if (!found) want = 0f;
+            }
+            callSpeed = Mathf.MoveTowards(callSpeed, want, 6f * dt);
+            Vector3 fw = Vector3.RotateTowards(Forward, dir, 200f * Mathf.Deg2Rad * dt, 0f);
+            fw.y = 0f; fw = fw.sqrMagnitude > 1e-4f ? fw.normalized : dir;
+            Vector3 p = me + fw * callSpeed * dt;
+            if (Physics.Raycast(p + Vector3.up * 2f, Vector3.down, out var hit, 5f, Ragdoll.WorldMask, QueryTriggerInteraction.Ignore)) p.y = hit.point.y;
+            transform.SetPositionAndRotation(p, Quaternion.LookRotation(fw) * Quaternion.Euler(0f, 180f, 0f));
+            Speed = callSpeed;
+            if (Life != null) Life.Drive(Speed, dt);
+        }
+
+        static bool Blocked(Vector3 from, Vector3 dir)
+        {
+            return Physics.SphereCast(from, 0.45f, dir, out var hit, 2.2f, Ragdoll.WorldMask, QueryTriggerInteraction.Ignore)
+                   && hit.normal.y < 0.6f && hit.collider.GetComponentInParent<Fighter>() == null;
+        }
+
+        /// <summary>Puts it on open ground some way behind <paramref name="f"/> (else beside him), facing him.</summary>
+        void ComeUpBehind(Fighter f)
+        {
+            Vector3 c = f.transform.position, back = -f.transform.forward; back.y = 0f;
+            back = back.sqrMagnitude > 1e-4f ? back.normalized : Vector3.back;
+            foreach (float dist in new[] { 12f, 7f, 4f })
+                for (int i = 0; i < 8; i++)
+                {
+                    Vector3 dir = Quaternion.Euler(0f, (i % 2 == 0 ? 1 : -1) * ((i + 1) / 2) * 45f, 0f) * back;
+                    Vector3 at = c + dir * dist;
+                    if (!Physics.Raycast(at + Vector3.up * 3f, Vector3.down, out var hit, 8f, Ragdoll.WorldMask, QueryTriggerInteraction.Ignore) || hit.normal.y < 0.7f) continue;
+                    at = hit.point;
+                    if (Physics.CheckCapsule(at + Vector3.up * 0.7f, at + Vector3.up * 1.6f, 0.55f, Ragdoll.WorldMask, QueryTriggerInteraction.Ignore)) continue;
+                    Vector3 face = c - at; face.y = 0f;
+                    transform.SetPositionAndRotation(at, Quaternion.LookRotation(face.sqrMagnitude > 1e-4f ? face.normalized : -dir) * Quaternion.Euler(0f, 180f, 0f));
+                    callSpeed = Mathf.Min(callSpeed, 4.5f);
+                    return;
+                }
+        }
+
+        // ------------------------------------------------------------------ the croup
+        internal void TakePassenger(Fighter f)
+        {
+            Passenger = f;
+            if (calledBy != null) StopCall();
+            SeatPassenger();
+        }
+
+        internal void DropPassenger(Fighter f)
+        {
+            if (Passenger != f) return;
+            Passenger = null;
+            if (Rider == null && calledBy == null)
+            {
+                if (Life != null) Life.SetRidden(false);
+                if (Blocker != null) Blocker.enabled = true;
+            }
+        }
+
+        /// <summary>The one on the croup goes where the croup is (behind the saddle, with the horse's lean).</summary>
+        void SeatPassenger()
+        {
+            var p = Passenger;
+            if (p == null) return;
+            if (p.Mounted != this) { Passenger = null; return; }
+            p.transform.position = transform.position + transform.up * p.RideLift - Forward * PillionBehind;
+        }
+
         internal void Take(Fighter f)
         {
+            if (calledBy != null) StopCall();
             Rider = f;
             // it goes with its rider now, out of the stretch of road it was put on (which may be put to sleep)
             transform.SetParent(null, true);
@@ -91,6 +309,14 @@ namespace Gladiator.Combat
         {
             Rider = null;
             Speed = 0f;
+            var p = Passenger;
+            if (p != null && p.Mounted == this && p.IsAlive)
+            {
+                // the one behind moves up into the saddle, if he may take the reins; else he stays sat, the horse stands
+                if (Owner == null || Owner == p) { Passenger = null; p.MoveUpToSaddle(this); }
+                return;
+            }
+            Passenger = null;
             if (Life != null) Life.SetRidden(false);
             if (Blocker != null) Blocker.enabled = true;
         }
@@ -123,11 +349,12 @@ namespace Gladiator.Combat
 
         void LateUpdate()
         {
-            if (Rider == null) return;
+            if (Rider == null) { SeatPassenger(); return; }
             if (Rider.Mounted != this) { Release(); return; }
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
             Follow(Rider);
+            SeatPassenger();
             Vector3 d = transform.position - lastPos; d.y = 0f;
             lastPos = transform.position;
             float measured = d.magnitude / dt;
@@ -145,7 +372,7 @@ namespace Gladiator.Combat
             for (int i = 0; i < Fighter.All.Count; i++)
             {
                 var f = Fighter.All[i];
-                if (f == null || f == Rider || !f.IsAlive || f.TeamId == Rider.TeamId) continue;
+                if (f == null || f == Rider || f == Passenger || !f.IsAlive || f.TeamId == Rider.TeamId) continue;
                 Vector3 to = f.transform.position - me; to.y = 0f;
                 if (to.sqrMagnitude > 2.4f * 2.4f) continue;
                 float ahead = Vector3.Dot(to, fw);

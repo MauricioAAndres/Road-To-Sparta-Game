@@ -1315,6 +1315,115 @@ namespace Gladiator.Arena
 
         /// <summary>The save: the first run does some things (quests, a rest by the hunters' fire, the clock, the blessing,
         /// the trident in hand) and leaves; the second comes back to all of it, then reaches the end (chapter II opens).</summary>
+        /// <summary>"-ch1duo": two on one horse (the second on the croup strikes and shoots, he does not steer; the
+        /// rider gets down and he moves up into the saddle), claiming a horse (the coloured cloth, nobody else takes
+        /// its reins, one each), and calling it from afar.</summary>
+        IEnumerator DuoRun()
+        {
+            pl.Health.SetMax(6000f, true);
+            var camp = Chapter1Places.Spot("camp");
+            var h = HorseRide.Nearest(camp, 90f, 1e6f);
+            if (h == null) { Log("duo: FAIL no horse"); yield break; }
+            var road = camp + new Vector3(0f, 0f, -45f);
+            h.transform.SetPositionAndRotation(OnGround(road.x, road.z, 0f), Quaternion.LookRotation(Vector3.forward));
+            Vector3 left = -Vector3.Cross(Vector3.up, h.Forward);
+            Chapter1Director.Put(pl, OnGround(road.x, road.z) + left * 1.3f);
+            var look = Prologue.SpartanLook("Compañero", 4242);
+            var mate = CharacterFactory.Create("Compañero", look, OnGround(road.x, road.z) - left * 1.3f, Quaternion.identity, pl.TeamId);
+            var foe = CharacterFactory.Create("Extraño", Prologue.SpartanLook("Extraño", 77), OnGround(road.x, road.z) + h.Forward * 3f, Quaternion.identity, pl.TeamId + 7);
+            foe.Harmless = true;
+            yield return Wait(1f);
+            // claimed by the player: the cloth, and nobody else takes the reins
+            h.Claim(pl, Gladiator.Net.NetSession.TeamColors[2], false);
+            bool cloth = h.transform.Find("ClaimCloth") != null;
+            bool mateDrives = mate.TryMount(h);
+            Log($"duo: claimed owner={(h.Owner == pl)} cloth={cloth} (expected True True); the companion may not take the reins: mounted={mateDrives} (expected False)");
+            if (mateDrives) mate.Dismount();
+            // the player up in the saddle, the companion on the croup
+            pl.TryMount(h);
+            while (pl.MountAnim < 1f) yield return null;
+            bool onCroup = mate.TryMount(h);
+            bool foeCroup = foe.TryMount(h);
+            Chapter1Director.Put(foe, foe.transform.position + left * 12f); // out of the way of the gallop
+            while (mate.MountAnim < 1f) yield return null;
+            Log($"duo: companion on the croup={onCroup} pillion={mate.Pillion} passenger={(h.Passenger == mate)} (expected True True True); a stranger may not={foeCroup} (expected False)");
+            yield return Side("d01_dos_a_caballo", h, 4.5f);
+            // the rider gallops: the croup goes with the horse
+            Vector3 runDir = h.Forward;
+            for (float t = 0f; t < 3f; t += Time.deltaTime) { pl.Move(runDir); mate.Move(Vector3.left); yield return null; }
+            Vector3 seat = h.transform.position - h.Forward * HorseRide.PillionBehind;
+            float off = new Vector2(mate.transform.position.x - seat.x, mate.transform.position.z - seat.z).magnitude;
+            Log($"duo: at a gallop {pl.RideSpeedNow:0.0} m/s: the companion {off:0.00} m from the croup (expected < 0.1), {mate.transform.position.y - h.transform.position.y:0.00} m over the hooves; still mounted={mate.Mounted == h}");
+            yield return Side("d02_galope_a_la_grupa", h, 6f);
+            // he strikes to the side from the croup
+            Vector3 side = Vector3.Cross(Vector3.up, h.Forward);
+            mate.SetFacing(side);
+            for (float t = 0f; t < 0.4f; t += Time.deltaTime) { pl.Move(runDir); yield return null; }
+            bool struck = mate.TryAttack(AttackType.Light);
+            float turned = Vector3.Angle(mate.transform.forward, side);
+            yield return Wait(0.15f);
+            yield return Side("d03_golpe_desde_la_grupa", h, 5f);
+            Log($"duo: a blow from the croup started={struck} (expected True), turned to the side ({turned:0} deg off it, expected < 30)");
+            for (float t = 0f; t < 1f; t += Time.deltaTime) { pl.Move(Vector3.zero); yield return null; }
+            // the rider gets down: the companion moves up into the saddle? not on the player's own horse
+            pl.Dismount();
+            yield return Wait(0.8f);
+            Log($"duo: rider down from his own horse: the companion stays behind={mate.Pillion && h.Rider == null} (expected True: it is not his horse)");
+            mate.Dismount();
+            yield return Wait(0.8f);
+            // a horse nobody claimed: the companion rides it with the player behind, gets down, the player moves up
+            h.Unclaim();
+            Chapter1Director.Put(mate, h.transform.position + left * 1.3f + Vector3.up * 0.3f);
+            Chapter1Director.Put(pl, h.transform.position - left * 1.3f + Vector3.up * 0.3f);
+            yield return Wait(0.6f);
+            mate.TryMount(h); while (mate.MountAnim < 1f) yield return null;
+            pl.TryMount(h); while (pl.MountAnim < 1f) yield return null;
+            mate.Dismount();
+            yield return Wait(0.3f);
+            Log($"duo: the rider got down: the player moved up into the saddle={(h.Rider == pl && !pl.Pillion)} (expected True)");
+            for (float t = 0f; t < 1.5f; t += Time.deltaTime) { pl.Move(Vector3.forward); yield return null; }
+            Log($"duo: he steers it now: {pl.RideSpeedNow:0.0} m/s");
+            pl.Dismount();
+            yield return Wait(1f);
+            // one horse each: claiming another frees the first
+            h.Claim(pl, Gladiator.Net.NetSession.TeamColors[0], false);
+            HorseRide other = null; float best = 1e9f;
+            foreach (var x in HorseRide.All) if (x != null && x != h && x.Rider == null) { float d = (x.transform.position - h.transform.position).sqrMagnitude; if (d < best) { best = d; other = x; } }
+            if (other != null)
+            {
+                other.Claim(pl, Gladiator.Net.NetSession.TeamColors[0], false);
+                yield return null; // the old cloth goes at the end of the frame
+                yield return Side("d04_caballo_reclamado", other, 4.5f);
+                Log($"duo: claimed a second horse: the first is free={(h.Owner == null && h.transform.Find("ClaimCloth") == null)}, the second his={(other.Owner == pl)} (expected True True)");
+                // called from 40 m away (round the camp): it comes
+                Vector3 far = other.transform.position + new Vector3(40f, 0f, 0f);
+                Chapter1Director.Put(pl, OnGround(far.x, far.z));
+                yield return Wait(0.5f);
+                float d0 = (other.transform.position - pl.transform.position).magnitude;
+                other.CallTo(pl, false);
+                float t0 = Time.time;
+                while (other.Coming && Time.time - t0 < 30f) yield return null;
+                float d1 = (other.transform.position - pl.transform.position).magnitude;
+                Log($"duo: called from {d0:0} m: came in {Time.time - t0:0.0} s to {d1:0.0} m (expected < 4)");
+                yield return Side("d05_caballo_llamado", other, 7f);
+            }
+            Destroy(mate.gameObject); Destroy(foe.gameObject);
+        }
+
+        /// <summary>A picture of <paramref name="h"/> from its side, the game stopped for it.</summary>
+        IEnumerator Side(string name, HorseRide h, float dist)
+        {
+            Vector3 c = h.transform.position + Vector3.up * 1.3f;
+            Vector3 at = c + Vector3.Cross(Vector3.up, h.Forward) * dist + h.Forward * (dist * 0.35f) + Vector3.up * 1.2f;
+            float ts = Time.timeScale;
+            Time.timeScale = 0f;
+            cam.enabled = false;
+            cam.transform.SetPositionAndRotation(at, Quaternion.LookRotation(c - at));
+            yield return Shot(name);
+            cam.enabled = true;
+            Time.timeScale = ts;
+        }
+
         /// <summary>"-ch1horse": on horseback on a slope (the rider stays over the saddle uphill and down), getting on
         /// and off (pictures halfway), the spur, the reins, leaping off at a gallop into a roll; and the fishermen's
         /// homes (the coliseum town's houses): in at a door, the roof hidden.</summary>
@@ -1862,6 +1971,7 @@ namespace Gladiator.Arena
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1death") >= 0) { yield return DeathRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1probe") >= 0) { yield return ProbeRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1horse") >= 0) { yield return HorseRun(); Log("DONE"); Application.Quit(0); yield break; }
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1duo") >= 0) { yield return DuoRun(); Log("DONE"); Application.Quit(0); yield break; }
             // saving the chapter: a first run plays a little and leaves, a second one goes on from there
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1save1") >= 0) { yield return SaveRun(true); Log("DONE"); Application.Quit(0); yield break; }
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1save2") >= 0) { yield return SaveRun(false); Log("DONE"); Application.Quit(0); yield break; }

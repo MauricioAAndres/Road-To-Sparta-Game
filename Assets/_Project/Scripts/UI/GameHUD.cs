@@ -351,10 +351,10 @@ namespace Gladiator.UI
                 : nearby != null && player != null && player.IsAlive
                 ? (GameInput.UsingGamepad ? "(A) " : "[E] ") + "RECOGER " + nearby.Stats.Name.ToUpper()
                 : controller != null && controller.NearbyHorse != null && player != null && player.IsAlive
-                ? (GameInput.UsingGamepad ? "(A) " : "[E] ") + "MONTAR A CABALLO"
+                ? (GameInput.UsingGamepad ? "(A) " : "[E] ") + (controller.NearbyHorse.Rider != null ? "SUBIR A LA GRUPA" : "MONTAR A CABALLO")
                 : player != null && player.Mounted != null && player.MountAnim >= 1f
                 ? (GameInput.UsingGamepad ? "(A) " : "[E] ") + (player.RideSpeedNow < 3.5f ? "BAJAR DEL CABALLO" : "SALTAR DEL CABALLO")
-                  + (player.CurrentWeapon == null || player.Sheathed ? "    " + (GameInput.UsingGamepad ? "(L3) MANTENIDO" : "[ESPACIO] MANTENIDO") + " GALOPE TENDIDO" : "")
+                  + (!player.Pillion && (player.CurrentWeapon == null || player.Sheathed) ? "    " + (GameInput.UsingGamepad ? "(L3) MANTENIDO" : "[ESPACIO] MANTENIDO") + " GALOPE TENDIDO" : "")
                 : "";
 
             // with the talking box up, the other lines at the foot of the screen move up above it
