@@ -93,6 +93,7 @@ namespace Gladiator.Audio
             Register("block", SoundSynth.Block(0), SoundSynth.Block(1), SoundSynth.Block(2));
             Register("guard_break", SoundSynth.GuardBreak());
             Register("step", SoundSynth.Step(0), SoundSynth.Step(1), SoundSynth.Step(2), SoundSynth.Step(3));
+            Register("hoof", SoundSynth.Hoof(0), SoundSynth.Hoof(1), SoundSynth.Hoof(2), SoundSynth.Hoof(3));
             Register("jump", SoundSynth.Jump());
             Register("land", SoundSynth.Land(false));
             Register("land_hard", SoundSynth.Land(true));
@@ -359,7 +360,7 @@ namespace Gladiator.Audio
         // recorded music (Resources/Audio/Music/music_<mood>) and its own ambience under it
         readonly Dictionary<string, AudioClip> moodMusic = new Dictionary<string, AudioClip>();
         string mood;
-        float moodT, fightUntil, ambienceVol = 0.32f;
+        float moodT, fightUntil, ambienceVol = 0.14f;
         bool storyHorn;
         Fighter player;
         /// <summary>The mood the music follows now (for the tests): battle, road, fight, siege, city, camp.</summary>
@@ -434,7 +435,8 @@ namespace Gladiator.Audio
             if (clip != null) PlayMusic(clip);
             musicTarget = m == "battle" || m == "siege" || m == "fight" ? 0.42f : 0.5f;
             string amb = m == "battle" || m == "siege" ? "battle_loop" : m == "camp" ? "fire_loop" : m == "road" || m == "fight" || m == "under" ? "wind_loop" : null;
-            ambienceVol = m == "battle" ? 0.4f : m == "siege" ? 0.28f : m == "camp" ? 0.45f : m == "under" ? 0.42f : 0.3f;
+            // the camp's fire and the road's wind (with their crickets) sit low under everything: they play all the time
+            ambienceVol = m == "battle" ? 0.4f : m == "siege" ? 0.28f : m == "camp" ? 0.18f : m == "under" ? 0.3f : 0.14f;
             // under the ground: the wind is a low hollow moan through the passages, the music almost gone
             ambience.pitch = m == "under" ? 0.5f : 1f;
             if (m == "under") musicTarget = 0.18f;
@@ -452,7 +454,7 @@ namespace Gladiator.Audio
             float m = musicTarget * GameSettings.MusicVolume;
             cur.volume = m * musicFade;
             old.volume = m * (1f - musicFade);
-            ambience.volume = (mood != null ? ambienceVol : 0.32f) * GameSettings.SfxVolume;
+            ambience.volume = (mood != null ? ambienceVol : 0.14f) * GameSettings.SfxVolume;
         }
 
         void Update()
@@ -497,6 +499,35 @@ namespace Gladiator.Audio
             if (cam != null) listenerT.SetPositionAndRotation(cam.transform.position, cam.transform.rotation);
         }
 
+        readonly Dictionary<Fighter, float> hoofPhase = new Dictionary<Fighter, float>();
+        /// <summary>Hoofbeats heard so far (for the tests).</summary>
+        public static int Hoofbeats { get; private set; }
+
+        /// <summary>A horse's hooves in their own rhythm: at a walk four even beats a stride; at a gallop three close
+        /// ones and a pause (ta-ca-TUM ...), the strides longer the faster it goes (about two a second flat out).</summary>
+        void Hooves(Fighter rider, Gladiator.Combat.HorseRide h)
+        {
+            float sp = h.Speed;
+            if (sp < 0.4f) { hoofPhase[rider] = 0.95f; return; }
+            bool gallop = sp > 3.2f;
+            float stride = gallop ? Mathf.Lerp(4.2f, 6.2f, Mathf.Clamp01((sp - 3.2f) / 10f)) : 2.3f;
+            hoofPhase.TryGetValue(rider, out float was);
+            float now = was + sp * Time.deltaTime / stride;
+            float[] beats = gallop ? GallopBeats : WalkBeats;
+            Vector3 at = h.transform.position + Vector3.up * 0.2f;
+            for (int i = 0; i < beats.Length; i++)
+            {
+                float b = beats[i];
+                if (!(was < b && now >= b) && !(was < b + 1f && now >= b + 1f)) continue;
+                bool last = gallop && i == beats.Length - 1; // the leading foreleg lands hardest
+                float vol = gallop ? (last ? 0.42f : 0.3f) : 0.2f;
+                Play("hoof", at, vol, 0.05f, last ? 0.88f : 1f);
+                Hoofbeats++;
+            }
+            hoofPhase[rider] = now % 1f;
+        }
+        static readonly float[] WalkBeats = { 0f, 0.25f, 0.5f, 0.75f }, GallopBeats = { 0f, 0.11f, 0.22f };
+
         /// <summary>One step sound per stride of ground actually covered (quieter when crouching).</summary>
         void Footsteps()
         {
@@ -505,6 +536,14 @@ namespace Gladiator.Audio
             {
                 if (f == null) continue;
                 Vector3 p = f.transform.position;
+                if (f.Mounted != null)
+                {
+                    // on horseback: the horse's hooves, not the rider's feet (the one on the croup makes none)
+                    steps[f] = (p, 0f);
+                    if (!f.Pillion) Hooves(f, f.Mounted);
+                    continue;
+                }
+                hoofPhase.Remove(f);
                 if (!steps.TryGetValue(f, out var st)) { steps[f] = (p, 0f); continue; }
                 Vector3 d = p - st.pos; d.y = 0f;
                 float dist = st.dist;

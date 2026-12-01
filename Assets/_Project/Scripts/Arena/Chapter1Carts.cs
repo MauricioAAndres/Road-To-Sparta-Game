@@ -47,11 +47,12 @@ namespace Gladiator.Arena
             c.player = p;
             Instance = c;
             foreach (var d in Defs) c.Build(d);
+            c.ParkInCamp();
             Debug.Log($"[CH1] carts on the roads: {c.Carts.Count}");
             return c;
         }
 
-        void OnDestroy() { if (Instance == this) Instance = null; foreach (var c in Carts) if (c.Root != null) Destroy(c.Root.gameObject); }
+        void OnDestroy() { if (Instance == this) Instance = null; foreach (var c in Carts) if (c.Root != null) Destroy(c.Root.gameObject); if (CampCart != null) Destroy(CampCart.gameObject); }
 
         void Build(Def d)
         {
@@ -68,31 +69,56 @@ namespace Gladiator.Arena
                 c.Path.Add(p); c.At.Add(c.Length);
             }
             if (c.Length < 20f) return;
-            var root = new GameObject("Cart_" + d.Road).transform;
-            c.Root = root;
-            // the cart behind, the horse(s) in front in the shafts (the root faces where it goes: +z)
+            c.Root = Rig("Cart_" + d.Road, d.Horses, d.Coat, c.Horses);
+            // nothing to bump into or to climb on: it pushes men aside by itself
+            foreach (var col in c.Root.GetComponentsInChildren<Collider>()) Destroy(col);
+            Carts.Add(c);
+            Place(c, Chapter1.Clock, true);
+        }
+
+        /// <summary>A cart and its horse(s) in the shafts: the cart behind, the horses in front (the root faces where it
+        /// goes, +z, and stands on the ground at the cart's middle).</summary>
+        static Transform Rig(string name, int horses, Color coat, List<AnimalLife> lives)
+        {
+            var root = new GameObject(name).transform;
             var cart = ModelProps.Spawn(root, "supply_cart", Vector3.zero, 1.9f, 0f);
             if (cart != null) { cart.transform.localPosition = new Vector3(0f, 0f, -1.4f); cart.transform.localRotation = Quaternion.Euler(0f, -90f, 0f); } // its own tongue towards the horses
-            for (int h = 0; h < d.Horses; h++)
+            for (int h = 0; h < horses; h++)
             {
-                float x = d.Horses == 1 ? 0f : (h == 0 ? -0.6f : 0.6f);
-                var horse = ModelProps.Spawn(root, "horse", Vector3.zero, 2.05f, 0f, d.Coat * (h == 0 ? 1f : 0.9f));
+                float x = horses == 1 ? 0f : (h == 0 ? -0.6f : 0.6f);
+                var horse = ModelProps.Spawn(root, "horse", Vector3.zero, 2.05f, 0f, coat * (h == 0 ? 1f : 0.9f));
                 if (horse == null) continue;
                 horse.transform.localPosition = new Vector3(x, 0f, 2.3f);
                 horse.transform.localRotation = Quaternion.Euler(0f, 180f, 0f); // the model faces its -z
                 var life = AnimalLife.Add(horse, "horse", AnimalLife.Kind.Tethered);
                 life.SetRidden(true); // it does not wander: the cart's walk poses it
-                c.Horses.Add(life);
+                lives?.Add(life);
             }
             // the shafts from the cart to the horses' flanks
             var wood = PS2Materials.Get("cart_shaft", null, new Color(0.42f, 0.3f, 0.2f));
-            float half = d.Horses == 1 ? 0.45f : 1.05f;
+            float half = horses == 1 ? 0.45f : 1.05f;
             for (int s = -1; s <= 1; s += 2)
                 PS2Spawn.Box(root, "Shaft", new Vector3(0.08f, 0.08f, 2.4f), new Vector3(s * half, 0.95f, 1.1f), wood);
-            // nothing to bump into or to climb on: it pushes men aside by itself
-            foreach (var col in root.GetComponentsInChildren<Collider>()) Destroy(col);
-            Carts.Add(c);
-            Place(c, Chapter1.Clock, true);
+            return root;
+        }
+
+        /// <summary>The cart standing in Leonidas' camp, two horses in its shafts, inside the gate beside the main way
+        /// (to look at it closely; it does not go anywhere).</summary>
+        public Transform CampCart { get; private set; }
+
+        void ParkInCamp()
+        {
+            Vector3 c = Chapter1Places.Spot("camp");
+            Vector3 at = new Vector3(c.x - 7f, 0f, c.z - 30f);
+            at.y = Ground(at);
+            var lives = new List<AnimalLife>();
+            CampCart = Rig("Cart_camp", 2, new Color(0.5f, 0.38f, 0.3f), lives);
+            CampCart.SetPositionAndRotation(at, Quaternion.Euler(0f, 180f, 0f)); // the horses towards the gate
+            foreach (var l in lives) l.Drive(0f, 1f); // standing
+            // solid to walk into (the horses keep theirs; one box for the cart)
+            var box = new GameObject("CartBlock").AddComponent<BoxCollider>();
+            box.transform.SetParent(CampCart, false);
+            box.center = new Vector3(0f, 0.8f, -1.4f); box.size = new Vector3(1.8f, 1.6f, 2.4f);
         }
 
         static float Flat(Vector3 v) { v.y = 0f; return v.magnitude; }

@@ -1417,6 +1417,35 @@ namespace Gladiator.Arena
         /// their roads, and the carts going up and down.</summary>
         IEnumerator RoadsRun()
         {
+            // the cart standing in the camp
+            var CC = Chapter1Carts.Instance != null ? Chapter1Carts.Instance.CampCart : null;
+            Log($"camp cart there={CC != null} at {(CC != null ? CC.position : Vector3.zero)} {(CC != null ? CC.position.y - Chapter1Land.HeightAt(CC.position.x, CC.position.z) : 0f):0.00} m over the land");
+            if (CC != null)
+            {
+                yield return View("r_carro_campamento", CC.position + CC.right * 7f + CC.forward * 5f + Vector3.up * 2.6f, CC.position + Vector3.up * 1f);
+                yield return View("r_carro_campamento_b", CC.position - CC.right * 6f - CC.forward * 6f + Vector3.up * 3.2f, CC.position + CC.forward * 1.5f + Vector3.up * 1f);
+            }
+            // the hooves: their own rhythm, not a man's steps
+            {
+                var h = HorseRide.Nearest(Chapter1Places.Spot("camp"), 90f, 1e6f);
+                var road = Chapter1Places.Spot("camp") + new Vector3(0f, 0f, -45f);
+                h.transform.SetPositionAndRotation(OnGround(road.x, road.z, 0f), Quaternion.LookRotation(Vector3.forward));
+                Chapter1Director.Put(pl, OnGround(road.x - 1.3f, road.z));
+                yield return Wait(0.5f);
+                pl.TryMount(h);
+                while (pl.MountAnim < 1f) yield return null;
+                foreach (bool spur in new[] { false, true })
+                {
+                    pl.Spur = spur;
+                    for (float t = 0f; t < 2f; t += Time.deltaTime) { pl.Move(Vector3.back); yield return null; }
+                    int b0 = Gladiator.Audio.AudioManager.Hoofbeats; float t0b = Time.time;
+                    for (float t = 0f; t < 3f; t += Time.deltaTime) { pl.Move(Vector3.back); yield return null; }
+                    Log($"hooves: {(spur ? "flat out" : "at a gallop")} {pl.RideSpeedNow:0.0} m/s: {(Gladiator.Audio.AudioManager.Hoofbeats - b0) / (Time.time - t0b):0.0} beats a second (expected 4-7; the man's steps were 10-14)");
+                }
+                pl.Spur = false;
+                pl.Dismount();
+                yield return Wait(1f);
+            }
             pl.Health.SetMax(100f, true);
             Log($"kit: at the start potions {Supplies.Potions} bandages {Supplies.Bandages} (expected 1 and 2)");
             pl.Health.TakeDamage(70f);

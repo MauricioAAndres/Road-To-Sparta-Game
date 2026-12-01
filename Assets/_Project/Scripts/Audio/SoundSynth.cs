@@ -221,6 +221,15 @@ namespace Gladiator.Audio
             return Clip("step_" + v, d, 0.7f);
         }
 
+        /// <summary>A hoof on a dirt road: a soft, low thud and a little grit (no click: a horse is not a man in sandals).</summary>
+        public static AudioClip Hoof(int v)
+        {
+            var d = Thump(0.16f, 150f - v * 12f, 62f, 0.035f, 700f + v * 120f, 0.45f);
+            Mix(d, Grit(0.07f, 900f + v * 150f, 0.002f, 0.018f), 0.18f);
+            LowPass(d, 2600f);
+            return Clip("hoof_" + v, d, 0.75f);
+        }
+
         /// <summary>A drop of water falling in a cave: a plink rising in pitch, and its echo off the rock.</summary>
         public static AudioClip Drip(int v)
         {
