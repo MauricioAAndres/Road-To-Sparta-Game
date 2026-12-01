@@ -463,7 +463,7 @@ namespace Gladiator.Character
             bool dead = Fighter != null && Fighter.State == FighterState.Dead;
             Vector3 local = PreviewVelocity ?? body.InverseTransformDirection(vel);
             local.y = 0f;
-            bool riding = Fighter != null && Fighter.Mounted != null && !dead;
+            bool riding = Fighter != null && (Fighter.Mounted != null || Fighter.OnBench) && !dead;
             if (riding) local = Vector3.zero; // the horse does the running
             bool onLadder = Fighter != null && Fighter.OnLadder && !dead && !Fighter.Ragdolled;
             if (onLadder) local = Vector3.zero; // hands and feet do the climbing
@@ -563,11 +563,12 @@ namespace Gladiator.Character
             float S = M.S;
             if (Fighter.MountAnim < 1f) { PoseMounting(body); return; }
             var h = Fighter.Mounted;
-            if (h != null && h.Wagon)
+            if (Fighter.OnBench || (h != null && h.Wagon))
             {
                 // on a wagon's bench: sat up, the thighs forward, the shins down to the footboard; the ruts shake him a little
-                ridePhase += poseDt * h.Speed * 0.9f;
-                b[SK.Hips].position += body.up * (Mathf.Abs(Mathf.Sin(ridePhase * Mathf.PI)) * 0.012f * Mathf.Clamp01(h.Speed / 3f) * S);
+                float benchSp = h != null ? h.Speed : Fighter.BenchSpeed;
+                ridePhase += poseDt * benchSp * 0.9f;
+                b[SK.Hips].position += body.up * (Mathf.Abs(Mathf.Sin(ridePhase * Mathf.PI)) * 0.012f * Mathf.Clamp01(benchSp / 3f) * S);
                 for (int side = -1; side <= 1; side += 2)
                 {
                     int leg = side < 0 ? SK.LeftLeg : SK.RightLeg;
@@ -690,7 +691,7 @@ namespace Gladiator.Character
             if (!shieldArm) b[SK.LeftHand].rotation = body.rotation * Quaternion.Euler(0f, 0f, -80f);
             b[SK.RightHand].rotation = body.rotation * Quaternion.Euler(0f, 0f, 80f);
         }
-        bool Reins => Fighter != null && Fighter.Mounted != null && !Fighter.Pillion && Fighter.MountAnim >= 1f && Fighter.State == FighterState.Idle
+        bool Reins => Fighter != null && (Fighter.Mounted != null || Fighter.OnBench) && !Fighter.Pillion && Fighter.MountAnim >= 1f && Fighter.State == FighterState.Idle
                       && (Fighter.CurrentWeapon == null || Fighter.Sheathed) && !Fighter.TorchOn;
 
         // ---- on a ladder: the body leans along it, the hands take the rungs over the head and the feet the rungs

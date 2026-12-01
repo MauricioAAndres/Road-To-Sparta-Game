@@ -90,6 +90,7 @@ namespace Gladiator.Arena
                 hud.Compass.TargetName = "TEBAS";
             }
             Chapter1Foes.Attach(gameObject, GetComponent<ArenaBootstrap>(), p, h);
+            Chapter1Roads.Attach(gameObject, p); // the bridges first: the carts go over them
             Chapter1Carts.Attach(gameObject, p);
             Chapter1Things.Attach(gameObject, p, h, Net != null);
             Chapter1Quests.Attach(gameObject, p, h);
@@ -1418,6 +1419,45 @@ namespace Gladiator.Arena
         /// their roads, and the carts going up and down.</summary>
         IEnumerator RoadsRun()
         {
+            // the bridges over the streams and the paved road from the port to Thebes
+            var RD = Chapter1Roads.Instance;
+            if (RD != null)
+            {
+                Log($"roads: {RD.Bridges.Count} bridges, paved road {RD.PavedLength:0} m in {RD.PavedPieces} pieces");
+                foreach (var b in RD.Bridges)
+                    Log($"bridge on '{b.Road}' ({(b.Stone ? "stone" : "timber")}): {b.Span:0} m long, the deck {b.Deck - b.Water:0.0} m over the water at {b.Centre}");
+                bool stoneShot = false, woodShot = false;
+                foreach (var b in RD.Bridges)
+                {
+                    if (b.Stone ? stoneShot : woodShot) continue;
+                    // over it on foot, from one end to the other
+                    Chapter1Director.Put(pl, b.From + Vector3.up * 0.4f);
+                    yield return Wait(0.6f);
+                    float lowest = 1e9f, t0w = Time.time;
+                    while (Time.time - t0w < 14f && new Vector2(pl.transform.position.x - b.To.x, pl.transform.position.z - b.To.z).magnitude > 2f)
+                    {
+                        Vector3 to = b.To - pl.transform.position; to.y = 0f;
+                        pl.Move(to.normalized); pl.SetFacing(to);
+                        if (new Vector2(pl.transform.position.x - b.Centre.x, pl.transform.position.z - b.Centre.z).magnitude < 3f) lowest = Mathf.Min(lowest, pl.transform.position.y);
+                        yield return null;
+                    }
+                    pl.Move(Vector3.zero);
+                    Log($"bridge on '{b.Road}': walked over it={new Vector2(pl.transform.position.x - b.To.x, pl.transform.position.z - b.To.z).magnitude <= 2.5f} in {Time.time - t0w:0.0} s; over the water he was {lowest - b.Water:0.0} m above it (expected about {b.Deck - b.Water:0.0}: on the deck, not in the stream)");
+                    Vector3 side = Vector3.Cross(Vector3.up, (b.To - b.From).normalized);
+                    yield return View(b.Stone ? "r_puente_piedra" : "r_puente_madera", b.Centre + side * 16f + Vector3.up * 3f - (b.To - b.From).normalized * 4f, b.Centre);
+                    if (b.Stone) stoneShot = true; else woodShot = true;
+                    if (stoneShot && woodShot) break;
+                }
+                // the paved road, near the port and on the way into Thebes
+                var port = Chapter1Places.Spot("port");
+                foreach (var (name, px, py) in new[] { ("r_empedrado_puerto", 930f, 268f), ("r_empedrado_tebas", 588f, 640f) })
+                {
+                    Vector3 at = new Vector3(Chapter1Gen.WorldX(px), 0f, Chapter1Gen.WorldZ(py)); at.y = Chapter1Land.HeightAt(at.x, at.z);
+                    Chapter1Director.Put(pl, at + Vector3.up * 0.5f);
+                    yield return Wait(1f);
+                    yield return View(name, at + new Vector3(6f, 3.5f, 9f), at + Vector3.up * 0.5f);
+                }
+            }
             // the Spartan aspis: red, a bronze rim and the lambda (the player's, close, from the front of the shield)
             {
                 var sh = pl.EquippedShield;
@@ -1451,6 +1491,61 @@ namespace Gladiator.Arena
                 yield return View("r_carro_campamento_b", CC.position - CC.right * 6f - CC.forward * 6f + Vector3.up * 3.2f, CC.position + CC.forward * 1.5f + Vector3.up * 1f);
                 yield return View("r_carro_arriba", CC.position + CC.forward * 0.8f + Vector3.up * 8f - CC.right * 0.01f, CC.position + CC.forward * 0.8f);
                 yield return View("r_carro_lado", CC.position + CC.forward * 0.8f + CC.right * 6.5f + Vector3.up * 1.4f, CC.position + CC.forward * 0.8f + Vector3.up * 1f);
+            }
+            // the one-horse cart in the camp: driven too
+            var W1 = Chapter1Carts.Instance != null ? Chapter1Carts.Instance.CampWagon1 : null;
+            if (W1 != null)
+            {
+                Vector3 l1 = W1.transform.position + W1.Forward * -0.58f - W1.Right * 1.5f;
+                Chapter1Director.Put(pl, OnGround(l1.x, l1.z));
+                yield return Wait(0.6f);
+                bool up1 = pl.TryMount(W1);
+                while (pl.MountAnim < 1f) yield return null;
+                Vector3 a1 = W1.transform.position;
+                for (float t = 0f; t < 3f; t += Time.deltaTime) { pl.Move(W1.Forward); yield return null; }
+                Log($"one-horse cart: up={up1} driving={pl.Mounted == W1 && !pl.Pillion} moved {(W1.transform.position - a1).magnitude:0.0} m at {pl.RideSpeedNow:0.0} m/s");
+                yield return View("r_carro_1caballo", pl.transform.position + W1.Right * 5.5f + Vector3.up * 1.8f, pl.transform.position);
+                pl.Dismount();
+                yield return Wait(1.2f);
+            }
+            // the carters on their carts, and a raid from a camp beaten off
+            var CR = Chapter1Carts.Instance;
+            if (CR != null)
+            {
+                Log($"carters: {CR.Carts.FindAll(c => c.Driver != null && c.Driver.OnBench).Count} on the benches of {CR.Carts.Count} carts ({string.Join(", ", CR.Carts.ConvertAll(c => c.Road))})");
+                var pt = CR.Carts.Find(c => c.Road == "puerto-tebas");
+                if (pt != null)
+                {
+                    Vector3 w0 = Chapter1Carts.Where(pt, Chapter1.Clock - 0.25f);
+                    Chapter1Director.Put(pl, OnGround(w0.x, w0.z));
+                    yield return Wait(1.5f);
+                    yield return View("r_carretero", pt.Root.position + pt.Root.right * -5f + pt.Root.forward * 1f + Vector3.up * 2f, pt.Root.position + pt.Root.forward * -0.6f + Vector3.up * 1.6f);
+                }
+                var mc = CR.Carts.Find(c => c.Road == "montaña");
+                if (mc != null)
+                {
+                    Vector3 w = Chapter1Carts.Where(mc, Chapter1.Clock);
+                    string camp = null; float bd = 1e9f;
+                    foreach (var id in new[] { "pcamp1", "pcamp2", "pcamp3", "pcamp4", "pcamp5", "bcamp1", "bcamp2" })
+                        if (Chapter1Places.Marks.TryGetValue(id, out var cm)) { float d = new Vector2(cm.x - w.x, cm.z - w.z).magnitude; if (d < bd) { bd = d; camp = id; } }
+                    Chapter1Director.Put(pl, OnGround(w.x + 30f, w.z + 30f));
+                    yield return Wait(1.5f);
+                    bool raided = CR.ForceRaid(mc, camp);
+                    float d0 = mc.Delay;
+                    float lowHp = 1e9f;
+                    for (float t = 0f; t < 25f; t += Time.deltaTime) { if (mc.Driver != null) lowHp = Mathf.Min(lowHp, mc.Driver.Health.Current); yield return null; }
+                    Log($"raid from {camp} ({bd:0} m from the cart): started={raided}, raiders {mc.Raid?.Foes.Count} awake={mc.Raid?.Awake}, carter down={mc.DriverDown} his health fell to {lowHp:0} (the raiders reached him), robbed={mc.Robbed > 0}, cart still={mc.Speed < 0.3f}");
+                    if (mc.Raid != null && mc.Raid.Foes.Count > 0)
+                    {
+                        var r0 = mc.Raid.Foes[0];
+                        yield return View("r_asalto", r0.transform.position + Vector3.up * 3f + (r0.transform.position - mc.Root.position).normalized * 6f + Vector3.Cross(Vector3.up, (r0.transform.position - mc.Root.position).normalized) * 6f, mc.Root.position + Vector3.up);
+                        foreach (var f in mc.Raid.Foes) if (f != null && f.IsAlive) f.Health.TakeDamage(99999f); // beaten off
+                    }
+                    yield return Wait(5f);
+                    Vector3 p1 = mc.Root.position;
+                    yield return Wait(3f);
+                    Log($"raid over: saved {mc.Saved} robbed {mc.Robbed}, carter back on his bench={mc.Driver != null && mc.Driver.OnBench}, the cart goes on={(mc.Root.position - p1).magnitude > 2f} ({(mc.Root.position - p1).magnitude:0.0} m in 3 s), it stood {(mc.Delay - d0) * 60f:0} game minutes");
+                }
             }
             // the camp's wagon: up on the bench with E (as on a horse), driven, then down; its horses stand in the way
             var W = Chapter1Carts.Instance != null ? Chapter1Carts.Instance.CampWagon : null;

@@ -37,6 +37,8 @@ namespace Gladiator.Arena
             public Vector3 Anchor;
             public float WakeRange, NearRange;  // from the anchor, from any of them
             public bool Awake, Cleared, Ghost, Shown = true;
+            /// <summary>Men fallen on a cart (Chapter1Carts): their post is the cart; they do not wait for a player to come near.</summary>
+            public bool Raid;
             public System.Action OnCleared;
             public string Site;        // the place it belongs to (it fills again with it)
             public float CalmUntil;    // just back home: coming near does not wake it at once
@@ -350,6 +352,51 @@ namespace Gladiator.Arena
             Debug.Log($"[CH1] a Persian camp ({id}): {n} by the fire");
         }
 
+        // ------------------------------------------------------------------ raids on the carts (Chapter1Carts asks)
+        /// <summary>Men of a camp (<paramref name="persians"/>, or bandits) run out from <paramref name="camp"/> at a cart
+        /// near <paramref name="cart"/>: awake at once, they go for whoever is nearest of the other side (the carter
+        /// sheltering by it, or the players who come).</summary>
+        public Group Raid(string id, Vector3 camp, Vector3 cart, bool persians, int n)
+        {
+            building = id;
+            Vector3 dir = cart - camp; dir.y = 0f; dir = dir.sqrMagnitude > 1e-4f ? dir.normalized : Vector3.forward;
+            Vector3 side = Vector3.Cross(Vector3.up, dir);
+            var g = Add(id, cart, 0f, 0f);
+            g.Raid = true;
+            // they come from the camp's side, out of the trees some way off the cart (not all the way from the fire)
+            float off = Mathf.Min(18f, Mathf.Max(10f, new Vector2(cart.x - camp.x, cart.z - camp.z).magnitude - 8f));
+            for (int k = 0; k < n; k++)
+            {
+                Vector3 p = cart - dir * off + side * ((k - (n - 1) * 0.5f) * 1.8f);
+                Vector3 at = OnGround(p.x, p.z);
+                var f = persians ? boot.SpawnPersian(at, 1 + k % 2, 40 + k) : boot.SpawnBandit(at, 30 + k, 2);
+                f.DisplayName = persians ? "Saqueador persa" : "Salteador";
+                Join(g, f, at, dir, false);
+                if (lives.TryGetValue(f, out var L)) L.Home = cart; // the leash from the cart
+                var ai = f.GetComponent<EnemyAI>();
+                if (ai != null) ai.OnlyTarget = null; // the carter as much as the players
+            }
+            Wake(g);
+            return g;
+        }
+
+        /// <summary>A raid over: its men still standing go (the fallen lie where they fell, as any).</summary>
+        public void EndRaid(Group g)
+        {
+            if (g == null) return;
+            var gone = new List<Fighter>();
+            foreach (var f in g.Foes) if (f != null && f.IsAlive) gone.Add(f);
+            Gladiator.Net.NetArena.Instance?.RemoveBots(gone);
+            foreach (var f in gone) { lives.Remove(f); hp.Remove(f); Destroy(f.gameObject); }
+            Groups.Remove(g);
+        }
+
+        /// <summary>Its men cut down (and not yet back): no raid comes from it.</summary>
+        public bool CampCleared(string id) => Groups.Exists(g => g.Id == id && g.Cleared);
+
+        /// <summary>A line for everybody (online too).</summary>
+        public void Announce(string msg, float secs = 3f) => Say(msg, secs);
+
         /// <summary>A small bandits' camp by the mountain road: 3 or 4 round the fire.</summary>
         void SmallBandits(string id)
         {
@@ -589,7 +636,7 @@ namespace Gladiator.Arena
                 if (f == null || !f.IsAlive) continue;
                 if (f.InActivity) f.StopActivity();
                 var ai = f.GetComponent<EnemyAI>();
-                if (ai != null) { ai.OnlyTarget = Online ? null : player; ai.enabled = true; }
+                if (ai != null) { ai.OnlyTarget = Online || g.Raid ? null : player; ai.enabled = true; } // raiders: the carter as much as the players
                 var gh = f.GetComponent<Ghost>();
                 if (gh != null) gh.Rouse(true);
                 f.WalkMode = false; // a patrol walked: it runs to fight
@@ -831,7 +878,7 @@ namespace Gladiator.Arena
                 if (toPlayer < L.Best - 0.5f) { L.Best = toPlayer; L.NoGain = 0f; } else L.NoGain += dt;
                 float fromHome = (f.transform.position - L.Home).magnitude;
                 bool cannot = toPlayer > 5f && L.NoGain > 10f;
-                if (fromHome > Leash || Nearest(L.Home) > Leash || cannot) GoBack(f, L, ai);
+                if (fromHome > Leash || (!L.G.Raid && Nearest(L.Home) > Leash) || cannot) GoBack(f, L, ai); // (raiders keep at the cart, seen or not)
             }
             if (!busy)
             {
