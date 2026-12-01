@@ -522,7 +522,9 @@ namespace Gladiator.Net
             if (o != null) Fighter.EquipOff(WeaponFactory.Create(o));
             var s = ShieldLibrary.ById(shield);
             // the prologue's hoplites carry the big aspis
-            if (s != null) Shield.Attach(Fighter, s, shieldTint, (Gladiator.Arena.Prologue.Active || Gladiator.Arena.Journey.Active) && s.Id == "clipeus" ? Gladiator.Arena.Prologue.AspisSize : 1f);
+            // in the campaign every hoplite's aspis is the Spartans': red, with the lambda
+            bool hoplite = (Gladiator.Arena.Prologue.Active || Gladiator.Arena.Journey.Active || Gladiator.Arena.Chapter1.Active) && s != null && s.Id == "clipeus";
+            if (s != null) Shield.Attach(Fighter, s, hoplite ? Shield.SpartanRed : shieldTint, hoplite ? Gladiator.Arena.Prologue.AspisSize : 1f);
         }
 
         void SnapIfFar(Vector3 pos, float yaw, float tolerance)

@@ -221,6 +221,82 @@ namespace Gladiator.Audio
             return Clip("step_" + v, d, 0.7f);
         }
 
+        // ------------------------------------------------------------------ ambiences (loops, no insects)
+        /// <summary>A loop out of a longer take: its last <paramref name="fade"/> seconds are blended into its start, so
+        /// the seam cannot be heard.</summary>
+        static float[] Seamless(float[] d, float fade)
+        {
+            int f = (int)(fade * Rate), n = d.Length - f;
+            var o = new float[n];
+            System.Array.Copy(d, o, n);
+            for (int i = 0; i < f; i++) { float k = i / (float)f; o[i] = d[i] * k + d[n + i] * (1f - k); }
+            return o;
+        }
+
+        /// <summary>The wind over the open land: a low breath that swells and sinks in gusts, and over it a soft
+        /// airy whistle whose pitch follows the gusts. 16 seconds, looped.</summary>
+        public static AudioClip WindLoop()
+        {
+            const float dur = 16f, fade = 2.5f;
+            var r = new System.Random(77);
+            int pts = (int)((dur + fade) / 1.7f) + 3;
+            var g = new float[pts];
+            for (int k = 0; k < pts; k++) g[k] = 0.3f + 0.7f * (float)r.NextDouble();
+            float Gust(float t) { float x = t / 1.7f; int i = Mathf.Min((int)x, pts - 2); float f = x - i; f = f * f * (3f - 2f * f); return Mathf.Lerp(g[i], g[i + 1], f); }
+            var low = Buf(dur + fade);
+            float b = 0f;
+            for (int i = 0; i < low.Length; i++) { b = b * 0.996f + Noise() * 0.04f; low[i] = b; }
+            HighPass(low, 35f);
+            var hi = NoiseBuf(dur + fade);
+            BandPass(hi, t => 240f + 360f * Gust(t), 1.3f);
+            var d = Buf(dur + fade);
+            for (int i = 0; i < d.Length; i++) { float k = Gust(i / (float)Rate); d[i] = low[i] * (0.45f + 0.55f * k) + hi[i] * 0.9f * k * k; }
+            LowPass(d, 1600f);
+            return Clip("amb_wind", Seamless(d, fade), 0.6f);
+        }
+
+        /// <summary>A camp fire: the low roar of the flames breathing, a faint hiss, and the wood cracking now and then
+        /// (small cracks often, a pop once in a while). 12 seconds, looped.</summary>
+        public static AudioClip FireLoop()
+        {
+            const float dur = 12f, fade = 1.5f;
+            var r = new System.Random(91);
+            var roar = NoiseBuf(dur + fade);
+            LowPass(roar, 200f); LowPass(roar, 200f);
+            for (int i = 0; i < roar.Length; i++) { float t = i / (float)Rate; roar[i] *= 7f * (0.75f + 0.15f * Mathf.Sin(t * 1.7f) + 0.1f * Mathf.Sin(t * 4.1f + 1f)); }
+            var crack = Buf(dur + fade);
+            for (float t = 0.05f; t < dur + fade - 0.1f; t += -Mathf.Log(1f - (float)r.NextDouble() * 0.999f) / 7f)
+            {
+                bool pop = r.NextDouble() < 0.07;
+                float u = (float)r.NextDouble();
+                float amp = pop ? 0.7f + 0.3f * u : 0.06f + 0.45f * u * u * u, len = pop ? 0.01f : 0.0035f;
+                int s = (int)(t * Rate), n = (int)(len * 5f * Rate);
+                for (int j = 0; j < n && s + j < crack.Length; j++) crack[s + j] += Noise() * amp * Mathf.Exp(-j / (len * Rate));
+            }
+            HighPass(crack, 900f);
+            LowPass(crack, 4200f);
+            var hiss = NoiseBuf(dur + fade);
+            HighPass(hiss, 2500f); LowPass(hiss, 6000f);
+            var d = Buf(dur + fade);
+            for (int i = 0; i < d.Length; i++) d[i] = roar[i] + crack[i] * 0.8f + hiss[i] * 0.025f;
+            return Clip("amb_fire", Seamless(d, fade), 0.6f);
+        }
+
+        /// <summary>For the tests: a sound written out as a 16-bit WAV file (to listen to outside the game).</summary>
+        public static void SaveWav(AudioClip c, string path)
+        {
+            var d = new float[c.samples * c.channels];
+            c.GetData(d, 0);
+            using (var w = new System.IO.BinaryWriter(System.IO.File.Create(path)))
+            {
+                int bytes = d.Length * 2;
+                w.Write(System.Text.Encoding.ASCII.GetBytes("RIFF")); w.Write(36 + bytes); w.Write(System.Text.Encoding.ASCII.GetBytes("WAVEfmt "));
+                w.Write(16); w.Write((short)1); w.Write((short)c.channels); w.Write(c.frequency); w.Write(c.frequency * c.channels * 2); w.Write((short)(c.channels * 2)); w.Write((short)16);
+                w.Write(System.Text.Encoding.ASCII.GetBytes("data")); w.Write(bytes);
+                foreach (var s in d) w.Write((short)Mathf.Clamp(Mathf.RoundToInt(s * 32767f), -32768, 32767));
+            }
+        }
+
         /// <summary>A hoof on a dirt road: a soft, low thud and a little grit (no click: a horse is not a man in sandals).</summary>
         public static AudioClip Hoof(int v)
         {

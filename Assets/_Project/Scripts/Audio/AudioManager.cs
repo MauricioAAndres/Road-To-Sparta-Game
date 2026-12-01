@@ -94,6 +94,9 @@ namespace Gladiator.Audio
             Register("guard_break", SoundSynth.GuardBreak());
             Register("step", SoundSynth.Step(0), SoundSynth.Step(1), SoundSynth.Step(2), SoundSynth.Step(3));
             Register("hoof", SoundSynth.Hoof(0), SoundSynth.Hoof(1), SoundSynth.Hoof(2), SoundSynth.Hoof(3));
+            // our own ambiences: the recorded wind and fire loops had crickets chirping all the time
+            Register("amb_wind", SoundSynth.WindLoop());
+            Register("amb_fire", SoundSynth.FireLoop());
             Register("jump", SoundSynth.Jump());
             Register("land", SoundSynth.Land(false));
             Register("land_hard", SoundSynth.Land(true));
@@ -172,6 +175,8 @@ namespace Gladiator.Audio
 
         /// <summary>Is there a sound by this name (for the tests).</summary>
         public static bool Has(string key) => Instance != null && Instance.sfx.ContainsKey(key);
+        /// <summary>The first take of a sound (for the tests).</summary>
+        public static AudioClip ClipOf(string key) => Instance != null && Instance.sfx.TryGetValue(key, out var c) && c.Length > 0 ? c[0] : null;
 
         /// <summary>Peak and RMS of every synthesized sound (autotest sanity check: nothing silent or clipping).</summary>
         public string LevelReport()
@@ -434,9 +439,9 @@ namespace Gladiator.Audio
             var clip = MoodMusic(m);
             if (clip != null) PlayMusic(clip);
             musicTarget = m == "battle" || m == "siege" || m == "fight" ? 0.42f : 0.5f;
-            string amb = m == "battle" || m == "siege" ? "battle_loop" : m == "camp" ? "fire_loop" : m == "road" || m == "fight" || m == "under" ? "wind_loop" : null;
-            // the camp's fire and the road's wind (with their crickets) sit low under everything: they play all the time
-            ambienceVol = m == "battle" ? 0.4f : m == "siege" ? 0.28f : m == "camp" ? 0.18f : m == "under" ? 0.3f : 0.14f;
+            string amb = m == "battle" || m == "siege" ? "battle_loop" : m == "camp" ? "amb_fire" : m == "road" || m == "fight" || m == "under" ? "amb_wind" : null;
+            // the camp's fire and the road's wind sit low under everything: they play all the time
+            ambienceVol = m == "battle" ? 0.4f : m == "siege" ? 0.28f : m == "camp" ? 0.28f : m == "under" ? 0.3f : 0.2f;
             // under the ground: the wind is a low hollow moan through the passages, the music almost gone
             ambience.pitch = m == "under" ? 0.5f : 1f;
             if (m == "under") musicTarget = 0.18f;

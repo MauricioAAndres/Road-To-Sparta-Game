@@ -106,6 +106,22 @@ namespace Gladiator.Combat
                     rs.Add(Disc("Boss", 0.08f, 0.07f, 0.03f, iron));
                     break;
                 }
+                case ShieldShape.RoundIron when IsSpartan(face):
+                {
+                    // the Spartans' aspis: a bronze rim round a red field, and the lambda (Λ, for Lakedaimon) in bronze
+                    Material dull = PS2Materials.Get("bronze_dull", PS2Textures.Metal, new Color(0.62f, 0.45f, 0.26f));
+                    Material paint = PS2Materials.Get("shield_paint_" + ColorUtility.ToHtmlStringRGB(face), PS2Textures.Cloth, face);
+                    rs.Add(Disc("Rim", 0.3f, 0.045f, -0.005f, dull));
+                    rs.Add(Disc("Face", 0.272f, 0.05f, 0.005f, bronze));
+                    rs.Add(Disc("Paint", 0.245f, 0.052f, 0.006f, paint));
+                    // the two legs of the Λ, meeting at the top
+                    const float half = 0.155f, foot = 0.112f;
+                    float len = Mathf.Sqrt(foot * foot + 4f * half * half), tilt = Mathf.Atan2(foot, 2f * half) * Mathf.Rad2Deg;
+                    for (int s = -1; s <= 1; s += 2)
+                        rs.Add(PS2Spawn.Box(pivot, s < 0 ? "LambdaL" : "LambdaR", new Vector3(0.045f, len, 0.016f),
+                            new Vector3(s * foot * 0.5f, -0.01f, 0.04f), bronze, Quaternion.Euler(0f, 0f, s * tilt)).GetComponent<Renderer>());
+                    break;
+                }
                 case ShieldShape.RoundIron:
                 {
                     Material iron = PS2Materials.Get("shield_iron", PS2Textures.Metal, new Color(0.78f, 0.78f, 0.82f));
@@ -119,6 +135,10 @@ namespace Gladiator.Combat
                 }
             }
         }
+
+        /// <summary>The Spartans' red (their aspis carries the lambda).</summary>
+        public static readonly Color SpartanRed = new Color(0.6f, 0.08f, 0.06f);
+        static bool IsSpartan(Color c) => Mathf.Abs(c.r - SpartanRed.r) < 0.03f && Mathf.Abs(c.g - SpartanRed.g) < 0.03f && Mathf.Abs(c.b - SpartanRed.b) < 0.03f;
 
         Renderer Disc(string name, float radius, float thickness, float z, Material mat)
         {

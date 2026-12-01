@@ -1417,8 +1417,32 @@ namespace Gladiator.Arena
         /// their roads, and the carts going up and down.</summary>
         IEnumerator RoadsRun()
         {
+            // the Spartan aspis: red, a bronze rim and the lambda (the player's, close, from the front of the shield)
+            {
+                var sh = pl.EquippedShield;
+                Log($"shield: {(sh != null ? sh.Stats.Id : "none")} lambda={(sh != null && sh.Pivot.Find("LambdaL") != null && sh.Pivot.Find("LambdaR") != null)} (expected True) boss={(sh != null && sh.Pivot.Find("Boss") != null)} (expected False)");
+                if (sh != null)
+                {
+                    pl.SetBlock(true);
+                    yield return Wait(0.8f);
+                    Vector3 c = sh.Pivot.position, fwd = sh.Pivot.forward;
+                    yield return View("r_escudo_lambda", c + fwd * 1.6f + Vector3.up * 0.25f, c);
+                    yield return View("r_escudo_lejos", pl.transform.position + pl.transform.forward * 4.5f + Vector3.up * 1.7f, pl.transform.position + Vector3.up * 1.1f);
+                    pl.SetBlock(false);
+                }
+            }
+            // the ambiences of our own (no crickets): written out to listen to
+            {
+                string dir = System.IO.Path.GetDirectoryName(Application.dataPath);
+                foreach (var k in new[] { "amb_wind", "amb_fire", "hoof" })
+                {
+                    var clip = Gladiator.Audio.AudioManager.ClipOf(k);
+                    if (clip != null) Gladiator.Audio.SoundSynth.SaveWav(clip, System.IO.Path.Combine(dir, "autotest_sonido_" + k + ".wav"));
+                }
+                Log($"ambience now '{Gladiator.Audio.AudioManager.AmbienceName}' (expected amb_wind or amb_fire), wind {Gladiator.Audio.AudioManager.ClipOf("amb_wind")?.length:0.0} s, fire {Gladiator.Audio.AudioManager.ClipOf("amb_fire")?.length:0.0} s");
+            }
             // the cart standing in the camp
-            var CC = Chapter1Carts.Instance != null ? Chapter1Carts.Instance.CampCart : null;
+            var CC =Chapter1Carts.Instance != null ? Chapter1Carts.Instance.CampCart : null;
             Log($"camp cart there={CC != null} at {(CC != null ? CC.position : Vector3.zero)} {(CC != null ? CC.position.y - Chapter1Land.HeightAt(CC.position.x, CC.position.z) : 0f):0.00} m over the land");
             if (CC != null)
             {

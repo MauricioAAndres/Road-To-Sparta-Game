@@ -121,7 +121,7 @@ namespace Gladiator.Arena
             yield return Wait(1f);
             bool hasModel = ModelProps.Has("wolf");
             int bodies = 0; foreach (var f in w.Foes) if (f.GetComponent<WolfBody>() != null) bodies++;
-            Log($"AUDIO on the road: recorded sounds {Gladiator.Audio.AudioManager.Recorded} (expected > 20), mood {Gladiator.Audio.AudioManager.Mood} (expected road, or fight right after the ambush), music {Gladiator.Audio.AudioManager.MusicName} (expected music_road or music_fight), ambience {Gladiator.Audio.AudioManager.AmbienceName} (expected wind_loop_01), wolf sounds {Gladiator.Audio.AudioManager.Has("wolf_howl") && Gladiator.Audio.AudioManager.Has("wolf_growl")}");
+            Log($"AUDIO on the road: recorded sounds {Gladiator.Audio.AudioManager.Recorded} (expected > 20), mood {Gladiator.Audio.AudioManager.Mood} (expected road, or fight right after the ambush), music {Gladiator.Audio.AudioManager.MusicName} (expected music_road or music_fight), ambience {Gladiator.Audio.AudioManager.AmbienceName} (expected amb_wind), wolf sounds {Gladiator.Audio.AudioManager.Has("wolf_howl") && Gladiator.Audio.AudioManager.Has("wolf_growl")}");
             Log($"WOLVES at x={w.X:0}: model={hasModel} wolves {w.Foes.Count} with wolf bodies {bodies}, sheep {w.Sheep.Count} (expected {RoadEvents.FlockSize}), shepherd {(w.Npc != null)}");
             Put(pl, Journey.OnRoad(w.X - 44f));
             Put(m, Journey.OnRoad(w.X - 47f));
