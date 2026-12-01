@@ -1448,6 +1448,8 @@ namespace Gladiator.Arena
             {
                 yield return View("r_carro_campamento", CC.position + CC.right * 7f + CC.forward * 5f + Vector3.up * 2.6f, CC.position + Vector3.up * 1f);
                 yield return View("r_carro_campamento_b", CC.position - CC.right * 6f - CC.forward * 6f + Vector3.up * 3.2f, CC.position + CC.forward * 1.5f + Vector3.up * 1f);
+                yield return View("r_carro_arriba", CC.position + CC.forward * 0.8f + Vector3.up * 8f - CC.right * 0.01f, CC.position + CC.forward * 0.8f);
+                yield return View("r_carro_lado", CC.position + CC.forward * 0.8f + CC.right * 6.5f + Vector3.up * 1.4f, CC.position + CC.forward * 0.8f + Vector3.up * 1f);
             }
             // the hooves: their own rhythm, not a man's steps
             {

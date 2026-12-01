@@ -33,6 +33,7 @@ namespace Gladiator.Arena
             public readonly List<float> At = new List<float>(); // distance along the road to each point
             public float Length, Offset, Yaw;
             public readonly List<AnimalLife> Horses = new List<AnimalLife>();
+            public readonly List<Transform> Wheels = new List<Transform>();
             public Vector3 Last;
             public float Speed;
             public bool Placed;
@@ -69,7 +70,7 @@ namespace Gladiator.Arena
                 c.Path.Add(p); c.At.Add(c.Length);
             }
             if (c.Length < 20f) return;
-            c.Root = Rig("Cart_" + d.Road, d.Horses, d.Coat, c.Horses);
+            c.Root = Rig("Cart_" + d.Road, d.Horses, d.Coat, c.Horses, c.Wheels);
             // nothing to bump into or to climb on: it pushes men aside by itself
             foreach (var col in c.Root.GetComponentsInChildren<Collider>()) Destroy(col);
             Carts.Add(c);
@@ -78,14 +79,13 @@ namespace Gladiator.Arena
 
         /// <summary>A cart and its horse(s) in the shafts: the cart behind, the horses in front (the root faces where it
         /// goes, +z, and stands on the ground at the cart's middle).</summary>
-        static Transform Rig(string name, int horses, Color coat, List<AnimalLife> lives)
+        static Transform Rig(string name, int horses, Color coat, List<AnimalLife> lives, List<Transform> wheels = null)
         {
             var root = new GameObject(name).transform;
-            var cart = ModelProps.Spawn(root, "supply_cart", Vector3.zero, 1.9f, 0f);
-            if (cart != null) { cart.transform.localPosition = new Vector3(0f, 0f, -1.4f); cart.transform.localRotation = Quaternion.Euler(0f, -90f, 0f); } // its own tongue towards the horses
+            BuildWagon(root, horses, wheels);
             for (int h = 0; h < horses; h++)
             {
-                float x = horses == 1 ? 0f : (h == 0 ? -0.6f : 0.6f);
+                float x = horses == 1 ? 0f : (h == 0 ? -0.65f : 0.65f);
                 var horse = ModelProps.Spawn(root, "horse", Vector3.zero, 2.05f, 0f, coat * (h == 0 ? 1f : 0.9f));
                 if (horse == null) continue;
                 horse.transform.localPosition = new Vector3(x, 0f, 2.3f);
@@ -94,12 +94,75 @@ namespace Gladiator.Arena
                 life.SetRidden(true); // it does not wander: the cart's walk poses it
                 lives?.Add(life);
             }
-            // the shafts from the cart to the horses' flanks
-            var wood = PS2Materials.Get("cart_shaft", null, new Color(0.42f, 0.3f, 0.2f));
-            float half = horses == 1 ? 0.45f : 1.05f;
-            for (int s = -1; s <= 1; s += 2)
-                PS2Spawn.Box(root, "Shaft", new Vector3(0.08f, 0.08f, 2.4f), new Vector3(s * half, 0.95f, 1.1f), wood);
             return root;
+        }
+
+        /// <summary>
+        /// The wagon itself, built along the root's +z (the way it goes): a plank bed with low sides and its load, two
+        /// spoked wheels on one axle under the middle, the driver's bench at the front over a footboard, and what draws
+        /// it: with two horses a single pole between them up to a yoke over their necks, with one horse two shafts along
+        /// its flanks. The wheels are kept to be turned as it rolls.
+        /// </summary>
+        static void BuildWagon(Transform root, int horses, List<Transform> wheels)
+        {
+            var plank = PS2Materials.Get("wagon_plank", PS2Textures.Wood, new Color(0.62f, 0.47f, 0.32f));
+            var dark = PS2Materials.Get("wagon_dark", PS2Textures.Wood, new Color(0.4f, 0.29f, 0.19f));
+            var iron = PS2Materials.Get("metal_dark", PS2Textures.Metal, new Color(0.45f, 0.45f, 0.5f));
+            const float bedZ = -1.5f, bedLen = 2.4f, bedW = 1.36f, bedY = 0.82f;
+            void B(string n, Vector3 size, Vector3 at, Material m, Quaternion? r = null) => PS2Spawn.Box(root, n, size, at, m, r);
+            // the bed, its sides and its tail board
+            B("Bed", new Vector3(bedW, 0.07f, bedLen), new Vector3(0f, bedY, bedZ), plank);
+            for (int s = -1; s <= 1; s += 2)
+            {
+                B("Side", new Vector3(0.05f, 0.32f, bedLen), new Vector3(s * (bedW * 0.5f - 0.02f), bedY + 0.19f, bedZ), plank);
+                B("Rail", new Vector3(0.08f, 0.05f, bedLen + 0.06f), new Vector3(s * (bedW * 0.5f - 0.02f), bedY + 0.36f, bedZ), dark);
+                B("Beam", new Vector3(0.1f, 0.1f, bedLen), new Vector3(s * 0.45f, bedY - 0.08f, bedZ), dark);
+            }
+            B("Tail", new Vector3(bedW, 0.32f, 0.05f), new Vector3(0f, bedY + 0.19f, bedZ - bedLen * 0.5f + 0.02f), plank);
+            // the driver's bench at the front, on two posts, and the footboard below it
+            float front = bedZ + bedLen * 0.5f;
+            B("Bench", new Vector3(bedW + 0.06f, 0.07f, 0.38f), new Vector3(0f, bedY + 0.52f, front - 0.28f), dark);
+            for (int s = -1; s <= 1; s += 2) B("BenchPost", new Vector3(0.07f, 0.48f, 0.07f), new Vector3(s * (bedW * 0.5f - 0.08f), bedY + 0.26f, front - 0.28f), dark);
+            B("BenchBack", new Vector3(bedW, 0.22f, 0.05f), new Vector3(0f, bedY + 0.68f, front - 0.48f), plank);
+            B("Footboard", new Vector3(bedW - 0.1f, 0.05f, 0.42f), new Vector3(0f, bedY - 0.02f, front + 0.18f), plank, Quaternion.Euler(-14f, 0f, 0f));
+            // the load: sacks and jars behind the bench
+            var load = ModelProps.Spawn(root, "crates_sacks", Vector3.zero, 0.75f, 0f);
+            if (load != null) load.transform.localPosition = new Vector3(0f, bedY + 0.04f, bedZ - 0.35f);
+            // the axle and the two wheels (spokes, so their turning shows)
+            const float wheelR = 0.52f, axleZ = bedZ - 0.15f;
+            B("Axle", new Vector3(bedW + 0.42f, 0.08f, 0.08f), new Vector3(0f, wheelR, axleZ), iron);
+            for (int s = -1; s <= 1; s += 2)
+            {
+                var hub = new GameObject("Wheel").transform;
+                hub.SetParent(root, false);
+                hub.localPosition = new Vector3(s * (bedW * 0.5f + 0.16f), wheelR, axleZ);
+                var rim = new GameObject("Rim");
+                rim.transform.SetParent(hub, false);
+                rim.transform.localRotation = Quaternion.Euler(0f, 0f, 90f); // the cylinder's axis along the axle
+                rim.transform.localPosition = new Vector3(0.04f, 0f, 0f); // (the cylinder grows from its base)
+                rim.AddComponent<MeshFilter>().sharedMesh = LowPolyMesh.Cylinder(wheelR, 0.08f, 12);
+                rim.AddComponent<MeshRenderer>().sharedMaterial = dark;
+                PS2Spawn.Box(hub, "Tyre", new Vector3(0.1f, 0.06f, 0.06f), new Vector3(0f, wheelR - 0.03f, 0f), iron);
+                for (int k = 0; k < 3; k++)
+                    PS2Spawn.Box(hub, "Spoke", new Vector3(0.1f, wheelR * 1.9f, 0.05f), Vector3.zero, plank, Quaternion.Euler(k * 60f, 0f, 0f));
+                PS2Spawn.Box(hub, "Hub", new Vector3(0.16f, 0.14f, 0.14f), Vector3.zero, iron);
+                wheels?.Add(hub);
+            }
+            // what draws it, from under the footboard to the horses
+            float poleFrom = front + 0.05f, poleTo = 3.55f, poleY = 0.95f;
+            float poleLen = poleTo - poleFrom, poleMid = (poleFrom + poleTo) * 0.5f;
+            if (horses >= 2)
+            {
+                B("Pole", new Vector3(0.1f, 0.1f, poleLen), new Vector3(0f, poleY, poleMid), dark);
+                B("Yoke", new Vector3(1.75f, 0.09f, 0.1f), new Vector3(0f, 1.42f, 3.3f), dark);
+                B("YokeStay", new Vector3(0.08f, 0.5f, 0.08f), new Vector3(0f, 1.18f, 3.3f), dark);
+            }
+            else
+                for (int s = -1; s <= 1; s += 2)
+                {
+                    B("Shaft", new Vector3(0.08f, 0.08f, poleLen), new Vector3(s * 0.42f, poleY, poleMid), dark);
+                    B("Collar", new Vector3(0.08f, 0.45f, 0.08f), new Vector3(s * 0.42f, poleY + 0.22f, poleTo - 0.25f), dark);
+                }
         }
 
         /// <summary>The cart standing in Leonidas' camp, two horses in its shafts, inside the gate beside the main way
@@ -118,7 +181,7 @@ namespace Gladiator.Arena
             // solid to walk into (the horses keep theirs; one box for the cart)
             var box = new GameObject("CartBlock").AddComponent<BoxCollider>();
             box.transform.SetParent(CampCart, false);
-            box.center = new Vector3(0f, 0.8f, -1.4f); box.size = new Vector3(1.8f, 1.6f, 2.4f);
+            box.center = new Vector3(0f, 0.8f, -1.5f); box.size = new Vector3(1.9f, 1.6f, 2.6f);
         }
 
         static float Flat(Vector3 v) { v.y = 0f; return v.magnitude; }
@@ -191,6 +254,7 @@ namespace Gladiator.Arena
                 if (!show) { c.Placed = false; continue; }
                 Place(c, clock, !c.Placed || c.Speed > 30f);
                 foreach (var h in c.Horses) if (h != null) h.Drive(Mathf.Min(c.Speed, 4f), dt);
+                foreach (var w in c.Wheels) if (w != null) w.Rotate(Vector3.right, c.Speed * dt / 0.52f * Mathf.Rad2Deg, Space.Self); // they roll
                 if (far < 30f) PushAside(c);
             }
         }
