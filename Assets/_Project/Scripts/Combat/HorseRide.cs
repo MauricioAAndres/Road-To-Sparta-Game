@@ -111,8 +111,11 @@ namespace Gladiator.Combat
 
         /// <summary>Who may get on it: in the saddle when it is free (and his, or nobody's); on the croup behind a rider of
         /// his own side when that seat is free.</summary>
-        public bool CanDrive(Fighter f) => Rider == null && Passenger == null && (Owner == null || Owner == f);
-        public bool CanRideBehind(Fighter f) => Rider != null && Rider != f && Passenger == null && Rider.MountAnim >= 1f && Rider.TeamId == f.TeamId;
+        /// (A wagon: either seat is free on its own; the driver's is the left one, the companion's the right one.)
+        public bool CanDrive(Fighter f) => Rider == null && (Wagon ? Passenger != f : Passenger == null) && (Owner == null || Owner == f);
+        public bool CanRideBehind(Fighter f) => Passenger == null && (Wagon && Rider == null || Rider != null && Rider != f && Rider.MountAnim >= 1f && Rider.TeamId == f.TeamId);
+        /// <summary>A wagon: from which seat <paramref name="f"/> would get on, standing where he stands (true: the right one, the companion's).</summary>
+        public bool RightSide(Fighter f) => Wagon && Vector3.Dot(f.transform.position - transform.position, Right) > 0f;
 
         /// <summary>The horse <paramref name="f"/> can get on nearest to <paramref name="p"/> (saddle or croup).</summary>
         public static HorseRide NearestFor(Fighter f, Vector3 p, float range, float rise = 3.5f)
@@ -121,7 +124,8 @@ namespace Gladiator.Combat
             float bestD = range * range;
             foreach (var h in All)
             {
-                if (h == null || !h.isActiveAndEnabled || !(h.CanDrive(f) || h.CanRideBehind(f))) continue;
+                if (h == null || !h.isActiveAndEnabled) continue;
+                if (h.Wagon ? !(h.RightSide(f) ? h.CanRideBehind(f) : h.CanDrive(f)) : !(h.CanDrive(f) || h.CanRideBehind(f))) continue; // a wagon: the seat on his side
                 Vector3 d = h.transform.position - p;
                 if (Mathf.Abs(d.y) > rise) continue;
                 d.y = 0f;
@@ -139,7 +143,7 @@ namespace Gladiator.Combat
             foreach (var h in All)
             {
                 if (h == null || !h.isActiveAndEnabled) continue;
-                if (ridden && (h.Rider == null || h.Passenger != null)) continue;
+                if (ridden && ((h.Rider == null && !h.Wagon) || h.Passenger != null)) continue;
                 Vector3 d = h.transform.position - p; d.y *= 0.5f;
                 if (d.sqrMagnitude < bestD) { bestD = d.sqrMagnitude; best = h; }
             }
@@ -340,7 +344,7 @@ namespace Gladiator.Combat
             if (p != null && p.Mounted == this && p.IsAlive)
             {
                 // the one behind moves up into the saddle, if he may take the reins; else he stays sat, the horse stands
-                if (Owner == null || Owner == p) { Passenger = null; p.MoveUpToSaddle(this); }
+                if (!Wagon && (Owner == null || Owner == p)) { Passenger = null; p.MoveUpToSaddle(this); } // (on a wagon he stays in his seat)
                 return;
             }
             Passenger = null;

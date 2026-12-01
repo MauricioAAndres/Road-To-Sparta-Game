@@ -499,7 +499,7 @@ namespace Gladiator.Combat
         {
             if (h == null || riding || !IsAlive) return false;
             // a rider on it already: up on the croup behind him (a friend's horse, a free seat)
-            bool behind = h.Rider != null;
+            bool behind = h.Wagon ? h.RightSide(this) : h.Rider != null; // a wagon: the left seat drives, the right one is the companion's
             if (behind && (h.Rider == this || h.Passenger != null || (!force && !h.CanRideBehind(this)))) return false;
             if (!behind && !force && !h.CanDrive(this)) return false; // somebody else's horse
             if (!force && ((state != FighterState.Idle && state != FighterState.Blocking) || !IsGrounded || Carried != null)) return false;

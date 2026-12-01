@@ -18,7 +18,7 @@ namespace Gladiator.Town
 
         public const int Population = 100;
         /// <summary>Game minutes that pass per real second.</summary>
-        public const float MinutesPerSecond = 1f;
+        public const float MinutesPerSecond = 0.8f; // 24 hours of the town = 30 minutes of play, as on the road and in chapter I
         /// <summary>A grown-up's walking speed on screen (metres per real second): the simulation walks people exactly as
         /// fast as their bodies do, so a body that comes back is where it would have got to.</summary>
         public const float BodyWalkSpeed = 0.31f * 4.6f;

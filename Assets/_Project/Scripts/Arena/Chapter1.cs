@@ -16,7 +16,8 @@ namespace Gladiator.Arena
     public static class Chapter1
     {
         public static bool Active;
-        public const float SetOutHour = 8f, MinutesPerSecond = 1.5f;
+        /// <summary>0.8 game minutes a second: a whole day (24 hours) lasts 30 minutes of play.</summary>
+        public const float SetOutHour = 8f, MinutesPerSecond = 0.8f;
         public static float Hour = SetOutHour;
         /// <summary>Days gone by since setting out, and the time counted from then (hours).</summary>
         public static int Day;
@@ -1456,6 +1457,19 @@ namespace Gladiator.Arena
             if (W != null)
             {
                 Vector3 side = W.Right;
+                Log($"day: {24f * 60f / Chapter1.MinutesPerSecond / 60f:0} minutes of play for 24 hours (expected 30)");
+                // from its right side: the companion's seat (nobody drives)
+                Vector3 rightOf = W.transform.position + W.Forward * -0.58f + side * 1.5f;
+                Chapter1Director.Put(pl, OnGround(rightOf.x, rightOf.z));
+                yield return Wait(0.6f);
+                bool upR = pl.TryMount(W);
+                while (pl.MountAnim < 1f) yield return null;
+                yield return Wait(0.3f);
+                Vector3 secondSeat = W.transform.position + W.Forward * W.SecondSeat.y + W.Right * W.SecondSeat.x;
+                Log($"wagon: from the right: up={upR} companion={pl.Pillion && W.Passenger == pl} driver={W.Rider != null} (expected True True False), {new Vector2(pl.transform.position.x - secondSeat.x, pl.transform.position.z - secondSeat.z).magnitude:0.00} m from the right seat");
+                yield return View("r_carro_acompanante", W.transform.position + side * 5.5f + W.Forward * -0.5f + Vector3.up * 1.6f, pl.transform.position);
+                pl.Dismount();
+                yield return Wait(1.2f);
                 Vector3 beside = W.transform.position + W.Forward * -0.58f - side * 1.5f;
                 Chapter1Director.Put(pl, OnGround(beside.x, beside.z));
                 yield return Wait(0.6f);

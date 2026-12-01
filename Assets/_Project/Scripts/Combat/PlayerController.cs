@@ -205,6 +205,29 @@ namespace Gladiator.Combat
                 {
                     // on the croup: the other one steers; this one turns in the seat to strike or shoot where he aims
                     fighter.Spur = false;
+                    if (fighter.Mounted.Wagon)
+                    {
+                        // beside the driver on a wagon's bench: he looks about, or shoots with the bow; nothing else
+                        bool bow = fighter.CurrentWeapon != null && fighter.CurrentWeapon.Stats.IsBow && !fighter.Sheathed;
+                        bool tries = GameInput.LightAttackPressed || GameInput.HeavyAttackPressed;
+                        if (tries && !bow)
+                        {
+                            var ghb = FindAnyObjectByType<Gladiator.UI.GameHUD>();
+                            if (ghb != null) ghb.ShowMessage("DESDE EL ASIENTO SOLO PUEDES USAR EL ARCO", 2f);
+                        }
+                        Vector3 aimB = PillionAim(fwd, right);
+                        bool shooting = bow && (tries || GameInput.HeavyAttackHeld || fighter.IsAttacking);
+                        if (bow && tries && !fighter.IsAttacking && aimB.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(aimB);
+                        fighter.SetFacing(shooting && aimB.sqrMagnitude > 0.01f ? aimB : fighter.Mounted.Forward);
+                        if (GameInput.SheathPressed) fighter.ToggleSheath();
+                        if (GameInput.SwapPressed) { var swb = GetComponent<WeaponSwap>(); if (swb != null) swb.Swap(); }
+                        if (bow && GameInput.LightAttackPressed) fighter.TryAttack(AttackType.Light);
+                        if (bow && GameInput.HeavyAttackPressed) fighter.TryAttack(AttackType.Heavy);
+                        fighter.SetCharge(bow && GameInput.HeavyAttackHeld);
+                        fighter.SetBlock(false);
+                        fighter.SetCrouch(false);
+                        return;
+                    }
                     bool fighting = GameInput.LightAttackPressed || GameInput.HeavyAttackPressed || GameInput.HeavyAttackHeld || GameInput.BlockHeld || fighter.IsAttacking;
                     Vector3 aim = PillionAim(fwd, right);
                     if ((GameInput.LightAttackPressed || GameInput.HeavyAttackPressed) && !fighter.IsAttacking && aim.sqrMagnitude > 0.01f)
@@ -323,7 +346,7 @@ namespace Gladiator.Combat
             {
                 picked = true;
                 var gh = FindAnyObjectByType<Gladiator.UI.GameHUD>();
-                if (gh != null) gh.ShowMessage(NearbyHorse.Wagon ? (fighter.Pillion ? "¡AL CARRO!   TU COMPAÑERO LLEVA LAS RIENDAS   CLIC: ATACAR / DISPARAR   [E] BAJAR" : "¡AL CARRO!   W / A / D: GUIAR A LOS CABALLOS   [E] BAJAR")
+                if (gh != null) gh.ShowMessage(NearbyHorse.Wagon ? (fighter.Pillion ? "¡AL CARRO!   VAS DE ACOMPAÑANTE: SOLO PUEDES MIRAR O USAR EL ARCO   [E] BAJAR" : "¡AL CARRO!   W / A / D: GUIAR A LOS CABALLOS   [E] BAJAR")
                                                : fighter.Pillion ? "¡A LA GRUPA!   TU COMPAÑERO LLEVA EL CABALLO   CLIC: ATACAR / DISPARAR   [E] BAJAR"
                                                                : "¡A CABALLO!   CLIC: GOLPEAR A LOS LADOS   [E] BAJAR", 3f);
             }

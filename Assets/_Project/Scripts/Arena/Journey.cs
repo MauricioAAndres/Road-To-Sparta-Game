@@ -36,7 +36,8 @@ namespace Gladiator.Arena
 
         /// <summary>The road's clock (game hours). The hoplites set out at 8:00; it runs <see cref="MinutesPerSecond"/>.</summary>
         public static float Hour = SetOutHour;
-        public const float SetOutHour = 8f, MinutesPerSecond = 1.5f;
+        /// <summary>0.8 game minutes a second: a whole day (24 hours) lasts 30 minutes of play.</summary>
+        public const float SetOutHour = 8f, MinutesPerSecond = 0.8f;
         /// <summary>The messenger only travels by day: from 8:00 to 20:00.</summary>
         public const float DayFrom = 8f, DayTo = 20f;
         public static bool IsNight(float h) => h >= DayTo || h < DayFrom;
