@@ -161,6 +161,78 @@ namespace Gladiator.Arena
         // ------------------------------------------------------------------ the drawing
         const float RoseX = 1072f, RoseY = 706f;
 
+        // ------------------------------------------------------------------ the plan (for working on the chapter, not shown to players)
+        /// <summary>Draw over the sheet what is on the roads: the paved road (grey), the carts' ways (gold), the
+        /// Persian patrols (red, dashed), the Persians' camps (red), the bandits' (orange), the bridges (blue).</summary>
+        public static bool Plan;
+
+        /// <summary>The sheet made again (after <see cref="Plan"/> changes).</summary>
+        public void Rebuild()
+        {
+            if (root != null) Destroy(root);
+            root = null;
+            if (tex != null) Destroy(tex);
+            tex = null;
+            labels.Clear();
+        }
+
+        static Vector2 OnSheet(Vector3 w) => new Vector2(Chapter1Gen.PixelX(w.x) - Chapter1Gen.PX0, Chapter1Gen.PixelY(w.z) - Chapter1Gen.PY0);
+
+        void Line(List<Vector3> pts, float width, Color32 c, float a, bool dashed = false)
+        {
+            for (int k = 1; k < pts.Count; k++)
+            {
+                if (dashed && k % 2 == 0) continue;
+                Vector2 p = OnSheet(pts[k - 1]), q = OnSheet(pts[k]);
+                Stroke(p.x, p.y, q.x, q.y, width, width, c, a);
+            }
+        }
+
+        void DrawPlan()
+        {
+            var grey = new Color32(105, 102, 98, 255); var gold = new Color32(214, 158, 18, 255); var red = new Color32(190, 28, 24, 255);
+            var orange = new Color32(236, 118, 18, 255); var blue = new Color32(28, 86, 214, 255); var white = new Color32(250, 246, 236, 255);
+            // the paved road, the port to Thebes
+            var paved = new List<Vector3>();
+            foreach (var id in new[] { "east", "center", "thebes" }) // in the order the road runs
+                foreach (var r in Chapter1Gen.Roads)
+                {
+                    if (r.Id != id) continue;
+                    for (int i = 0; i < r.Pts.Length / 2; i++)
+                    {
+                        if (r.Id == "center" && r.Pts[i * 2 + 1] < 600f) continue;
+                        paved.Add(new Vector3(Chapter1Gen.WorldX(r.Pts[i * 2]), 0f, Chapter1Gen.WorldZ(r.Pts[i * 2 + 1])));
+                    }
+                }
+            Line(paved, 5f, grey, 0.75f);
+            // the carts' ways
+            var carts = Chapter1Carts.Instance;
+            if (carts != null) foreach (var c in carts.Carts) Line(c.Path, 2.2f, gold, 0.95f);
+            // the patrols
+            foreach (var d in Chapter1Foes.PatrolDefs) Line(Chapter1Foes.PatrolPath(d), 2.4f, red, 0.95f, true);
+            // the camps
+            foreach (var p in Chapter1Gen.Places)
+            {
+                bool persian = p.Id.StartsWith("pcamp"), bandit = p.Id.StartsWith("bcamp") || p.Id == "bandits", merc = p.Id.StartsWith("mcamp");
+                if (merc) { Dot(p.X - Chapter1Gen.PX0, p.Y - Chapter1Gen.PY0, 6f, new Color32(20, 20, 22, 255), 0.95f); Ring(p.X - Chapter1Gen.PX0, p.Y - Chapter1Gen.PY0, 6f, 1.6f, white, 0.9f); continue; }
+                if (!persian && !bandit) continue;
+                float x = p.X - Chapter1Gen.PX0, y = p.Y - Chapter1Gen.PY0;
+                Dot(x, y, p.Id == "bandits" ? 8f : 6f, persian ? red : orange, 0.95f);
+                Ring(x, y, p.Id == "bandits" ? 8f : 6f, 1.6f, white, 0.9f);
+            }
+            // the wolves (green), the village (burning or rebuilt)
+            for (int k = 0; k < Chapter1Gen.WolfPacks.Length; k += 2) { Dot(Chapter1Gen.WolfPacks[k] - Chapter1Gen.PX0, Chapter1Gen.WolfPacks[k + 1] - Chapter1Gen.PY0, 4f, new Color32(30, 160, 60, 255), 0.95f); Ring(Chapter1Gen.WolfPacks[k] - Chapter1Gen.PX0, Chapter1Gen.WolfPacks[k + 1] - Chapter1Gen.PY0, 4f, 1.2f, white, 0.9f); }
+            // the bridges
+            var roads = Chapter1Roads.Instance;
+            if (roads != null)
+                foreach (var b in roads.Bridges)
+                {
+                    Vector2 s = OnSheet(b.Centre);
+                    Dot(s.x, s.y, 4.5f, blue, 1f);
+                    Ring(s.x, s.y, 4.5f, 1.4f, white, 0.95f);
+                }
+        }
+
         static int W => Chapter1Gen.W;
         static int H => Chapter1Gen.H;
         Color32[] px;
@@ -302,6 +374,19 @@ namespace Gladiator.Arena
                 }
             }
 
+            // the frontier wall of Boeotia: a heavy line with battlements, its towers
+            {
+                var P = Chapter1Gen.WallPts;
+                for (int k = 2; k < P.Length; k += 2)
+                {
+                    float ax = P[k - 2] - Chapter1Gen.PX0, ay = P[k - 1] - Chapter1Gen.PY0, bx = P[k] - Chapter1Gen.PX0, by = P[k + 1] - Chapter1Gen.PY0;
+                    Stroke(ax, ay, bx, by, 2.6f, 2.6f, Ink, 0.85f);
+                    float len = Mathf.Sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay));
+                    for (float u = 2f; u < len; u += 5f) { float t = u / len; Dot(ax + (bx - ax) * t, ay + (by - ay) * t - 2f, 0.9f, Ink, 0.8f); }
+                }
+                var T = Chapter1Gen.WallTowers;
+                for (int k = 0; k < T.Length; k += 2) { Dot(T[k] - Chapter1Gen.PX0, T[k + 1] - Chapter1Gen.PY0, 3f, Ink, 0.9f); Dot(T[k] - Chapter1Gen.PX0, T[k + 1] - Chapter1Gen.PY0, 1.4f, Red, 0.9f); }
+            }
             // the places: a ring of red ink (Thebes: its walls; the village and the port: a few houses)
             foreach (var p in Chapter1Gen.Places)
             {
@@ -339,6 +424,7 @@ namespace Gladiator.Arena
                 Dot(x, y, 2f, Ink, 0.9f);
             }
 
+            if (Plan) DrawPlan();
             var t2 = new Texture2D(W, H, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, name = "Ch1Map" };
             t2.SetPixels32(px);
             t2.Apply(false, true);

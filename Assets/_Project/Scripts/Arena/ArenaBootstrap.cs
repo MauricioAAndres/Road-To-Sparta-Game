@@ -828,6 +828,32 @@ namespace Gladiator.Arena
             return f;
         }
 
+
+        static readonly string[] MercNames = { "Mercenario", "Mercenario cretense", "Mercenario arcadio" };
+
+        /// <summary>A sellsword (neutral in chapter I: it fights only who strikes it): odd pieces of armour, a dull grey
+        /// cloak, sword or spear, a round shield painted black.</summary>
+        public Fighter SpawnMercenary(Vector3 pos, int k, int strength)
+        {
+            int i = spawned++;
+            pos.y = 0.05f;
+            string name = MercNames[k % MercNames.Length];
+            var look = Prologue.SpartanLook(name, 4000 + i * 29);
+            look.ClothOverride = new Color(0.36f, 0.35f, 0.33f) * (0.85f + 0.08f * (i % 3));
+            look.CrestOverride = new Color(0.2f, 0.18f, 0.16f);
+            look.Helmet = k % 3 != 1;
+            var f = CharacterFactory.Create(name, look, pos, Quaternion.LookRotation(Vector3.left), 1, Prologue.SpartanArmor());
+            BotLooks[f] = look;
+            f.Equip(WeaponFactory.Create(k % 3 == 0 ? WeaponLibrary.Spear : k % 3 == 1 ? WeaponLibrary.Kopis : WeaponLibrary.Gladius));
+            var sh = ShieldLibrary.ById("clipeus");
+            if (sh != null) Shield.Attach(f, sh, new Color(0.1f, 0.1f, 0.11f), 1.25f);
+            StatEffects.ApplyToEnemy(f, strength, true);
+            f.Health.SetMax(f.Health.Max * 0.6f, true);
+            var ai = f.gameObject.AddComponent<EnemyAI>();
+            ai.Aggression = 0.9f; ai.BlockChance = 0.4f; ai.DodgeChance = 0.2f;
+            Enemies.Add(f);
+            return f;
+        }
         /// <summary>The chief of the mountain bandits: the arena champion's strength and guile, but in leather and rags,
         /// with a war axe in both hands.</summary>
         public Fighter SpawnBanditChief(Vector3 pos)

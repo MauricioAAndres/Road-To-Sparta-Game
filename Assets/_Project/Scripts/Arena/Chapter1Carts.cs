@@ -41,7 +41,7 @@ namespace Gladiator.Arena
         {
             // the fishing port to Thebes, on the paved road down the coast
             new Def { Name = "puerto-tebas", Horses = 2, Offset = 0.55f, Coat = new Color(0.38f, 0.3f, 0.26f),
-                      Way = p => { Road(p, "east"); Road(p, "center", (i, x, y) => y >= 600f); Road(p, "thebes"); } },
+                      Way = p => { Road(p, "east"); Road(p, "center", (i, x, y) => y >= 600f && y < 610f); } }, // (the gates of Boeotia are shut: it turns back before them)
             // the fishing port to Leonidas' camp
             new Def { Name = "puerto-campamento", Horses = 1, Offset = 0.2f, Coat = new Color(0.7f, 0.62f, 0.52f),
                       Way = p => { Road(p, "eastlink", null, true); Road(p, "center", (i, x, y) => i <= 3, true); } },

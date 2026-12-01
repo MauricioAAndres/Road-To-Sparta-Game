@@ -39,6 +39,8 @@ namespace Gladiator.Arena
             public bool Awake, Cleared, Ghost, Shown = true;
             /// <summary>Men fallen on a cart (Chapter1Carts): their post is the cart; they do not wait for a player to come near.</summary>
             public bool Raid;
+            /// <summary>Leaves alone who leaves it alone: coming near does not wake it, only a blow (the mercenaries).</summary>
+            public bool Neutral;
             public System.Action OnCleared;
             public string Site;        // the place it belongs to (it fills again with it)
             public float CalmUntil;    // just back home: coming near does not wake it at once
@@ -141,6 +143,7 @@ namespace Gladiator.Arena
             Fighter.AnyDied += c.OnDied;
             Weapon.SafetyY = Chapter1Places.Under - 60f; // the weapons dropped under the ground stay there
             MarkPatrols();
+            MarkWolves();
             Fighter.HitScale = (a, t) => t.GetComponent<Ghost>() != null && a.CurrentWeapon != null && a.CurrentWeapon.Stats == WeaponLibrary.PoseidonTrident ? GhostBane : 1f;
             if (Net != null) { c.hooked = Net; c.hooked.GameMessage += c.OnNet; }
             return c;
@@ -337,13 +340,13 @@ namespace Gladiator.Arena
         void Persians(string id)
         {
             Vector3 c = Chapter1Places.Marks[id];
-            int n = id == "pcamp2" || id == "pcamp5" ? 4 : 3;
+            int n = id == "pcamp2" || id == "pcamp5" || id == "pcamp7" ? 4 : 3;
             var g = Add(id, c, 18f, 9f);
             for (int k = 0; k < n; k++)
             {
                 float a = (k + 0.5f) / n * Mathf.PI * 2f + 0.4f;
                 Vector3 at = OnGround(c.x + Mathf.Cos(a) * 2.5f, c.z + Mathf.Sin(a) * 2.5f);
-                var f = boot.SpawnPersian(at, 1 + k % 2, k + (id == "pcamp3" ? 6 : id == "pcamp4" ? 12 : id == "pcamp5" ? 16 : 0), id == "pcamp3" && k == 0);
+                var f = boot.SpawnPersian(at, 1 + k % 2, k + (id == "pcamp3" ? 6 : id == "pcamp4" ? 12 : id == "pcamp5" ? 16 : id == "pcamp6" ? 50 : id == "pcamp7" ? 54 : id == "pcamp8" ? 58 : 0), id == "pcamp3" && k == 0);
                 Join(g, f, at, c - at);
                 sitters.Add(f);
             }
@@ -401,13 +404,13 @@ namespace Gladiator.Arena
         void SmallBandits(string id)
         {
             Vector3 c = Chapter1Places.Marks[id];
-            int n = id == "bcamp2" ? 4 : 3;
+            int n = id == "bcamp2" || id == "bcamp4" || id == "bcamp6" ? 4 : 3;
             var g = Add(id, c, 18f, 9f);
             for (int k = 0; k < n; k++)
             {
                 float a = (k + 0.5f) / n * Mathf.PI * 2f + 1.1f;
                 Vector3 at = OnGround(c.x + Mathf.Cos(a) * 2.5f, c.z + Mathf.Sin(a) * 2.5f);
-                var f = boot.SpawnBandit(at, k + (id == "bcamp2" ? 20 : 14), 2);
+                var f = boot.SpawnBandit(at, k + (id == "bcamp2" ? 20 : id == "bcamp3" ? 44 : id == "bcamp4" ? 48 : id == "bcamp5" ? 52 : id == "bcamp6" ? 56 : 14), 2);
                 Join(g, f, at, c - at);
                 sitters.Add(f);
             }
@@ -416,6 +419,109 @@ namespace Gladiator.Arena
             Debug.Log($"[CH1] a bandits' camp ({id}): {n} by the fire");
         }
 
+
+        /// <summary>Sellswords round their fire (3 or 4; the old refugees' camp, 5): neutral, they wake only when struck.</summary>
+        void Mercs(string id, Vector3 c, int n)
+        {
+            var g = Add(id, c, 0f, 0f);
+            g.Neutral = true;
+            for (int k = 0; k < n; k++)
+            {
+                float a = (k + 0.5f) / n * Mathf.PI * 2f + 0.7f;
+                Vector3 at = OnGround(c.x + Mathf.Cos(a) * 2.6f, c.z + Mathf.Sin(a) * 2.6f);
+                var f = boot.SpawnMercenary(at, k + id.Length * 3, 2);
+                Join(g, f, at, c - at);
+                if (k < n - 1) sitters.Add(f); // one stands watch
+            }
+            g.OnCleared = () => Say("MERCENARIOS ABATIDOS");
+            StartCoroutine(SitDown());
+            Debug.Log($"[CH1] mercenaries ({id}): {n}, neutral");
+        }
+
+        /// <summary>Two or three wolves about the land (the drawn plan's green crosses).</summary>
+        void WolfPack(int i)
+        {
+            Vector3 c = Chapter1Places.Marks["wolves" + i];
+            int n = i % 2 == 0 ? 3 : 2;
+            var g = Add("wolves" + i, c, 22f, 12f);
+            for (int k = 0; k < n; k++)
+            {
+                float a = k * 2.3f + i;
+                Vector3 at = OnGround(c.x + Mathf.Cos(a) * 2.2f, c.z + Mathf.Sin(a) * 2.2f);
+                var f = WolfBody.Spawn(boot, at, 20 + i * 3 + k, 1);
+                Join(g, f, at, new Vector3(Mathf.Cos(a + 1f), 0f, Mathf.Sin(a + 1f)));
+            }
+            Debug.Log($"[CH1] a pack of {n} wolves (wolves{i})");
+        }
+
+        /// <summary>The wolves' places: where each pack lies (on the ground, out of the water).</summary>
+        static void MarkWolves()
+        {
+            for (int i = 0; i < Chapter1Gen.WolfPacks.Length / 2; i++)
+            {
+                float x = Chapter1Gen.WorldX(Chapter1Gen.WolfPacks[i * 2]), z = Chapter1Gen.WorldZ(Chapter1Gen.WolfPacks[i * 2 + 1]);
+                // out of a stream's bed: the first dry spot round it
+                for (int r = 0; r < 6 && Chapter1Land.HeightAt(x, z) < 1.5f; r++) { x += 6f; z += 4f; }
+                Chapter1Places.Marks["wolves" + i] = OnGround(x, z, 0f);
+            }
+        }
+        public static int WolfPackCount => Chapter1Gen.WolfPacks.Length / 2;
+
+        /// <summary>Theban guards on the frontier wall: four before the shut gates, two at the foot of each watchtower.
+        /// Hostile: whoever comes near the wall is driven off.</summary>
+        void Thebans(string id)
+        {
+            var M = Chapter1Places.Marks;
+            var spots = new List<Vector3>();
+            for (int k = 0; k < 4; k++) if (M.TryGetValue(id + "_" + k, out var at)) spots.Add(at);
+            var g = Add(id, M[id], 24f, 12f);
+            Vector3 face = M.TryGetValue(id + "_face", out var fc) ? fc : Vector3.forward;
+            for (int k = 0; k < spots.Count; k++)
+            {
+                var f = boot.SpawnGreekFoe(spots[k], k + id.Length, 2);
+                f.DisplayName = id == "tgate" ? "Guardia de la puerta" : "Guardia tebano";
+                Join(g, f, spots[k], face);
+            }
+            g.OnCleared = () => Say(id == "tgate" ? "LOS GUARDIAS DE LA PUERTA HAN CAIDO. PERO LA PUERTA SIGUE CERRADA." : "GUARDIAS TEBANOS ABATIDOS");
+            Debug.Log($"[CH1] Theban guards ({id}): {spots.Count}");
+        }
+
+        // ------------------------------------------------------------------ the Persians in the village
+        public readonly List<Fighter> VillageRaiders = new List<Fighter>();
+        public int VillageDown { get; private set; }
+        public const int VillagePairs = 5;
+
+        void VillageRaid()
+        {
+            var M = Chapter1Places.Marks;
+            building = "village_raid"; // driven out, they do not come back
+            for (int k = 0; k < VillagePairs; k++)
+            {
+                if (!M.TryGetValue("vpa" + k, out var anchor)) continue;
+                var g = Add("vraid" + k, anchor, 14f, 7f);
+                Vector3 look = M["vpf" + k];
+                for (int j = 0; j < 2; j++)
+                {
+                    Vector3 at = M["vp" + (k * 2 + j)];
+                    var f = boot.SpawnPersian(at, 1 + (k + j) % 2, 62 + k * 2 + j);
+                    Join(g, f, at, look - at);
+                    VillageRaiders.Add(f);
+                    strikeAt[f] = look;
+                    strikeT[f] = Time.time + 0.4f + k * 0.41f + j * 0.8f;
+                }
+                g.OnCleared = VillagePairDown;
+            }
+            Debug.Log($"[CH1] the village: {VillageRaiders.Count} Persians in {VillagePairs} pairs, burning it");
+        }
+
+        void VillagePairDown()
+        {
+            foreach (var g in Groups) if (g.Id.StartsWith("vraid") && !g.Cleared) return;
+            Chapter1Quests.Instance?.Set("village_free");
+            Banner("LA ALDEA ES LIBRE", "VUELVE AL CAMPO DE REFUGIADOS: NICIAS DEBE SABERLO", new Color(1f, 0.8f, 0.25f), 4f);
+            Gladiator.Audio.AudioManager.Flat2D("horn_start", 0.35f);
+            Debug.Log("[CH1] the village is free");
+        }
         // ------------------------------------------------------------------ the Persians' patrols on the roads
         public class PatrolDef { public string Id, Road; public int From, To, Men; }
         /// <summary>3 or 4 Persians walking up and down a stretch of road (points of the drawing's road, from..to).</summary>
@@ -600,7 +706,7 @@ namespace Gladiator.Arena
         /// <summary>The raiders still at their work: they hack at the doors (and at the stalls, the boats).</summary>
         void Strike()
         {
-            foreach (var f in Raiders)
+            foreach (var list in new[] { Raiders, VillageRaiders }) foreach (var f in list)
             {
                 if (f == null || !f.IsAlive || !f.isActiveAndEnabled || !lives.TryGetValue(f, out var L) || !L.Idle || L.Back || L.G.Awake) continue;
                 if (!strikeT.TryGetValue(f, out float t) || Time.time < t) continue;
@@ -666,6 +772,7 @@ namespace Gladiator.Arena
         {
             if (f == player) return;
             if (Raiders.Contains(f)) { RaidersDown++; if (RaidersDown < Raiders.Count) Say("PERSAS ABATIDOS EN EL PUERTO: " + RaidersDown + " / " + Raiders.Count, 2.2f); }
+            if (VillageRaiders.Contains(f)) { VillageDown++; if (VillageDown < VillageRaiders.Count) Say("PERSAS ABATIDOS EN LA ALDEA: " + VillageDown + " / " + VillageRaiders.Count, 2.2f); }
             if (f.TeamId != player.TeamId && !Players().Contains(f) && (Chapter1Things.Instance == null || !Chapter1Things.Instance.Folk.Contains(f)))
             {
                 string site = null;
@@ -863,7 +970,7 @@ namespace Gladiator.Arena
                 if (L.Back || L.Idle)
                 {
                     // a player close by again, or a blow: back to the fight
-                    if ((toPlayer < Mathf.Max(10f, g.NearRange) && Nearest(L.Home) < Leash * 0.8f) || hurt)
+                    if ((!g.Neutral && toPlayer < Mathf.Max(10f, g.NearRange) && Nearest(L.Home) < Leash * 0.8f) || hurt)
                     {
                         L.Back = false; L.Idle = false; L.Best = 1e9f; L.NoGain = 0f;
                         hp[f] = f.Health.Current;
@@ -945,8 +1052,18 @@ namespace Gladiator.Arena
             var M = Chapter1Places.Marks;
             Site("ruins", SpawnRange, Ghosts);
             Site("bandits", SpawnRange, Bandits);
-            foreach (var id in new[] { "pcamp1", "pcamp2", "pcamp3", "pcamp4", "pcamp5" }) Site(id, SpawnRange - 15f, () => Persians(id));
-            foreach (var id in new[] { "bcamp1", "bcamp2" }) Site(id, SpawnRange - 15f, () => SmallBandits(id));
+            foreach (var pl in Chapter1Gen.Places)
+            {
+                string id = pl.Id;
+                if (id.StartsWith("pcamp")) Site(id, SpawnRange - 15f, () => Persians(id));
+                else if (id.StartsWith("bcamp")) Site(id, SpawnRange - 15f, () => SmallBandits(id));
+                else if (id.StartsWith("mcamp")) Site(id, SpawnRange - 15f, () => Mercs(id, M[id], id == "mcamp2" || id == "mcamp4" ? 4 : 3));
+            }
+            for (int i = 0; i < WolfPackCount; i++) { int w = i; Site("wolves" + w, SpawnRange - 15f, () => WolfPack(w)); }
+            Site("tgate", SpawnRange, () => Thebans("tgate"));
+            for (int i = 0; i < Chapter1Gen.WallTowers.Length / 2; i++) { string t = "wtower" + i; Site(t, SpawnRange - 25f, () => Thebans(t)); }
+            if (Chapter1Quests.Instance == null || !Chapter1Quests.Instance.Has("village_free")) Site("village", SpawnRange, VillageRaid);
+            if (Chapter1Village.Rebuilt && M.TryGetValue("refugees", out var rf)) Site("refugees", SpawnRange, () => Mercs("refugees", rf + new Vector3(8f, 0f, 6f), 5));
             foreach (var pd in PatrolDefs) Site(pd.Id, SpawnRange, () => SpawnPatrol(pd));
             if (Chapter1Quests.Instance == null || !Chapter1Quests.Instance.Has("port_free")) Site("port", SpawnRange, PortRaid);
             Strike();
@@ -977,12 +1094,12 @@ namespace Gladiator.Arena
                 if (!g.Awake)
                 {
                     bool close = Time.time >= g.CalmUntil;
-                    bool wake = close && g.WakeRange > 0f && near < g.WakeRange;
+                    bool wake = close && !g.Neutral && g.WakeRange > 0f && near < g.WakeRange;
                     foreach (var f in g.Foes)
                     {
                         if (f == null) continue;
                         if (!f.IsAlive || (hp.TryGetValue(f, out float h0) && f.Health.Current < h0 - 0.01f)) wake = true;
-                        if (close && g.NearRange > 0f && f.IsAlive && Nearest(f.transform.position) < g.NearRange) wake = true;
+                        if (close && !g.Neutral && g.NearRange > 0f && f.IsAlive && Nearest(f.transform.position) < g.NearRange) wake = true;
                     }
                     if (wake && near < 1e8f)
                     {

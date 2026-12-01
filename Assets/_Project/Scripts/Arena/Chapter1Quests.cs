@@ -38,8 +38,11 @@ namespace Gladiator.Arena
                 Steps = new[] { "VE AL ALTAR DE HERMES, JUNTO AL CAMINO DE LA MONTAÑA", "SIGUE EL RASTRO DE SANGRE", "BUSCA A LISIAS EN LA CUEVA", "VUELVE CON LOS CAZADORES" },
                 Facts = new[] { "altar", "cave_in", "body", "hunters_told" }, Where = new[] { "altar", null, "hunter_body", "hunters" } },
             new Quest { Id = "bandits", Title = "LOS BANDIDOS DE LA MONTAÑA", Given = "q_bandits",
-                Steps = new[] { "VE AL CAMPAMENTO DE LOS BANDIDOS, AL SUR DEL CAMINO DE LA MONTAÑA", "DERROTA A LYKOS, EL JEFE DE LOS BANDIDOS", "VUELVE AL CAMPO DE REFUGIADOS" },
-                Facts = new[] { "bandits_seen", "chief_down", "refugees_told" }, Where = new[] { "bandits", "bandits", "refugees" }, Kill = new[] { 0f, 75f, 0f } },
+                Steps = new[] { "VE AL CAMPAMENTO DE LOS BANDIDOS, AL SUR DEL CAMINO DE LA MONTAÑA", "DERROTA A LYKOS, EL JEFE DE LOS BANDIDOS", "VUELVE CON NICIAS Y LOS REFUGIADOS" },
+                Facts = new[] { "bandits_seen", "chief_down", "refugees_told" }, Where = new[] { "bandits", "bandits", "nicias" }, Kill = new[] { 0f, 75f, 0f } },
+            new Quest { Id = "village", Title = "LA ALDEA EN LLAMAS", Given = "q_village",
+                Steps = new[] { "EXPULSA A LOS PERSAS QUE ESTAN QUEMANDO LA ALDEA", "VUELVE AL CAMPO DE REFUGIADOS Y HABLA CON NICIAS", "HABLA CON NICIAS: VOLVED JUNTOS A LA ALDEA" },
+                Facts = new[] { "village_free", "village_told", "village_rebuilt" }, Where = new[] { "village", "nicias", "nicias" }, Ordered = true, Kill = new[] { 95f, 0f, 0f } },
             new Quest { Id = "port", Title = "EL PUERTO ATACADO", Given = "q_port",
                 Steps = new[] { "ELIMINA A LOS 12 PERSAS QUE ATACAN EL PUERTO PESQUERO", "HABLA CON EUMEO, EL ANCIANO DEL PUERTO" },
                 Facts = new[] { "port_free", "port_thanked" }, Where = new[] { "port", "port_elder" }, Kill = new[] { 95f, 0f } },
@@ -241,7 +244,7 @@ namespace Gladiator.Arena
                 var at = Objective();
                 if (at.HasValue) { hud.Compass.Target = at.Value; hud.Compass.TargetName = Tracked == "hunter" && Stage("hunter") == 3 ? "CAZADORES" : TargetName(); }
                 else if (Tracked != null) { hud.Compass.Target = null; }
-                else { hud.Compass.Target = Chapter1Places.ThebesGate; hud.Compass.TargetName = "TEBAS"; }
+                else { hud.Compass.Target = Chapter1Places.BoeotiaGate; hud.Compass.TargetName = "TEBAS"; }
             }
             if (hud != null && hud.Compass != null && (foesT -= Time.deltaTime) <= 0f) { foesT = 0.25f; FoesOnCompass(); }
             if (line != null) line.enabled = hud == null || !(hud.InfoOpen || GameHUD.ForceInfo || GameHUD.MapOpen);
@@ -269,7 +272,7 @@ namespace Gladiator.Arena
         string TargetName()
         {
             var q = ById(Tracked); int s = Stage(Tracked);
-            switch (q.Where[s]) { case "ruins": return "RUINAS"; case "crypt_door": return "FUERTE"; case "tomb": case "lord": return "TUMBA"; case "altar": return "ALTAR"; case "hunter_body": return "LISIAS"; case "bandits": return "BANDIDOS"; case "refugees": return "REFUGIADOS"; case "hunters": return "CAZADORES"; case "port": return "PUERTO"; case "port_elder": return "EUMEO"; case "statue_loot": return "ESTATUA"; case "artemis_pedestal": return "SANTUARIO"; case "priestess": return "SACERDOTISA"; }
+            switch (q.Where[s]) { case "ruins": return "RUINAS"; case "crypt_door": return "FUERTE"; case "tomb": case "lord": return "TUMBA"; case "altar": return "ALTAR"; case "hunter_body": return "LISIAS"; case "bandits": return "BANDIDOS"; case "refugees": return "REFUGIADOS"; case "nicias": return "NICIAS"; case "village": return "ALDEA"; case "hunters": return "CAZADORES"; case "port": return "PUERTO"; case "port_elder": return "EUMEO"; case "statue_loot": return "ESTATUA"; case "artemis_pedestal": return "SANTUARIO"; case "priestess": return "SACERDOTISA"; }
             return "";
         }
 
@@ -299,6 +302,12 @@ namespace Gladiator.Arena
                 {
                     if (!Has("q_artemis")) hud?.ShowMessage("EL SANTUARIO HA SIDO SAQUEADO. HABLA CON LA SACERDOTISA", 4.5f);
                     Set("sanctuary_seen");
+                }
+                // the village: burning (its people will tell)
+                if (!Has("village_seen") && M.TryGetValue("village", out var vl) && Flat(p, vl) < 120f)
+                {
+                    if (!Has("village_free")) hud?.Dialogue?.Say("LA ALDEA ARDE", "LOS PERSAS LA ESTAN SAQUEANDO. SU GENTE HUYO AL CAMPO DE REFUGIADOS.", 5f);
+                    Set("village_seen");
                 }
                 // the port: shouts from it as one comes near (while the Persians are there)
                 if (!Has("q_port") && M.TryGetValue("port", out var pt) && Flat(p, pt) < 130f)

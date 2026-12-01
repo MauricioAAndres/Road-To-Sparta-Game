@@ -65,10 +65,34 @@ namespace Gladiator.Arena
             P("pcamp5", "", 480, 612, 6, float.NaN, false),
             P("bcamp1", "", 297, 302, 6, float.NaN, false),
             P("bcamp2", "", 425, 596, 6, float.NaN, false),
+            // the small camps of the drawn plan: neutral mercenaries (black), more bandits (orange), more Persians (red)
+            P("mcamp1", "", 738, 257, 6, float.NaN, false),
+            P("mcamp2", "", 559, 369, 6, float.NaN, false),
+            P("mcamp3", "", 916, 298, 6, float.NaN, false),
+            P("mcamp4", "", 814, 428, 6, float.NaN, false),
+            P("bcamp3", "", 735, 330, 6, float.NaN, false),
+            P("bcamp4", "", 694, 378, 6, float.NaN, false),
+            P("bcamp5", "", 431, 439, 6, float.NaN, false),
+            P("bcamp6", "", 878, 505, 6, float.NaN, false),
+            P("pcamp6", "", 848, 343, 6, float.NaN, false),
+            P("pcamp7", "", 965, 402, 6, float.NaN, false),
+            P("pcamp8", "", 786, 464, 6, float.NaN, false),
             P("mesa2", "", 505, 352, 6, 74, false),
             // the hunters' camp by the mountain road, under the pass; and the altar of Hermes where the old cave path began
             P("hunters", "CAMPAMENTO DE CAZADORES", HuntersX, HuntersY, 5, float.NaN),
             P("altar", "ALTAR DE HERMES", AltarX, AltarY, 2.5f, float.NaN),
+        };
+
+        /// <summary>The frontier wall of Boeotia (pixels): from the mountains in the west, through the gates, down to
+        /// the sea. The gates' own towers close the gap between 584 and 592.</summary>
+        public static readonly float[] WallPts = { 8,630, 120,629, 231,628, 330,629, 431,628, 500,622, 559,617, 584.3f,616, 591.7f,616, 609,617, 680,618, 738,619, 820,616, 889,614, 960,612, 1086,610 };
+        /// <summary>The watchtowers on it: two west, two by the gates, two east.</summary>
+        public static readonly float[] WallTowers = { 231,628, 431,628, 559,617, 609,617, 738,619, 1052,610 };
+        /// <summary>Wolves about the land, two or three in a pack (pixels).</summary>
+        public static readonly float[] WolfPacks =
+        {
+            264,187, 326,200, 190,225, 404,237, 499,214, 681,209, 763,195, 852,197, 217,314, 263,354, 513,324, 814,282, 196,409,
+            300,423, 513,436, 640,427, 733,430, 872,416, 284,471, 202,516, 700,519, 182,591, 493,560, 659,577, 874,553,
         };
 
         public class Road
@@ -286,6 +310,19 @@ namespace Gladiator.Arena
         }
         static float Sq(float v) => v * v;
 
+        /// <summary>How far a point is from the frontier wall (pixels).</summary>
+        public static float WallDist(float px, float py)
+        {
+            float best = 1e9f;
+            for (int k = 2; k < WallPts.Length; k += 2)
+            {
+                float ax = WallPts[k - 2], ay = WallPts[k - 1], bx = WallPts[k], by = WallPts[k + 1], dx = bx - ax, dy = by - ay;
+                float t = Math.Max(0f, Math.Min(1f, ((px - ax) * dx + (py - ay) * dy) / Math.Max(1e-4f, dx * dx + dy * dy)));
+                best = Math.Min(best, (float)Math.Sqrt(Sq(px - ax - dx * t) + Sq(py - ay - dy * t)));
+            }
+            return best;
+        }
+
         // ------------------------------------------------------------------ the land
         public static Land Make()
         {
@@ -362,7 +399,7 @@ namespace Gladiator.Arena
             // the fords and the beds again where a road filled them
             foreach (var s in Streams) Ford(L, s);
             // the camps level again where a road's cut reached into them (their tents stand on flat ground)
-            foreach (var p in Places) if (p.Id.StartsWith("pcamp") || p.Id.StartsWith("bcamp") || p.Id == "hunters" || p.Id == "altar") Flatten(L, p);
+            foreach (var p in Places) if (p.Id.StartsWith("pcamp") || p.Id.StartsWith("bcamp") || p.Id.StartsWith("mcamp") || p.Id == "hunters" || p.Id == "altar") Flatten(L, p);
             Plant(L);
             FallsRocks(L);
             Paint(L);
@@ -589,7 +626,7 @@ namespace Gladiator.Arena
                     if (clear < w + 8f) { float s = Math.Max(0f, clear - 8f) / w; if (s < 0.35f) continue; t *= s; w *= s; }
                     bool camp = false;
                     foreach (var p in Places) if (!p.Id.StartsWith("look") && !p.Id.StartsWith("mesa") && Math.Sqrt(Sq(px - p.X) + Sq(py - p.Y)) * Cell < p.R * Cell * (p.Id == "thebes" ? 1f : 0.86f) + w) camp = true;
-                    if (camp) continue;
+                    if (camp || WallDist(px, py) < w / Cell + 3f) continue;
                     L.Rocks.Add(new Rock { X = WorldX(px), Z = WorldZ(py), Y = L.At(px, py), R = w, Tall = t, Yaw = R(0f, 360f), Seed = rng.Next() });
                 }
             }
@@ -598,7 +635,7 @@ namespace Gladiator.Arena
             {
                 float px = R(PX0 + 6, PX0 + W - 6), py = R(PY0 + 6, PY0 + H - 6);
                 if (R(0f, 1f) > 0.15f + Wild(px, py)) continue;
-                if (CoastX(py) - px < 4f || L.At(px, py) < 1f || NearPlace(px, py, 1f)) continue;
+                if (CoastX(py) - px < 4f || L.At(px, py) < 1f || NearPlace(px, py, 1f) || WallDist(px, py) < 4f) continue;
                 float t = R(1.2f, 4f), w = t * R(0.6f, 0.9f);
                 if (Math.Min(L.Sample(L.RoadDist, px, py), L.Sample(L.TrailDist, px, py)) < w + 5f || L.Sample(L.HiddenDist, px, py) < w + 2f) continue;
                 L.Rocks.Add(new Rock { X = WorldX(px), Z = WorldZ(py), Y = L.At(px, py), R = w, Tall = t, Yaw = R(0f, 360f), Seed = rng.Next() });
@@ -612,6 +649,7 @@ namespace Gladiator.Arena
                 if (L.Slope(px, py) > (kind == 0 ? 0.95f : 0.7f)) return;
                 float road = Math.Min(L.Sample(L.RoadDist, px, py), L.Sample(L.TrailDist, px, py));
                 if (Sq(px - FallsX) + Sq(py - FallsY) < 7.5f * 7.5f) return; // the cliff of the fall is bare
+                if (WallDist(px, py) < 3.5f) return; // the wall stands in the open
                 if (road < (kind == 3 ? 5f : 8f) || L.Sample(L.HiddenDist, px, py) < (kind == 3 ? 1.5f : 3.5f) || L.Sample(L.StreamDist, px, py) < 7f || NearPlace(px, py, kind == 3 ? 0.5f : 1.5f)) return;
                 L.Trees.Add(new Tree { Kind = kind, X = WorldX(px), Z = WorldZ(py), Y = y, Size = size, Yaw = R(0f, 360f) });
             }

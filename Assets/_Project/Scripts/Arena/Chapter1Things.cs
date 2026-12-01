@@ -62,7 +62,7 @@ namespace Gladiator.Arena
             foreach (var m in Chapter1Places.Folk)
             {
                 Fighter f;
-                if (m.Kind == "hunter" || m.Kind == "refugee" || m.Kind == "fisher" || m.Kind == "priestess" || m.Kind == "acolyte") f = Civilian(m.Name, m.Kind, 6100 + k * 37, m.At, Quaternion.LookRotation(m.Face));
+                if (m.Kind == "hunter" || m.Kind == "refugee" || m.Kind == "villager" || m.Kind == "fisher" || m.Kind == "priestess" || m.Kind == "acolyte") f = Civilian(m.Name, m.Kind, 6100 + k * 37, m.At, Quaternion.LookRotation(m.Face));
                 else
                 {
                     var look = Prologue.SpartanLook(m.Name, 6100 + k * 37);
@@ -76,7 +76,7 @@ namespace Gladiator.Arena
                 f.Harmless = true; f.Spectator = true;
                 Folk.Add(f);
                 kinds[f] = m.Kind ?? "spartan";
-                if (m.Kind == "fisher") f.gameObject.SetActive(false); // hidden in their houses while the Persians are in the port
+                if (m.Kind == "fisher" || m.Kind == "villager") f.gameObject.SetActive(false); // hidden in their houses while the Persians are in the port (the villagers: in the refugees' camp till they go home)
                 k++;
             }
             // Lysias, lying at the back of the wolves' cave
@@ -96,7 +96,7 @@ namespace Gladiator.Arena
             var a = Gladiator.Character.CharacterAppearance.Random(new System.Random(seed), false);
             a.Name = name;
             a.Helmet = false;
-            bool woman = ((kind == "refugee" || kind == "fisher") && name.EndsWith("a")) || kind == "priestess" || kind == "acolyte";
+            bool woman = ((kind == "refugee" || kind == "fisher" || kind == "villager") && name.EndsWith("a")) || kind == "priestess" || kind == "acolyte" || name.StartsWith("Dorcas") || name == "Eunice" || name == "Filis";
             a.Femininity = woman ? 1f : 0f;
             if (kind == "hunter") { a.Outfit = 1; a.Shirt = 2; a.ClothOverride = new Color(0.36f, 0.38f, 0.22f) * (0.85f + 0.05f * (seed % 4)); a.Beard = 2 + (seed & 1); }
             else if (kind == "priestess" || kind == "acolyte") { a.Outfit = 2; a.Shirt = 1; a.ClothOverride = kind == "priestess" ? new Color(0.93f, 0.91f, 0.86f) : new Color(0.86f, 0.6f, 0.22f); a.HairColor = kind == "priestess" ? 3 : seed % 3; }
@@ -120,6 +120,8 @@ namespace Gladiator.Arena
                 var f = Folk[i]; if (f == null) continue;
                 var m = Chapter1Places.Folk[i];
                 if (m.Kind == "fisher" && !portOut) continue; // still hiding (or coming out)
+                if (m.Kind == "villager" && !Chapter1Village.Rebuilt) { if (f.gameObject.activeSelf) f.gameObject.SetActive(false); continue; } // still in the refugees' camp
+                if (m.Kind == "refugee" && Chapter1Village.Rebuilt) { if (f.gameObject.activeSelf) f.gameObject.SetActive(false); continue; }  // gone home to the village
                 float d = 1e9f; foreach (var p in pts) { Vector3 q = p - m.At; q.y = 0f; d = Mathf.Min(d, q.magnitude); }
                 bool on = f.gameObject.activeSelf;
                 if (on && d > 190f) f.gameObject.SetActive(false);
@@ -208,7 +210,7 @@ namespace Gladiator.Arena
         {
             if (player == null || hud == null) return;
             if (Body != null && !Body.KnockedOut) Body.KnockDown(Vector3.forward, 1e5f);
-            if ((nearT -= Time.deltaTime) <= 0f) { nearT = 0.5f; Stream(); Port(); Sanctuary(); Trident(); }
+            if ((nearT -= Time.deltaTime) <= 0f) { nearT = 0.5f; Stream(); Port(); Sanctuary(); Trident(); Elders(); }
             var n = Net;
             if (n != hooked) { if (hooked != null) hooked.GameMessage -= OnNet; hooked = n; if (n != null) n.GameMessage += OnNet; }
             KeepTalk();
@@ -444,6 +446,8 @@ namespace Gladiator.Arena
                     else say = new[] { Pick(man, Q.Done("hunter") ? HunterAfter : HunterWait) };
                     break;
                 case "refugee":
+                case "villager":
+                    if (IsNicias(man) && NiciasTopic() != null) return NiciasAnswer(man);
                     if (Q == null) { say = new[] { Pick(man, RefugeeAsk) }; break; }
                     if (Q.Stage("bandits") == 2) { say = new[] { "¿LYKOS HA MUERTO? ¡LOS DIOSES TE BENDIGAN, ESPARTANO!", "PODREMOS VOLVER A NUESTRAS CASAS. CONTAREMOS A NUESTROS HIJOS LO QUE HICISTE." }; Q.Set("refugees_told"); }
                     else if (Q.Done("bandits")) say = Chat(man, RefugeeAfter);
@@ -490,6 +494,158 @@ namespace Gladiator.Arena
         }
         Coroutine talking;
 
+        // ------------------------------------------------------------------ the village (Nicias, Dorcas)
+        static readonly string[] VillageAsk =
+        {
+            "NUESTRA ALDEA, ESPARTANO... LOS PERSAS LLEGARON AL ALBA. NOS ECHARON DE NUESTRAS CASAS Y LES PRENDIERON FUEGO.",
+            "SIGUEN ALLI, SAQUEANDO LO POCO QUE QUEDA. LA ALDEA ESTA AL ESTE, CRUZANDO EL CAMINO DE LAS COLINAS. ECHALOS, TE LO RUEGO, Y VOLVEREMOS A LEVANTARLA.",
+        };
+        static readonly string[] VillageWait =
+        {
+            "DESDE AQUI SE VE EL HUMO. CADA HORA QUE PASA ARDE OTRA CASA.",
+            "SON MUCHOS, ESPARTANO. NO TE CONFIES: VAN DE DOS EN DOS, ROMPIENDO PUERTAS.",
+            "LA ALDEA ESTA AL ESTE DE AQUI, SIGUIENDO EL CAMINO QUE CRUZA LAS COLINAS.",
+        };
+        static readonly string[] VillagerLines =
+        {
+            "TODAVIA HUELE A HUMO, PERO LAS CASAS SIGUEN EN PIE.",
+            "MI HIJO DORMIRA ESTA NOCHE BAJO SU TECHO. GRACIAS, ESPARTANO.",
+            "EL POZO ESTA LIMPIO Y LOS CAMPOS ESPERAN. SALDREMOS ADELANTE.",
+            "SI VUELVEN LOS PERSAS, ESTA VEZ NO NOS ENCONTRARAN DURMIENDO.",
+        };
+
+        static bool IsNicias(Fighter man) => man != null && man.DisplayName.StartsWith("Nicias");
+        static bool IsMerchant(Fighter man) => man != null && man.DisplayName.StartsWith("Dorcas");
+
+        /// <summary>What the player can bring up with Nicias about the village (null: nothing left).</summary>
+        static string NiciasTopic()
+        {
+            var Q = Chapter1Quests.Instance;
+            if (Q == null || Q.Done("village")) return null;
+            if (!Q.Has("q_village")) return Q.Has("village_free") ? "HE ECHADO A LOS PERSAS DE VUESTRA ALDEA." : "¿QUE LE HA PASADO A VUESTRA ALDEA?";
+            switch (Q.Stage("village")) { case 0: return "SOBRE VUESTRA ALDEA..."; case 1: return "LA ALDEA ESTA LIBRE, NICIAS."; case 2: return "VAMOS A LA ALDEA."; }
+            return null;
+        }
+
+        string[] NiciasAnswer(Fighter man)
+        {
+            var Q = Chapter1Quests.Instance;
+            if (!Q.Has("q_village"))
+            {
+                Q.Set("q_village");
+                if (!Q.Has("village_free")) return VillageAsk;
+                Q.Set("village_told");
+                return new[] { "¿LOS PERSAS SE HAN IDO DE LA ALDEA? ¿LOS ECHASTE TU, ESPARTANO?", "¡LOS DIOSES TE ENVIAN! VOLVAMOS: AYUDANOS A LEVANTAR LO QUE QUEMARON." };
+            }
+            switch (Q.Stage("village"))
+            {
+                case 0: return new[] { Pick(man, VillageWait) };
+                case 1:
+                    Q.Set("village_told");
+                    return new[] { "¿LIBRE? ¿DE VERDAD SE HAN IDO?... ¡GENTE, RECOGED LAS COSAS: VOLVEMOS A CASA!", "ACOMPAÑANOS, ESPARTANO. CONTIGO A NUESTRO LADO NADIE SE ATREVERA A CORTARNOS EL PASO." };
+                case 2:
+                    if (Chapter1Village.Instance != null && !Chapter1Village.Instance.InScene) StartCoroutine(HomeScene());
+                    return null;
+            }
+            return new[] { Pick(man, VillagerLines) };
+        }
+
+        /// <summary>Back to the village with its people (the cut), then the elder's thanks and the reward.</summary>
+        IEnumerator HomeScene()
+        {
+            busy = true;
+            ChoiceMenu.Instance?.Close();
+            talkWith = null;
+            yield return Chapter1Village.Instance.GoHome();
+            busy = false;
+            Fighter nic = null;
+            for (int i = 0; i < Folk.Count && i < Chapter1Places.Folk.Count; i++) if (Chapter1Places.Folk[i].Kind == "villager" && IsNicias(Folk[i])) nic = Folk[i];
+            Chapter1Loot.Drachmas += Chapter1Village.Reward;
+            Chapter1Saver.Instance?.Save();
+            if (nic != null) { Vector3 to = player.transform.position - nic.transform.position; to.y = 0f; if (to.sqrMagnitude > 0.01f) nic.SetFacing(to); }
+            hud?.ShowMessage("RECIBES " + Chapter1Village.Reward + " DRACMAS (TIENES " + Chapter1Loot.Drachmas + ")", 3.5f);
+            yield return Speak(nic != null ? nic.DisplayName.ToUpperInvariant() : "NICIAS", new[]
+            {
+                "MIRA, ESPARTANO: EL HUMO SE HA IDO Y LAS CASAS VUELVEN A TENER TEJADO. NUNCA PODREMOS PAGARTE LO QUE HAS HECHO.",
+                "TOMA ESTAS " + Chapter1Village.Reward + " DRACMAS: ES LO QUE PUDIMOS SALVAR. Y DORCAS VUELVE A ABRIR SU PUESTO EN LA PLAZA: COMPRALE LO QUE NECESITES.",
+            });
+            Debug.Log($"[CH1] the village: Nicias thanked the Spartan, {Chapter1Village.Reward} drachmas (now {Chapter1Loot.Drachmas})");
+        }
+
+        /// <summary>The villagers at home (the cut): out of the refugees' camp, at their doors and the market.</summary>
+        public void VillageHome()
+        {
+            for (int i = 0; i < Folk.Count && i < Chapter1Places.Folk.Count; i++)
+            {
+                var m = Chapter1Places.Folk[i]; var f = Folk[i];
+                if (f == null) continue;
+                if (m.Kind == "refugee") { if (f.InActivity) f.StopActivity(); f.gameObject.SetActive(false); }
+                else if (m.Kind == "villager")
+                {
+                    f.Controller.enabled = false; f.transform.SetPositionAndRotation(m.At, Quaternion.LookRotation(m.Face)); f.Controller.enabled = true;
+                    f.gameObject.SetActive(true);
+                }
+            }
+        }
+
+        /// <summary>Where Nicias is now (the refugees' camp, or the village), for the compass.</summary>
+        void Elders()
+        {
+            foreach (var f in Folk)
+                if (f != null && f.gameObject.activeInHierarchy && IsNicias(f)) { Chapter1Places.Marks["nicias"] = f.transform.position; return; }
+            if (!Chapter1Places.Marks.ContainsKey("nicias") || Chapter1Village.Rebuilt)
+                Chapter1Places.Marks["nicias"] = Chapter1Village.Rebuilt && Chapter1Places.Marks.TryGetValue("village_elder", out var e) ? e : Chapter1Places.Spot("refugees");
+        }
+
+        /// <summary>What Dorcas sells: what one buys is his at once (a weapon at his feet).</summary>
+        public static readonly (string label, string id, int price)[] Wares =
+        {
+            ("POCION DE VIDA", "potion", 25), ("VENDAJE", "bandage", 10), ("PAN, QUESO Y VINO", "food", 4),
+            ("ARCO DE CAZA", "arco", 40), ("KOPIS", "kopis", 45), ("VENABLO", "venablo", 30),
+        };
+
+        void Trade(Fighter man, string said)
+        {
+            talkWith = man;
+            var opts = new List<ChoiceMenu.Option>();
+            foreach (var w in Wares)
+            {
+                var ware = w;
+                if ((ware.id == "arco" || ware.id == "kopis" || ware.id == "venablo") && WeaponLibrary.ByName(ware.id) == null) continue;
+                opts.Add(new ChoiceMenu.Option { Label = ware.label + " - " + ware.price + " DRACMAS", OnChoose = () => Trade(man, Buy(ware.id, ware.label, ware.price)) });
+            }
+            opts.Add(new ChoiceMenu.Option { Label = "NADA MAS, GRACIAS.", OnChoose = () => Converse(man, "VUELVE CUANDO QUIERAS, ESPARTANO.") });
+            ChoiceMenu.Ensure().Open(man.DisplayName.ToUpperInvariant() + "   (TIENES " + Chapter1Loot.Drachmas + " DRACMAS)", opts, () => Converse(man, "VUELVE CUANDO QUIERAS, ESPARTANO."), said);
+        }
+
+        /// <summary>Buys one of Dorcas' wares (public for the tests): what she says.</summary>
+        public string Buy(string id, string label, int price)
+        {
+            if (Chapter1Loot.Drachmas < price) return "NO TE ALCANZA, ESPARTANO. TE FALTAN " + (price - Chapter1Loot.Drachmas) + " DRACMAS.";
+            switch (id)
+            {
+                case "potion": Supplies.Potions++; break;
+                case "bandage": Supplies.Bandages++; break;
+                case "food": player.Health.Heal(player.Health.Max * 0.25f); break;
+                default:
+                {
+                    var ws = WeaponLibrary.ByName(id);
+                    if (ws == null) return "ESO YA NO LO TENGO.";
+                    var w = WeaponFactory.Create(ws);
+                    w.transform.position = player.transform.position + player.transform.forward * 0.8f + Vector3.up * 0.4f;
+                    w.transform.rotation = Quaternion.LookRotation(player.transform.right, Vector3.up);
+                    w.gameObject.SetActive(true);
+                    w.Drop(Vector3.zero);
+                    break;
+                }
+            }
+            Chapter1Loot.Drachmas -= price;
+            Bought++;
+            Debug.Log($"[CH1] bought {label} for {price} drachmas (left {Chapter1Loot.Drachmas})");
+            return id == "food" ? "BUEN PROVECHO. (RECUPERAS FUERZAS)" : id == "potion" || id == "bandage" ? "AQUI TIENES: " + label + ". (" + Supplies.PotionLabel + ", " + Supplies.BandageLabel + ")" : "AHI LO TIENES, A TUS PIES: " + label + ".";
+        }
+        public int Bought { get; private set; }
+
         // ------------------------------------------------------------------ the conversation (a menu of things to say)
         Fighter talkWith;
         float talkHp;
@@ -525,6 +681,7 @@ namespace Gladiator.Arena
                 if (say == null) { talkWith = null; return; } // a scene of its own (the rite, the thanks, the trident given back)
                 Converse(man, string.Join(" ", say));
             } });
+            if (IsMerchant(man) && Chapter1Village.Rebuilt) opts.Insert(0, new ChoiceMenu.Option { Label = "¿QUE VENDES?", OnChoose = () => Trade(man, "MIRA LO QUE TENGO.") });
             opts.Add(new ChoiceMenu.Option { Label = "¿HAY ALGUN RUMOR?", OnChoose = () => Converse(man, Rumor(man)) });
             opts.Add(new ChoiceMenu.Option { Label = "¿QUE SABES DE LOS BANDIDOS?", OnChoose = () => Converse(man, AboutBandits(man)) });
             opts.Add(new ChoiceMenu.Option { Label = "¿QUE SABES DE LOS PERSAS?", OnChoose = () => Converse(man, AboutPersians()) });
@@ -578,6 +735,7 @@ namespace Gladiator.Arena
             switch (kind)
             {
                 case "hunter": return Q != null && Q.Done("hunter") ? "ESPARTANO. GRACIAS OTRA VEZ POR LO DE LISIAS." : Q != null && Q.Has("q_hunter") ? "¿HAS SABIDO ALGO DE LISIAS?" : "ESPARTANO... ¿TIENES UN MOMENTO?";
+                case "villager": return IsMerchant(man) ? "¿VIENES A COMPRAR, ESPARTANO? TENGO DE TODO UN POCO." : "¡BIENVENIDO A NUESTRA ALDEA, ESPARTANO! GRACIAS A TI TENEMOS TECHO.";
                 case "refugee": return Q != null && Q.Done("bandits") ? "¡EL ESPARTANO QUE NOS LIBRO DE LYKOS! BIENVENIDO." : "QUE LOS DIOSES TE GUARDEN, FORASTERO. AQUI NO NOS QUEDA NADA QUE OFRECERTE.";
                 case "priestess": return "LA PAZ DE ARTEMISA SEA CONTIGO, ESPARTANO.";
                 case "acolyte": return "BIENVENIDO AL SANTUARIO DE LA CAZADORA.";
@@ -595,7 +753,10 @@ namespace Gladiator.Arena
             switch (kind)
             {
                 case "hunter": return !Q.Has("q_hunter") ? "PARECES PREOCUPADO. ¿QUE OCURRE?" : Q.Stage("hunter") == 3 ? "HE ENCONTRADO A LISIAS..." : Q.Done("hunter") ? null : "SOBRE LISIAS...";
-                case "refugee": return Q.Stage("bandits") == 2 ? "LYKOS HA MUERTO." : Q.Done("bandits") ? null : !Q.Has("q_bandits") ? "¿QUE OS HA PASADO?" : "SOBRE LOS BANDIDOS DE LYKOS...";
+                case "villager":
+                case "refugee":
+                    if (IsNicias(man) && NiciasTopic() != null) return NiciasTopic();
+                    return Q.Stage("bandits") == 2 ? "LYKOS HA MUERTO." : Q.Done("bandits") ? null : !Q.Has("q_bandits") ? "¿QUE OS HA PASADO?" : "SOBRE LOS BANDIDOS DE LYKOS...";
                 case "priestess":
                     if (!Q.Has("q_artemis")) return "¿QUE HA PASADO EN EL SANTUARIO?";
                     switch (Q.Stage("artemis")) { case 0: return "SOBRE LA ESTATUA DE LA DIOSA..."; case 1: return "HE TRAIDO LA ESTATUA."; case 2: return "¿Y LA CABEZA DE LA DIOSA?"; case 3: return "HE ENCONTRADO SU CABEZA."; case 4: return "ESTOY LISTO PARA EL RITO."; }
@@ -624,6 +785,8 @@ namespace Gladiator.Arena
             if (!Q.Has("q_bandits")) l.Add("LOS REFUGIADOS ESTAN DESESPERADOS POR CULPA DE UNOS BANDIDOS. " + Way(man, "SU CAMPO", Chapter1Places.Spot("refugees")));
             if (!Q.Has("q_artemis")) l.Add("LA SACERDOTISA DE ARTEMISA NECESITA A ALGUIEN VALIENTE. " + Way(man, "EL SANTUARIO", Chapter1Places.Spot("sanctuary")));
             if (!Q.Has("q_port")) l.Add("DICEN QUE EN EL PUERTO PESQUERO PIDEN AYUDA A GRITOS. " + Way(man, "EL PUERTO", Chapter1Places.Spot("port")));
+            if (!Q.Has("q_village")) l.Add("LOS PERSAS HAN QUEMADO LA ALDEA. SU GENTE ESTA EN EL CAMPO DE REFUGIADOS: HABLA CON NICIAS, SU ANCIANO. " + Way(man, "EL CAMPO", Chapter1Places.Spot("refugees")));
+            if (Q.Stage("village") == 1 || Q.Stage("village") == 2) l.Add("NICIAS QUERIA VOLVER A LA ALDEA CONTIGO. ESTA EN EL CAMPO DE REFUGIADOS.");
             if (Q.Has("port_thanked") && !Q.Has("q_trident")) l.Add("EUMEO, EL ANCIANO DEL PUERTO, QUERIA HABLAR CONTIGO OTRA VEZ.");
             if (l.Count == 0) return "NO, NADA. YA HAS HECHO MUCHO POR ESTA TIERRA. TU CAMINO LLEVA A TEBAS, MENSAJERO.";
             return l[Random.Range(0, l.Count)];
@@ -676,6 +839,7 @@ namespace Gladiator.Arena
             switch (kind)
             {
                 case "hunter": return Q != null && Q.Done("hunter") ? HunterAfter : HunterWait;
+                case "villager": return VillagerLines;
                 case "refugee": return Q != null && Q.Done("bandits") ? RefugeeAfter : RefugeeAsk;
                 case "priestess": return Q != null && Q.Done("artemis") ? PriestessAfter : PriestessWait;
                 case "acolyte": return Q != null && Q.Done("artemis") ? PriestessAfter : AcolyteLines;
@@ -723,6 +887,8 @@ namespace Gladiator.Arena
             var l = new List<string>();
             var Q = Chapter1Quests.Instance; if (Q == null) return l;
             if (!Q.Has("q_port")) l.Add("LOS PESCADORES DEL PUERTO PIDEN AYUDA: LOS PERSAS HAN CAIDO SOBRE SUS CASAS.");
+            if (!Q.Has("q_village")) l.Add("LOS PERSAS HAN TOMADO LA ALDEA Y LA ESTAN QUEMANDO. SUS VECINOS HUYERON AL CAMPO DE REFUGIADOS.");
+            if (Chapter1Village.Rebuilt) l.Add("EN EL VIEJO CAMPO DE REFUGIADOS AHORA ACAMPAN MERCENARIOS. NO BUSCAN PELEA... SALVO QUE SE LA BUSQUEN.");
             if (!Q.Has("q_artemis")) l.Add("LA SACERDOTISA DEL SANTUARIO DE ARTEMISA BUSCA A ALGUIEN VALIENTE: LOS PERSAS LE ROBARON ALGO MUY QUERIDO.");
             if (Q.Has("q_artemis") && !Q.Has("head_found")) l.Add("VIERON A UNOS BANDIDOS SUBIR ALGO ENVUELTO EN UN TRAPO A LO MAS ALTO DE LA TORRE DEL ACANTILADO. ALGO PESADO, COMO DE PIEDRA.");
             if (!Q.Has("tower2_open")) l.Add("LA TORRE DEL ACANTILADO ESTA ATRANCADA POR DENTRO. LOS VIEJOS DICEN QUE BAJO LA TORRE VIGIA HAY UNA ESCALERA A UNAS CATACUMBAS QUE LLEGAN HASTA ELLA.");
@@ -1248,7 +1414,9 @@ namespace Gladiator.Arena
             var homes = Chapter1Places.PortHomes;
             if (homes.Count == 0 || player == null) return;
             Vector3 p = player.transform.position;
-            if (Chapter1Places.Marks.TryGetValue("port", out var port) && (new Vector3(p.x - port.x, 0f, p.z - port.z)).sqrMagnitude > 120f * 120f)
+            bool nearPort = !Chapter1Places.Marks.TryGetValue("port", out var port) || (new Vector3(p.x - port.x, 0f, p.z - port.z)).sqrMagnitude < 120f * 120f;
+            bool nearVillage = Chapter1Places.Marks.TryGetValue("village", out var vil) && (new Vector3(p.x - vil.x, 0f, p.z - vil.z)).sqrMagnitude < 110f * 110f;
+            if (!nearPort && !nearVillage)
             { if (homeIn != null) { homeIn.ShowUpper(true); homeIn.SetLights(false); homeIn = null; } return; }
             Gladiator.Town.HouseInterior inside = null;
             foreach (var h in homes)

@@ -86,13 +86,14 @@ namespace Gladiator.Arena
             {
                 hud.Compass.gameObject.SetActive(true);
                 hud.Compass.Viewer = Camera.main != null ? Camera.main.transform : null;
-                hud.Compass.Target = Chapter1Places.ThebesGate;
+                hud.Compass.Target = Chapter1Places.BoeotiaGate;
                 hud.Compass.TargetName = "TEBAS";
             }
             Chapter1Foes.Attach(gameObject, GetComponent<ArenaBootstrap>(), p, h);
             Chapter1Roads.Attach(gameObject, p); // the bridges first: the carts go over them
             Chapter1Carts.Attach(gameObject, p);
             Chapter1Things.Attach(gameObject, p, h, Net != null);
+            Chapter1Village.Attach(gameObject, p, h);
             Chapter1Quests.Attach(gameObject, p, h);
             Chapter1Map.Attach(gameObject, h);
             // a fallen hoplite lies there: E to come back at his last resting place (together: a companion can raise him)
@@ -257,9 +258,9 @@ namespace Gladiator.Arena
 
         void Gate(Vector3 p)
         {
-            Vector3 g = Chapter1Places.ThebesGate + new Vector3(0f, 0f, 6f), d = p - g; d.y = 0f;
+            Vector3 g = Chapter1Places.BoeotiaGate, d = p - g; d.y = 0f; // (the frontier wall is shut: the chapter ends before its gates)
             bool near = d.magnitude < 9f && player.IsAlive;
-            if (hud != null && near != gate) { gate = near; hud.PromptOverride = near ? (GameInput.UsingGamepad ? "(A) " : "[E] ") + "LAS PUERTAS DE TEBAS: TERMINAR EL CAPITULO I" : null; }
+            if (hud != null && near != gate) { gate = near; hud.PromptOverride = near ? (GameInput.UsingGamepad ? "(A) " : "[E] ") + "LAS PUERTAS DE BEOCIA: TERMINAR EL CAPITULO I" : null; }
             if (near && !leaving && GameInput.InteractPressed && !GameInput.Paused)
             {
                 leaving = true;
@@ -1417,6 +1418,161 @@ namespace Gladiator.Arena
         /// <summary>"-ch1roads": the healing kit (1 potion and 2 bandages at the start, what each heals, the chests'
         /// odds), the new camps of the mountain road (Persians and bandits, 3 or 4 each), the Persian patrols walking
         /// their roads, and the carts going up and down.</summary>
+        /// <summary>"-ch1village": the burning village and its quest (Nicias, the Persians, the cut, the reward), Dorcas'
+        /// market, the mercenaries (neutral), the wolves, the frontier wall (its gates shut, the Theban guards, the
+        /// river's grate) and the new small camps.</summary>
+        IEnumerator VillageRun()
+        {
+            var Q = Chapter1Quests.Instance; var T = Chapter1Things.Instance; var F = Chapter1Foes.Instance; var V = Chapter1Village.Instance;
+            var M = Chapter1Places.Marks;
+            if (Q == null || T == null || F == null || V == null) { Log("village: FAIL nothing to test"); yield break; }
+            Vector3 vc = Chapter1Places.Spot("village"), rc = Chapter1Places.Spot("refugees");
+            int blazes = Chapter1Places.VillageRuin != null ? Chapter1Places.VillageRuin.GetComponentsInChildren<Ch1Blaze>(true).Length : 0;
+            int villagers = 0, refugees = 0; foreach (var m in Chapter1Places.Folk) { if (m.Kind == "villager") villagers++; if (m.Kind == "refugee") refugees++; }
+            Log($"village: homes {Chapter1Places.VillageHomes} (expected 10) doors {Chapter1Places.VillageDoors.FindAll(d => d != null).Count}, burning={Chapter1Places.VillageRuin != null && Chapter1Places.VillageRuin.activeSelf} rebuilt shown={Chapter1Places.VillageFixed != null && Chapter1Places.VillageFixed.activeSelf} (expected True/False), fires {blazes}, villagers {villagers} (expected 8) refugees {refugees} (expected 6)");
+            Log($"wall: {Chapter1Places.WallPieces} stretches, culverts {Chapter1Places.Culverts} (expected 1), towers {Chapter1Gen.WallTowers.Length / 2}; small camps: {System.Array.FindAll(Chapter1Gen.Places, p => p.Id.StartsWith("mcamp")).Length} mercenaries, {System.Array.FindAll(Chapter1Gen.Places, p => p.Id.StartsWith("bcamp")).Length} bandits, {System.Array.FindAll(Chapter1Gen.Places, p => p.Id.StartsWith("pcamp")).Length} Persians; wolf packs {Chapter1Foes.WolfPackCount}");
+            Chapter1.Hour = 11f;
+            // 1. the refugees: Nicias gives the quest
+            Fighter Nic(bool home) { for (int i = 0; i < T.Folk.Count && i < Chapter1Places.Folk.Count; i++) if (T.Folk[i] != null && Chapter1Places.Folk[i].Kind == (home ? "villager" : "refugee") && T.Folk[i].DisplayName.StartsWith("Nicias")) return T.Folk[i]; return null; }
+            Chapter1Director.Put(pl, rc + new Vector3(0f, 0.3f, -3f));
+            yield return Wait(2f);
+            var nic = Nic(false);
+            Log($"village: Nicias in the refugees' camp: {(nic != null && nic.gameObject.activeInHierarchy)}");
+            if (nic == null) yield break;
+            Chapter1Director.Put(pl, nic.transform.position + nic.transform.forward * 1.8f + Vector3.up * 0.3f);
+            yield return Wait(0.5f);
+            T.Talk(nic);
+            yield return Wait(0.5f);
+            Log($"village: asked Nicias: q_village={Q.Has("q_village")} stage {Q.Stage("village")} (expected 0) line '{Q.Line.Replace("\n", " / ")}'");
+            // 2. the village burning: ten Persians at the doors
+            Chapter1Director.Put(pl, vc + new Vector3(-70f, 0.3f, -20f));
+            yield return Wait(3f);
+            Log($"village: Persians {F.VillageRaiders.Count} (expected 10) in {F.Groups.FindAll(g => g.Id.StartsWith("vraid")).Count} pairs, the compass shows {Q.FoesShown} of them");
+            yield return View("v1_aldea_en_llamas", vc + new Vector3(-48f, 18f, -40f), vc + new Vector3(0f, 2f, 4f));
+            yield return View("v2_aldea_llamas_cerca", vc + new Vector3(-20f, 6f, -14f), vc + new Vector3(4f, 3f, 10f));
+            Chapter1.Hour = 22f;
+            yield return View("v3_aldea_llamas_noche", vc + new Vector3(-48f, 18f, -40f), vc + new Vector3(0f, 2f, 4f));
+            Chapter1.Hour = 11f;
+            foreach (var g in F.Groups.FindAll(x => x.Id.StartsWith("vraid"))) Down(g);
+            yield return Wait(1.5f);
+            Log($"village: Persians down {F.VillageDown}/10, village_free={Q.Has("village_free")} stage {Q.Stage("village")} (expected 1) line '{Q.Line.Replace("\n", " / ")}'");
+            // 3. back to Nicias: told, then home together (the cut)
+            Chapter1Director.Put(pl, nic.transform.position + nic.transform.forward * 1.8f + Vector3.up * 0.3f);
+            yield return Wait(1f);
+            T.Talk(nic);
+            yield return Wait(0.5f);
+            Log($"village: told Nicias: stage {Q.Stage("village")} (expected 2) line '{Q.Line.Replace("\n", " / ")}'");
+            int d0 = Chapter1Loot.Drachmas; float h0 = Chapter1.Clock;
+            T.Talk(nic);
+            yield return Wait(4f);
+            Log($"village: the cut: in it={V.InScene} rebuilt={Chapter1Village.Rebuilt}");
+            yield return Shot("v4_corte_camara");
+            for (float t = 0f; t < 40f && (V.InScene || !Chapter1Village.Rebuilt); t += 0.5f) yield return Wait(0.5f);
+            yield return Wait(1f);
+            yield return Shot("v5_nicias_agradece");
+            int home = 0, still = 0;
+            for (int i = 0; i < T.Folk.Count && i < Chapter1Places.Folk.Count; i++) { var f = T.Folk[i]; if (f == null) continue; if (Chapter1Places.Folk[i].Kind == "villager" && f.gameObject.activeInHierarchy) home++; if (Chapter1Places.Folk[i].Kind == "refugee" && f.gameObject.activeInHierarchy) still++; }
+            Log($"village: rebuilt={Chapter1Village.Rebuilt} done={Q.Done("village")} shots {V.Shots}; burning shown={Chapter1Places.VillageRuin.activeSelf} rebuilt shown={Chapter1Places.VillageFixed.activeSelf} (expected False/True); villagers at home {home} (expected 8), refugees left {still} (expected 0); drachmas {d0} -> {Chapter1Loot.Drachmas} (expected +{Chapter1Village.Reward}); hours gone {Chapter1.Clock - h0:0.0} (expected about 7); player {(pl.transform.position - vc).magnitude:0} m from the village; the map calls the old camp '{System.Array.Find(Chapter1Gen.Places, p => p.Id == "refugees").Name}'");
+            yield return View("v6_aldea_reconstruida", vc + new Vector3(-48f, 18f, -40f), vc + new Vector3(0f, 2f, 4f));
+            yield return View("v7_mercado", vc + new Vector3(-12f, 4f, -20f), vc + new Vector3(-6f, 1.5f, -7f));
+            // 4. Dorcas' market
+            Fighter dorcas = null; foreach (var f in T.Folk) if (f != null && f.DisplayName.StartsWith("Dorcas")) dorcas = f;
+            Chapter1Director.Put(pl, dorcas.transform.position + dorcas.transform.forward * 1.8f + Vector3.up * 0.3f);
+            yield return Wait(0.8f);
+            T.OpenTalk(dorcas);
+            yield return Wait(0.3f);
+            Log($"market: the talk offers '{Chapter1Things.MenuText.Replace("\n", " | ")}'");
+            Gladiator.UI.ChoiceMenu.Instance?.Close();
+            int p0 = Supplies.Potions, dr = Chapter1Loot.Drachmas;
+            string s1 = T.Buy("potion", "POCION DE VIDA", 25);
+            Log($"market: a potion: '{s1}' potions {p0} -> {Supplies.Potions}, drachmas {dr} -> {Chapter1Loot.Drachmas}");
+            Chapter1Loot.Drachmas += 50;
+            string s2 = T.Buy("kopis", "KOPIS", 45);
+            var lying = Weapon.FindNearestGround(pl.transform.position, 3f);
+            Log($"market: a kopis: '{s2}' at his feet: {lying?.Stats.Name}; drachmas {Chapter1Loot.Drachmas}");
+            Chapter1Loot.Drachmas = 3;
+            Log($"market: with 3 drachmas a bandage: '{T.Buy("bandage", "VENDAJE", 10)}'");
+            // 5. the old refugees' camp: mercenaries now, neutral
+            Chapter1Director.Put(pl, rc + new Vector3(30f, 0.3f, -30f));
+            yield return Wait(3f);
+            var rm = G("refugees");
+            Log($"mercenaries in the old camp: {(rm != null ? rm.Foes.Count : 0)} (expected 5), neutral={rm?.Neutral} awake={rm?.Awake}");
+            if (rm != null)
+            {
+                Chapter1Director.Put(pl, rm.Anchor + new Vector3(3f, 0.3f, -3f));
+                yield return Wait(2.5f);
+                Log($"mercenaries: the player among them, awake={rm.Awake} (expected False: they leave him alone)");
+                yield return View("v8_mercenarios", rm.Anchor + new Vector3(10f, 4f, -10f), rm.Anchor);
+                rm.Foes[0].Health.TakeDamage(6f);
+                yield return Wait(1f);
+                Log($"mercenaries: struck one: awake={rm.Awake} (expected True)");
+            }
+            // 6. a small camp of mercenaries (neutral too), the new bandits' and Persians' camps
+            foreach (var id in new[] { "mcamp2", "bcamp4", "pcamp8" })
+            {
+                Chapter1Director.Put(pl, M[id] + new Vector3(25f, 0.3f, 25f));
+                yield return Wait(2.5f);
+                var g = G(id);
+                Log($"camp {id}: {(g != null ? g.Foes.Count : 0)} men ({(g != null && g.Foes.Count > 0 ? g.Foes[0].DisplayName : "-")}), neutral={g?.Neutral}, awake at 35 m={g?.Awake} (expected False)");
+                if (id == "mcamp2") yield return View("v9_campamento_mercenarios", M[id] + new Vector3(12f, 5f, 12f), M[id]);
+            }
+            // 7. the wolves
+            int packs = 0;
+            for (int i = 0; i < 3; i++)
+            {
+                Chapter1Director.Put(pl, M["wolves" + i] + new Vector3(40f, 0.3f, 0f));
+                yield return Wait(2f);
+                var g = G("wolves" + i);
+                if (g != null) packs++;
+                Log($"wolves{i}: {(g != null ? g.Foes.Count : 0)} wolves (expected {(i % 2 == 0 ? 3 : 2)}), awake at 40 m={g?.Awake}");
+                if (i == 0 && g != null)
+                {
+                    Chapter1Director.Put(pl, M["wolves0"] + new Vector3(14f, 0.3f, 0f));
+                    yield return Wait(1.5f);
+                    Log($"wolves0: at 14 m awake={g.Awake} (expected True)");
+                    yield return View("v10_lobos", M["wolves0"] + new Vector3(10f, 4f, 8f), M["wolves0"]);
+                }
+            }
+            // 8. the frontier wall: the gates shut, their guards, the towers, the river's grate
+            Vector3 gate = Chapter1Places.Spot("gates");
+            Chapter1Director.Put(pl, gate + new Vector3(0f, 0.3f, 60f));
+            yield return Wait(3f);
+            var tg = G("tgate");
+            Log($"gates: guards {(tg != null ? tg.Foes.Count : 0)} (expected 4) ({(tg != null && tg.Foes.Count > 0 ? tg.Foes[0].DisplayName : "-")}), awake at 50 m={tg?.Awake}");
+            yield return View("v11_puertas_beocia", gate + new Vector3(18f, 9f, 40f), gate + new Vector3(0f, 4f, 0f));
+            if (tg != null) Down(tg);
+            Chapter1Director.Put(pl, gate + new Vector3(0f, 0.3f, 6f));
+            yield return Wait(0.5f);
+            yield return Walk(gate + new Vector3(0f, 0f, -20f), 5f);
+            Log($"gates: walking south into them, he stopped {pl.transform.position.z - gate.z:0.0} m north of their middle (expected > 0: they are shut)");
+            float wx = Chapter1Gen.WorldX(330f), wz = Chapter1Gen.WorldZ(629f);
+            Chapter1Director.Put(pl, new Vector3(wx, Chapter1Land.HeightAt(wx, wz + 10f) + 0.3f, wz + 10f));
+            yield return Wait(0.6f);
+            yield return Walk(new Vector3(wx, 0f, wz - 20f), 6f);
+            Log($"wall: walking south into it in the west, he stopped {pl.transform.position.z - wz:0.0} m north of it (expected > 0)");
+            for (int i = 0; i < Chapter1Gen.WallTowers.Length / 2; i++)
+            {
+                Vector3 tw = M["wtower" + i];
+                if (i != 1 && i != 4) continue;
+                Chapter1Director.Put(pl, tw + new Vector3(0f, 0.3f, 60f));
+                yield return Wait(2.5f);
+                var g = G("wtower" + i);
+                Log($"tower {i}: guards {(g != null ? g.Foes.Count : 0)} (expected 2)");
+                yield return View("v12_torre_" + i, tw + new Vector3(20f, 8f, 30f), tw + new Vector3(0f, 6f, -8f));
+            }
+            if (M.TryGetValue("wall_grate0", out var gr))
+            {
+                yield return View("v13_reja_del_rio", gr + new Vector3(4f, 3f, 16f), gr + new Vector3(0f, 1.5f, 0f));
+                Chapter1Director.Put(pl, new Vector3(gr.x, Chapter1Land.HeightAt(gr.x, gr.z + 8f) + 0.5f, gr.z + 8f));
+                yield return Wait(0.6f);
+                yield return Walk(gr + new Vector3(0f, 0f, -15f), 6f);
+                Log($"grate: wading south along the river, he stopped {pl.transform.position.z - gr.z:0.0} m north of it (expected > 0: barred)");
+            }
+            var cart = Chapter1Carts.Instance != null ? Chapter1Carts.Instance.Carts.Find(c => c.Road == "puerto-tebas") : null;
+            if (cart != null) Log($"carts: puerto-tebas turns back {cart.Path[cart.Path.Count - 1].z - gate.z:0} m north of the gates (expected > 0)");
+            Log($"village: all quests done {Q.Completed}, the hour {Journey.Clock(Chapter1.Hour)}");
+        }
+
         IEnumerator RoadsRun()
         {
             // the bridges over the streams and the paved road from the port to Thebes
@@ -2251,6 +2407,20 @@ namespace Gladiator.Arena
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1horse") >= 0) { yield return HorseRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1duo") >= 0) { yield return DuoRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1roads") >= 0) { yield return RoadsRun(); Log("DONE"); Application.Quit(0); yield break; }
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1village") >= 0) { yield return VillageRun(); Log("DONE"); Application.Quit(0); yield break; }
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1mapshot") >= 0)
+            {
+                // the map as the players see it, then with the plan drawn over it
+                Chapter1Map.Force = true;
+                yield return Wait(1f);
+                yield return Shot("mapa");
+                Chapter1Map.Plan = true;
+                Chapter1Map.Instance?.Rebuild();
+                yield return Wait(1f);
+                yield return Shot("mapa_plan");
+                Log($"map shots: carts {Chapter1Carts.Instance?.Carts.Count} patrols {Chapter1Foes.PatrolDefs.Length} bridges {Chapter1Roads.Instance?.Bridges.Count}");
+                Log("DONE"); Application.Quit(0); yield break;
+            }
             // saving the chapter: a first run plays a little and leaves, a second one goes on from there
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1save1") >= 0) { yield return SaveRun(true); Log("DONE"); Application.Quit(0); yield break; }
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1save2") >= 0) { yield return SaveRun(false); Log("DONE"); Application.Quit(0); yield break; }

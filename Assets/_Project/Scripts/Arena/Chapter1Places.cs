@@ -45,6 +45,12 @@ namespace Gladiator.Arena
         public static readonly List<GameObject> SanctuaryFlames = new List<GameObject>();
         /// <summary>The houses of the port (for the tests).</summary>
         public static int PortHouses;
+        /// <summary>The village: its homes (built like the port's), their doors, and what is laid over it: the Persians' work
+        /// (fires, smoke, wreckage) while they hold it, the villagers' (their market, things put right) once it is rebuilt.</summary>
+        public static readonly List<Transform> VillageDoors = new List<Transform>();
+        static readonly List<Gladiator.Town.TownLot> villageLots = new List<Gladiator.Town.TownLot>();
+        public static int VillageHomes;
+        public static GameObject VillageRuin, VillageFixed;
         static string where = "";
         static Transform root, models, cols;
         static System.Random rng;
@@ -85,6 +91,7 @@ namespace Gladiator.Arena
         {
             rng = new System.Random(480);
             Marks.Clear(); Things.Clear(); Folk.Clear(); PortDoors.Clear(); PortHomes.Clear(); portLots.Clear(); PortHouses = 0;
+            VillageDoors.Clear(); villageLots.Clear(); VillageHomes = 0; VillageRuin = VillageFixed = null;
             root = new GameObject("Chapter1Places").transform; root.SetParent(parent, false);
             models = new GameObject("Models").transform; models.SetParent(root, false);
             cols = new GameObject("Colliders").transform; cols.SetParent(root, false);
@@ -108,8 +115,9 @@ namespace Gladiator.Arena
                     case "thebes": Thebes(); break;
                     case "look1": turn = 90f; Lookout(); break;
                     case "look2": turn = 90f; Lookout(); break;
-                    case "pcamp1": case "pcamp2": case "pcamp3": case "pcamp4": case "pcamp5": PersianCamp(p.Id); break;
-                    case "bcamp1": case "bcamp2": BanditCamp(); break;
+                    case var pc when pc.StartsWith("pcamp"): PersianCamp(p.Id); break;
+                    case var bc when bc.StartsWith("bcamp"): BanditCamp(); break;
+                    case var mc when mc.StartsWith("mcamp"): MercCamp(); break;
                     case "hunters": Hunters(); break;
                     case "altar": Altar(); break;
                     default: continue;
@@ -159,13 +167,16 @@ namespace Gladiator.Arena
             stone = new MeshBuilder(); wood = new MeshBuilder(); plaster = new MeshBuilder(); roof = new MeshBuilder(); cloth = new MeshBuilder(); dark = new MeshBuilder(); rocks = new MeshBuilder();
             Signs();
             Flush("signs");
+            stone = new MeshBuilder(); wood = new MeshBuilder(); plaster = new MeshBuilder(); roof = new MeshBuilder(); cloth = new MeshBuilder(); dark = new MeshBuilder(); rocks = new MeshBuilder();
+            Wall();
             BloodTrail();
             Debug.Log($"[CH1] places built: {n}, {cols.childCount} colliders, {models.childCount} models; {Things.Count} things to use, {Folk.Count} men in the camp; a tent of 3.4 m is {ModelProps.SizeOf("canvas_tent", 3.4f)}");
         }
 
-        static void Flush(string id)
+        static void Flush(string id) => FlushTo(root, id);
+        static void FlushTo(Transform parent, string id)
         {
-            void F(MeshBuilder b, string k, Material m) { if (b.VertexCount > 0) PS2Spawn.Mesh(root, id + "_" + k, b.Build(id + "_" + k), Vector3.zero, m); }
+            void F(MeshBuilder b, string k, Material m) { if (b.VertexCount > 0) PS2Spawn.Mesh(parent, id + "_" + k, b.Build(id + "_" + k), Vector3.zero, m); }
             F(stone, "stone", Chapter1Land.Painted("ch1_stone", Chapter1Land.Grey(PS2Textures.Stone)));
             F(rocks, "rocks", Chapter1Land.Painted("ch1_rock", Chapter1Land.Grey(PS2Textures.Sand)));
             F(wood, "wood", Chapter1Land.Painted("ch1_wood", Chapter1Land.Grey(PS2Textures.Wood)));
@@ -959,18 +970,46 @@ namespace Gladiator.Arena
             blood = null;
         }
 
+        /// <summary>The people of the village (living in the refugees' camp until it is rebuilt): the elder, the woman
+        /// who keeps the market, and the others by their doors.</summary>
+        static readonly string[] Villagers = { "Nicias, anciano de la aldea", "Dorcas la mercader", "Lisandro", "Eunice", "Cleon", "Filis", "Aristeo", "Mirta" };
+
         static void Village()
         {
-            float[] h = { -24,18,150, -9,26,180, 9,28,185, 27,24,215, 42,16,250, 28,-20,310, 11,-28,0, -20,-27,20, -38,-26,60, -40,12,100 };
-            for (int k = 0; k < h.Length; k += 3) House(h[k], h[k + 1], h[k + 2], R(7f, 9.5f), R(6f, 7.5f), R(3.1f, 3.9f), k % 9 == 0);
+            // the houses round the square, their doors looking at the well: the port's homes, on terraces of stone
+            float[] h = { -24,18, -9,26, 9,28, 27,24, 42,14, 28,-20, 11,-28, -20,-27, -38,-24, -40,10 };
+            Vector3 square = new Vector3(2f, 0f, 4f);
+            var doorAt = new List<Vector3>(); var doorOut = new List<Vector3>();
+            for (int k = 0; k < h.Length; k += 2)
+            {
+                int i = k / 2;
+                Vector3 to = square - new Vector3(h[k], 0f, h[k + 1]);
+                float yaw = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg + R(-5f, 5f);
+                var (door, outward) = Home(i, h[k], h[k + 1], yaw, i == 4 || i == 8, i == 2 || i == 6, villageLots, VillageDoors, 2000);
+                doorAt.Add(door); doorOut.Add(outward);
+            }
+            VillageHomes = doorAt.Count;
+            {
+                var homes = Gladiator.Town.TownBuilder.BuildHomesAt(models, villageLots);
+                PortHomes.AddRange(homes); // (the roof over whoever is inside is hidden, as in the port)
+                int g = 0;
+                foreach (var hm in homes)
+                    if (hm.Floor == 0 && hm.Door != null && g < villageLots.Count) { VillageDoors[villageLots[g].Id - 2000] = hm.Door.transform; g++; }
+                foreach (var hm in homes)
+                    foreach (var f in hm.Furniture)
+                    {
+                        bool bed = f.Kind == Gladiator.Combat.Fighter.ActLie;
+                        if (!bed && f.Kind != Gladiator.Combat.Fighter.ActChair) continue;
+                        Vector3 stand = f.Stand ?? (f.At.position + f.At.rotation * Vector3.forward * 0.8f);
+                        Things.Add(new Ch1Thing { Kind = bed ? "bed" : "bench", Where = "village", Pos = f.At.position, Seat = f.At, Stand = stand });
+                    }
+                Debug.Log($"[CH1] the village: {g} homes ({homes.Count} storeys)");
+            }
             // the well in the middle, an oak, the threshing floor
             for (int k = 0; k < 8; k++) Box(stone, 2f + Mathf.Sin(k * 0.785f) * 1.5f, 0.5f, 11f + Mathf.Cos(k * 0.785f) * 1.5f, 1.25f, 1f, 0.4f, J(Grey), k * 45f);
             foreach (float s in new[] { -1f, 1f }) Box(wood, 2f + s * 1.5f, 1.6f, 11f, 0.18f, 3.2f, 0.18f, J(Timber), 0f, false);
             Box(wood, 2f, 3.1f, 11f, 3.6f, 0.18f, 0.18f, J(Timber), 0f, false);
             if (Model("oak_tree", 16f, 10f, 8.5f, 30f)) PS2Spawn.BoxCollider(cols, W(16f, 1.5f, 10f), new Vector3(0.9f, 3f, 0.9f));
-            for (int k = 0; k < 5; k++) Model("haystack", 44f + R(-5f, 5f), -14f + k * 6f, R(1.8f, 2.6f), R(0f, 360f), null, G(44f, -14f + k * 6f));
-            Model("supply_cart", -6f, 8f, 2f, 40f); Model("crates_sacks", 18f, -10f, 1.1f, 20f); Model("crates_sacks", -24f, 8f, 1.1f, 70f);
-            for (int k = 0; k < 8; k++) Model("greek_amphora", R(-26f, 26f), R(-18f, 18f), 0.85f, R(0f, 360f));
             // fields with their walls of loose stone
             for (int f = 0; f < 3; f++)
             {
@@ -984,6 +1023,104 @@ namespace Gladiator.Arena
                 }
                 for (int i = 0; i < 9; i++) for (int j = 0; j < 5; j++) { Vector3 q = Quaternion.Euler(0f, a, 0f) * new Vector3(-13f + i * 3.2f, 0f, -9f + j * 4.4f); Model("dry_grass_patch", fx + q.x, fz + q.z, R(0.7f, 1f), R(0f, 360f), new Color(1f, 0.9f, 0.6f), G(fx + q.x, fz + q.z)); }
             }
+            Mark("village", 0f, 0f, 0f);
+
+            // its people, by their doors (they come back once the village is rebuilt; the elder by the well, Dorcas at her stall)
+            for (int i = 0; i < Villagers.Length; i++)
+            {
+                Vector3 at, face;
+                if (i == 0) { at = new Vector3(5.5f, 0f, 6.5f); face = new Vector3(-1f, 0f, -0.4f); }
+                else if (i == 1) { at = new Vector3(-9f, 0f, -9.6f); face = Vector3.forward; }
+                else { int d = (i * 3) % doorAt.Count; at = doorAt[d] + doorOut[d] * R(3.4f, 4.6f); face = doorOut[d]; }
+                Folk.Add(new Ch1Folk { At = W(at.x, G(at.x, at.z) + 0.15f, at.z), Face = Quaternion.Euler(0f, turn, 0f) * face, Name = Villagers[i], Kind = "villager", Door = -1 });
+            }
+            Mark("village_elder", 5.5f, G(5.5f, 6.5f), 6.5f);
+            // where the Persians stand at their work: five pairs, hacking at five doors
+            for (int k = 0; k < 5; k++)
+            {
+                int d = k * 2;
+                Vector3 f = -doorOut[d], sd = Vector3.Cross(Vector3.up, f), c = doorAt[d] - f * 1.1f;
+                for (int j = 0; j < 2; j++) { Vector3 a = c + sd * (j == 0 ? -0.95f : 0.95f); Mark("vp" + (k * 2 + j), a.x, G(a.x, a.z) + 0.6f, a.z); }
+                Vector3 look = c + f * 3f;
+                Mark("vpf" + k, look.x, G(look.x, look.z), look.z);
+                Mark("vpa" + k, c.x, G(c.x, c.z), c.z);
+            }
+
+            // over it, the two states of the village: each its own meshes, models and colliders (one shown at a time)
+            var keep = (stone, wood, plaster, roof, cloth, dark, rocks);
+            var keepModels = models; var keepCols = cols;
+            Transform Layer(string name)
+            {
+                var go = new GameObject(name); go.transform.SetParent(root, false);
+                models = go.transform; cols = new GameObject("Colliders").transform; cols.SetParent(go.transform, false);
+                stone = new MeshBuilder(); wood = new MeshBuilder(); plaster = new MeshBuilder(); roof = new MeshBuilder(); cloth = new MeshBuilder(); dark = new MeshBuilder(); rocks = new MeshBuilder();
+                return go.transform;
+            }
+            // --- burning: the roofs ablaze, smoke, soot, a cart overturned, the market smashed
+            var ruin = Layer("VillageRuin");
+            Color soot = new Color(0.09f, 0.08f, 0.07f), ash = new Color(0.32f, 0.3f, 0.28f);
+            for (int i = 0; i < villageLots.Count; i++)
+            {
+                var lot = villageLots[i];
+                float up = 3.1f * lot.Floors + 0.9f;
+                Vector3 c = lot.Center + Vector3.up * up + Vector3.Cross(Vector3.up, lot.Front).normalized * R(-1.5f, 1.5f);
+                Ch1Blaze.Make(models, c, i % 3 == 1 ? 1.1f : 1.6f, i % 2 == 0);
+                if (i % 2 == 0) Ch1Blaze.Make(models, lot.Center + lot.Front.normalized * (lot.Depth * 0.5f - 0.6f) + Vector3.up * 0.4f, 0.75f, false);
+                // soot on the ground before it, and charred beams fallen from the roof
+                Vector3 fr = doorAt[i] + doorOut[i] * R(1.5f, 3f);
+                Box(dark, fr.x, G(fr.x, fr.z) + 0.03f, fr.z, R(2.5f, 4f), 0.04f, R(2f, 3f), soot, R(0f, 180f), false);
+                for (int b = 0; b < 2; b++) { Vector3 bp = doorAt[i] + doorOut[i] * R(1f, 4f) + Vector3.Cross(Vector3.up, doorOut[i]) * R(-3f, 3f); Box(dark, bp.x, G(bp.x, bp.z) + 0.12f, bp.z, R(1.6f, 2.6f), 0.22f, 0.22f, J(soot * 2.2f, 0.2f), R(0f, 180f), false, 0f, R(-8f, 8f)); }
+            }
+            for (int k = 0; k < 14; k++) { float x = R(-30f, 30f), z = R(-22f, 22f); Box(dark, x, G(x, z) + 0.025f, z, R(1f, 2.6f), 0.03f, R(0.8f, 2f), J(ash, 0.15f), R(0f, 180f), false); }
+            for (int k = 0; k < 10; k++) { float x = R(-26f, 22f), z = R(-20f, 20f); Box(wood, x, G(x, z) + 0.06f, z, R(0.5f, 1.1f), 0.06f, R(0.12f, 0.25f), J(Timber * 0.6f, 0.15f), R(0f, 180f), false); }
+            for (int k = 0; k < 8; k++) { float x = R(-26f, 22f), z = R(-20f, 20f); Box(plaster, x, G(x, z) + 0.08f, z, R(0.25f, 0.45f), 0.1f, R(0.2f, 0.35f), J(new Color(0.72f, 0.42f, 0.26f), 0.1f), R(0f, 180f), false, R(-20f, 20f)); }
+            { var cart = ModelProps.Spawn(models, "supply_cart", W(-6f, G(-6f, 8f) + 0.5f, 8f), 2f, turn + 40f); if (cart != null) cart.transform.rotation *= Quaternion.Euler(0f, 0f, 78f); }
+            Ch1Blaze.Make(models, W(-5.5f, G(-6f, 8f) + 0.6f, 8.5f), 0.9f, false);
+            Box(cloth, -9f, G(-9f, -7f) + 0.35f, -7f, 4.4f, 0.08f, 3.2f, J(new Color(0.7f, 0.25f, 0.18f)), 25f, false, 0f, 68f); // the market's awning on the ground
+            // the Persians' own fire in the square, a standard planted by the well
+            FireAt(-3f, G(-3f, 2f), 2f, 0.9f);
+            Box(wood, 6f, G(6f, 12f) + 2.4f, 12f, 0.14f, 4.8f, 0.14f, J(Timber), 0f, false);
+            Box(cloth, 6.6f, G(6f, 12f) + 4.1f, 12f, 1.1f, 1.4f, 0.05f, new Color(0.62f, 0.12f, 0.1f), 0f, false);
+            FlushTo(ruin, "village_ruin");
+            // --- rebuilt: the market, its goods, a cart, flowers by the doors, the hay stacked again
+            var fixd = Layer("VillageFixed");
+            for (int k = 0; k < 2; k++)
+            {
+                float x = -9f + k * 7f, z = -7.5f;
+                foreach (float s in new[] { -1f, 1f }) Box(wood, x + s * 2f, 1.2f, z, 0.14f, 2.4f, 0.14f, J(Timber), 0f, false);
+                Box(cloth, x, 2.4f, z, 4.6f, 0.08f, 3.4f, J(k == 0 ? new Color(0.7f, 0.25f, 0.18f) : new Color(0.88f, 0.83f, 0.7f)), 0f, false, -8f);
+                Box(wood, x, 0.8f, z, 3.6f, 0.16f, 1.6f, J(Timber));
+                for (int j = 0; j < 4; j++) Box(cloth, x - 1.3f + j * 0.85f, 0.98f, z + R(-0.3f, 0.3f), 0.5f, 0.2f, 0.4f, J(j % 2 == 0 ? new Color(0.75f, 0.55f, 0.2f) : Vine * 1.3f, 0.12f), R(0f, 90f), false);
+            }
+            Mark("village_market", -9f, G(-9f, -9.6f), -9.6f);
+            Model("supply_cart", -18f, 3f, 2f, 40f); Model("crates_sacks", 18f, -10f, 1.1f, 20f); Model("crates_sacks", -24f, 6f, 1.1f, 70f);
+            for (int k = 0; k < 8; k++) Model("greek_amphora", R(-26f, 26f), R(-18f, 18f), 0.85f, R(0f, 360f));
+            for (int k = 0; k < 5; k++) Model("haystack", 46f + R(-3f, 3f), -14f + k * 6f, R(1.8f, 2.6f), R(0f, 360f), null, G(46f, -14f + k * 6f));
+            for (int i = 0; i < doorAt.Count; i++)
+            {
+                Vector3 p = doorAt[i] + doorOut[i] * 0.9f + Vector3.Cross(Vector3.up, doorOut[i]) * 1.4f;
+                Box(plaster, p.x, G(p.x, p.z) + 0.22f, p.z, 0.42f, 0.44f, 0.42f, J(new Color(0.7f, 0.38f, 0.22f)), 0f, false);
+                Box(cloth, p.x, G(p.x, p.z) + 0.55f, p.z, 0.5f, 0.3f, 0.5f, J(i % 2 == 0 ? Vine * 1.2f : new Color(0.8f, 0.3f, 0.45f), 0.1f), 45f, false);
+            }
+            FireAt(-3f, G(-3f, 2f), 2f, 0.8f); // the village's own fire, in the square
+            FlushTo(fixd, "village_fixed");
+            VillageRuin = ruin.gameObject; VillageFixed = fixd.gameObject;
+            VillageFixed.SetActive(false);
+            (stone, wood, plaster, roof, cloth, dark, rocks) = keep;
+            models = keepModels; cols = keepCols;
+        }
+
+        /// <summary>A small camp of sellswords (neutral: they leave alone who leaves them alone): a fire, two grey
+        /// tents, their arms on a rack and a black standard.</summary>
+        static void MercCamp()
+        {
+            Fire(0f, 0f, 0.85f);
+            float a0 = R(0f, 360f);
+            for (int k = 0; k < 2; k++) { float a = (a0 + k * 140f + R(-15f, 15f)) * Mathf.Deg2Rad; Tent(Mathf.Sin(a) * 8.5f, Mathf.Cos(a) * 8.5f, a * Mathf.Rad2Deg + 180f, R(2.8f, 3.3f), J(new Color(0.58f, 0.56f, 0.52f), 0.08f)); }
+            { float a = (a0 + 250f) * Mathf.Deg2Rad, x = Mathf.Sin(a) * 6f, z = Mathf.Cos(a) * 6f; if (Model("weapon_rack", x, z, 1.8f, a * Mathf.Rad2Deg, null, G(x, z))) PS2Spawn.BoxCollider(cols, W(x, G(x, z) + 0.9f, z), new Vector3(1.2f, 1.8f, 1.2f)); }
+            { float a = (a0 + 305f) * Mathf.Deg2Rad, x = Mathf.Sin(a) * 6.5f, z = Mathf.Cos(a) * 6.5f; Model("crates_sacks", x, z, 1.1f, R(0f, 360f), null, G(x, z)); }
+            { float a = (a0 + 70f) * Mathf.Deg2Rad, x = Mathf.Sin(a) * 4.8f, z = Mathf.Cos(a) * 4.8f; Box(wood, x, G(x, z) + 2.2f, z, 0.12f, 4.4f, 0.12f, J(Timber), 0f, false); Box(cloth, x + 0.55f, G(x, z) + 3.8f, z, 1f, 1.3f, 0.05f, new Color(0.08f, 0.08f, 0.09f), 0f, false); }
+            Mark(where, 0f, 0f, 0f);
         }
 
         static readonly string[] FisherMen = { "Teon", "Damon", "Glauco", "Filon", "Hipias", "Calias", "Dorion" };
@@ -1103,7 +1240,8 @@ namespace Gladiator.Arena
         /// <summary>A fisherman's home: one of the coliseum town's houses (built with the others at the end), on a terrace
         /// of stone that takes up the slope, with steps down from its door. <paramref name="big"/>: the large home (two
         /// bedrooms, two bathrooms); <paramref name="two"/>: two storeys (the outside stair up the side).</summary>
-        static (Vector3 door, Vector3 outward) FisherHome(int i, float hx, float hz, float yaw, bool big, bool two)
+        static (Vector3 door, Vector3 outward) FisherHome(int i, float hx, float hz, float yaw, bool big, bool two) => Home(i, hx, hz, yaw, big, two, portLots, PortDoors, 1000);
+        static (Vector3 door, Vector3 outward) Home(int i, float hx, float hz, float yaw, bool big, bool two, List<Gladiator.Town.TownLot> lots, List<Transform> doors, int idBase)
         {
             Quaternion q = Quaternion.Euler(0f, yaw, 0f);
             float w = big ? 10.4f : 9.2f, d = big ? 10f : 8.6f, hxw = w * 0.5f, hzd = d * 0.5f;
@@ -1131,12 +1269,12 @@ namespace Gladiator.Arena
             }
             var center = W(hx, floor, hz);
             var front3 = Quaternion.Euler(0f, turn, 0f) * (q * Vector3.forward);
-            portLots.Add(new Gladiator.Town.TownLot
+            lots.Add(new Gladiator.Town.TownLot
             {
-                Id = 1000 + i, Kind = Gladiator.Town.BuildingKind.Domus, Center = center, Front = front3, Width = w, Depth = d,
+                Id = idBase + i, Kind = Gladiator.Town.BuildingKind.Domus, Center = center, Front = front3, Width = w, Depth = d,
                 Floors = two ? 2 : 1, Tint = i % 6, RoofTint = i % 4, DoorOffset = doorOff, StairSide = stairSide, Large = big,
             });
-            PortDoors.Add(null); // its door, once the houses are built
+            doors.Add(null); // its door, once the houses are built
             // a bench on the terrace beside the door, to sit in the sun
             { float bx = dx + (dx <= 0f ? 2.4f : -2.4f); var b = L(bx, hzd + 0.75f); Bench(b.x, floor, b.z, yaw, 1.5f); }
             if (Chapter1Land.Instance != null) Chapter1Land.Instance.ClearTrees(center, tx + 3f);
@@ -1549,16 +1687,133 @@ B(cloth, px + pw * 0.5f, top + ph * 0.5f, fz + pd + 0.12f, 0.12f, ph * 0.95f, 0.
                 Model("hoplite_statue", s * 17.5f, 8f, 5f, 0f, null, G(s * 17.5f, 8f));
                 Model("bronze_brazier", s * 7.8f, 9f, 1.6f, 0f, null, G(s * 7.8f, 9f));
                 Box(cloth, s * 11f, 6.2f, 4.6f, 2.4f, 5f, 0.06f, new Color(0.16f, 0.22f, 0.5f), 0f, false);
-                for (int k = 0; k < 16; k++) { float x = s * (19f + k * 4.2f), tall = Mathf.Max(0f, 3.4f - k * 0.16f + R(-0.6f, 0.4f)); if (k > 9 && R(0f, 1f) < 0.4f) continue; Box(stone, x, G(x, 0f) + tall * 0.5f - 0.2f, 0f, 4.3f, tall + 0.6f, 1.8f, J(Grey, 0.06f), R(-2f, 2f)); }
             }
             Box(stone, 0f, 9.9f, 0f, 16f, 1.4f, 9.6f, J(Marble * 0.95f), 0f, false);
             foreach (float s in new[] { -1f, 1f }) Box(roof, 0f, 11.6f, s * 2.6f, 17f, 0.3f, 5.6f, J(Tile), 0f, false, s * 16f);
             foreach (float s in new[] { -1f, 1f }) for (int k = 0; k < 3; k++) Box(stone, 0f, 10.9f + k * 0.5f, s * 4.6f, 14f * (1f - k * 0.3f), 0.5f, 0.4f, Marble, 0f, false);
+            // the gates themselves, shut: two leaves of timber banded with bronze between the towers
+            Box(wood, 0f, 4.6f, 0f, 15f, 9.2f, 0.9f, J(Timber * 0.7f));
+            for (int k = 0; k < 4; k++) Box(dark, 0f, 1.2f + k * 2.3f, 0.5f, 14.6f, 0.3f, 0.12f, new Color(0.45f, 0.33f, 0.18f), 0f, false);
+            Box(dark, 0f, 4.6f, 0.5f, 0.2f, 9f, 0.14f, new Color(0.12f, 0.1f, 0.08f), 0f, false);
+            // its guards, before it on the side the roads come from
+            Mark("tgate", 0f, G(0f, 10f), 10f);
+            for (int k = 0; k < 4; k++) { float x = -6f + k * 4f; Mark("tgate_" + k, x, G(x, 7f) + 0.6f, 7f); }
+            Marks["tgate_face"] = Vector3.forward;
         }
 
+
+        // ------------------------------------------------------------------ the frontier wall of Boeotia
+        static readonly Color WallStone = new Color(0.66f, 0.6f, 0.5f), Iron = new Color(0.2f, 0.19f, 0.18f);
+        /// <summary>The stretches of wall built (for the tests) and where the river goes through it.</summary>
+        public static int WallPieces { get; private set; }
+        public static int Culverts { get; private set; }
+
+        /// <summary>From the mountains to the sea, shutting Thebes' plain off: stone on the lie of the land, battlements on
+        /// both faces, six watchtowers on it; where the river goes under it, a culvert barred with iron.</summary>
+        static void Wall()
+        {
+            o = Vector3.zero; turn = 0f; where = "wall";
+            WallPieces = 0; Culverts = 0;
+            var P = Chapter1Gen.WallPts;
+            int chunk = 0;
+            for (int k = 2; k < P.Length; k += 2)
+            {
+                float ax = P[k - 2], ay = P[k - 1], bx = P[k], by = P[k + 1];
+                if (ax > 584f && bx < 592f) continue; // the gates' own towers stand there
+                float len = Mathf.Sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay));
+                int m = Mathf.Max(1, Mathf.CeilToInt(len / 2f)); // pieces of some 8 m
+                for (int i = 0; i < m; i++)
+                {
+                    float t0 = i / (float)m, t1 = (i + 1) / (float)m;
+                    var a = new Vector3(Chapter1Gen.WorldX(ax + (bx - ax) * t0), 0f, Chapter1Gen.WorldZ(ay + (by - ay) * t0));
+                    var b = new Vector3(Chapter1Gen.WorldX(ax + (bx - ax) * t1), 0f, Chapter1Gen.WorldZ(ay + (by - ay) * t1));
+                    WallPiece(a, b);
+                    if (++WallPieces % 60 == 0) { FlushTo(root, "wall" + chunk++); stone = new MeshBuilder(); wood = new MeshBuilder(); plaster = new MeshBuilder(); roof = new MeshBuilder(); cloth = new MeshBuilder(); dark = new MeshBuilder(); rocks = new MeshBuilder(); }
+                }
+            }
+            for (int i = 0; i < Chapter1Gen.WallTowers.Length / 2; i++) WallTower(i);
+            FlushTo(root, "wall" + chunk);
+            Debug.Log($"[CH1] the wall of Boeotia: {WallPieces} stretches, {Chapter1Gen.WallTowers.Length / 2} towers, {Culverts} barred culverts over the river");
+        }
+
+        /// <summary>The level of the water under a point, when a stream runs there (else null).</summary>
+        static float? StreamUnder(Vector3 w, float reach)
+        {
+            float px = Chapter1Gen.PixelX(w.x), py = Chapter1Gen.PixelY(w.z);
+            float best = reach * reach; float? level = null;
+            foreach (var s in Chapter1Gen.Streams)
+            {
+                if (s.Line == null || s.Level == null) continue;
+                for (int q = 0; q < s.Line.Count; q++)
+                {
+                    float d = (s.Line[q][0] - px) * (s.Line[q][0] - px) + (s.Line[q][1] - py) * (s.Line[q][1] - py);
+                    if (d < best) { best = d; level = s.Level[q]; }
+                }
+            }
+            return level;
+        }
+
+        static void WallPiece(Vector3 a, Vector3 b)
+        {
+            Vector3 d = b - a; float len = d.magnitude; Vector3 dir = d / len, side = new Vector3(dir.z, 0f, -dir.x), mid = (a + b) * 0.5f;
+            float yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+            float ga = G(a.x, a.z), gb = G(b.x, b.z), gm = G(mid.x, mid.z);
+            float lo = Mathf.Min(ga, Mathf.Min(gb, gm)) - 1.8f, top = Mathf.Max(ga, Mathf.Max(gb, gm)) + 7f;
+            float? water = StreamUnder(mid, 1.7f);
+            if (water.HasValue && water.Value > -2f)
+            {
+                // the culvert: the wall carried over the water on an arch, an iron grate across the opening
+                float arch = Mathf.Max(water.Value + 3f, lo + 3.5f);
+                top = Mathf.Max(top, arch + 4.5f);
+                Box(stone, mid.x, (arch + top) * 0.5f, mid.z, 3.4f, top - arch, len + 0.4f, J(WallStone, 0.04f), yaw);
+                Box(stone, mid.x, arch + 0.3f, mid.z, 3.8f, 0.6f, len + 0.4f, J(WallStone * 0.85f, 0.04f), yaw, false); // the arch's ring
+                for (float u = -len * 0.5f + 0.35f; u < len * 0.5f; u += 0.5f) { Vector3 p = mid + dir * u; Box(dark, p.x, (lo + arch) * 0.5f, p.z, 0.12f, arch - lo, 0.12f, Iron, yaw, false); }
+                foreach (float h in new[] { 0.35f, 0.7f }) { float y = lo + (arch - lo) * h; Box(dark, mid.x, y, mid.z, 0.14f, 0.14f, len + 0.2f, Iron, yaw, false); }
+                PS2Spawn.BoxCollider(cols, new Vector3(mid.x, (lo + arch) * 0.5f, mid.z), new Vector3(0.5f, arch - lo, len + 0.4f), Q(yaw));
+                Mark("wall_grate" + Culverts, mid.x, water.Value, mid.z);
+                Culverts++;
+            }
+            else Box(stone, mid.x, (lo + top) * 0.5f, mid.z, 3.4f, top - lo, len + 0.4f, J(WallStone, 0.04f), yaw);
+            // the walk along the top, the battlements on both faces
+            Box(stone, mid.x, top + 0.12f, mid.z, 3.9f, 0.24f, len + 0.45f, J(WallStone * 1.06f, 0.03f), yaw, false);
+            foreach (float s in new[] { -1f, 1f })
+                for (float u = -len * 0.5f + 1f; u < len * 0.5f - 0.2f; u += 2.2f)
+                {
+                    Vector3 p = mid + dir * u + side * s * 1.65f;
+                    Box(stone, p.x, top + 0.85f, p.z, 0.5f, 1.25f, 1.1f, J(WallStone, 0.06f), yaw, false);
+                }
+            PS2Spawn.BoxCollider(cols, new Vector3(mid.x, top + 0.8f, mid.z), new Vector3(3.6f, 1.6f, len + 0.4f), Q(yaw)); // nobody climbs over
+        }
+
+        static void WallTower(int i)
+        {
+            float px = Chapter1Gen.WallTowers[i * 2], py = Chapter1Gen.WallTowers[i * 2 + 1];
+            Vector3 c = new Vector3(Chapter1Gen.WorldX(px), 0f, Chapter1Gen.WorldZ(py));
+            float g = 1e9f;
+            foreach (var q in new[] { new Vector2(-4f, -4f), new Vector2(4f, -4f), new Vector2(-4f, 4f), new Vector2(4f, 4f), Vector2.zero }) g = Mathf.Min(g, G(c.x + q.x, c.z + q.y));
+            float top = G(c.x, c.z) + 16f;
+            Box(stone, c.x, (g - 1.5f + top) * 0.5f, c.z, 7.6f, top - g + 1.5f, 7.6f, J(WallStone * 1.04f, 0.03f));
+            Box(stone, c.x, top + 0.3f, c.z, 8.8f, 0.6f, 8.8f, J(WallStone * 1.12f, 0.03f), 0f, false);
+            for (int s = 0; s < 4; s++)
+                for (int k = -1; k <= 1; k++)
+                {
+                    Vector3 p = c + Quaternion.Euler(0f, s * 90f, 0f) * new Vector3(k * 2.8f, 0f, 4.1f);
+                    Box(stone, p.x, top + 1.25f, p.z, 1.2f, 1.3f, 0.6f, J(WallStone, 0.05f), s * 90f, false);
+                }
+            // a door of timber at its foot (on the side of the land), slits up its faces, a brazier on top
+            Box(wood, c.x, G(c.x, c.z + 3.85f) + 1.1f, c.z + 3.85f, 1.5f, 2.4f, 0.12f, J(Timber * 0.7f), 0f, false);
+            for (int s = 0; s < 4; s++) for (int k = 0; k < 2; k++) { Vector3 p = c + Quaternion.Euler(0f, s * 90f, 0f) * new Vector3(0f, 0f, 3.83f); Box(dark, p.x, g + 7f + k * 4.5f, p.z, 0.3f, 1.2f, 0.06f, new Color(0.08f, 0.07f, 0.06f), s * 90f, false); }
+            Model("bronze_brazier", c.x, c.z, 1.3f, 0f, null, top + 0.6f);
+            // its guards: two at its foot, looking north
+            Mark("wtower" + i, c.x, G(c.x, c.z + 8f), c.z + 8f);
+            for (int k = 0; k < 2; k++) { float x = c.x + (k == 0 ? -2f : 2f), z = c.z + 6.5f; Mark("wtower" + i + "_" + k, x, G(x, z) + 0.6f, z); }
+            Marks["wtower" + i + "_face"] = Vector3.forward;
+        }
         /// <summary>Thebes' ring of walls: its half axes (metres) and where its gate stands (north).</summary>
         public const float ThebesA = 178f, ThebesB = 104f;
         public static Vector3 ThebesGate { get { var c = Spot("thebes"); return new Vector3(c.x, Chapter1Land.HeightAt(c.x, c.z + ThebesB), c.z + ThebesB); } }
+        /// <summary>Before the shut gates of Boeotia, in the frontier wall (the way to Thebes, for now the chapter's end).</summary>
+        public static Vector3 BoeotiaGate { get { var c = Spot("gates"); return new Vector3(c.x, Chapter1Land.HeightAt(c.x, c.z + 6f), c.z + 6f); } }
 
         static void Thebes()
         {
