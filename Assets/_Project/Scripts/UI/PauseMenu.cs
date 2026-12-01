@@ -368,6 +368,27 @@ namespace Gladiator.UI
                 AddValue("TU COLOR", () => ns.Local != null ? NetSession.ColorNames[ns.Local.Color] : "-",
                     d => { if (ns.Local != null) ns.SetColor((ns.Local.Color + d + NetSession.ColorNames.Length) % NetSession.ColorNames.Length); });
             }
+            {
+                // fighting the companions, to practise and compete (nothing is won by it)
+                var duel = NetDuel.Instance;
+                if (ns.IsHost) AddValue("FUEGO AMIGO", () => NetDuel.FriendlyFire ? "SI" : "NO", d => { duel?.SetFriendlyFire(!NetDuel.FriendlyFire); });
+                else Add("FUEGO AMIGO: " + (NetDuel.FriendlyFire ? "SI" : "NO") + "  (LO ELIGE EL ANFITRION)", null);
+                if (duel != null && ns.InGame)
+                {
+                    if (duel.Foe > 0) Add("TERMINAR EL DUELO CONTRA " + duel.NameOf(duel.Foe), () => { duel.CallOff(); Show(Page.Lobby); });
+                    else
+                    {
+                        if (duel.ChallengeFrom > 0) Add("ACEPTAR DUELO DE " + duel.NameOf(duel.ChallengeFrom), () => { duel.Accept(); Close(); });
+                        foreach (var p in ns.Players)
+                        {
+                            if (p.Id == ns.LocalId || p.Id == duel.ChallengeFrom) continue;
+                            int pid = p.Id;
+                            Add(duel.ChallengeTo == pid ? "RETO ENVIADO A " + duel.NameOf(pid) + "..." : "RETAR A DUELO A " + duel.NameOf(pid),
+                                () => { duel.Challenge(pid); Show(Page.Lobby); });
+                        }
+                    }
+                }
+            }
             Add(fromTitle ? "VOLVER AL MENU" : "VOLVER AL JUEGO", Close);
             Add(ns.IsHost ? "CERRAR LA SALA" : "SALIR DE LA SALA", () => { ns.Leave(); Show(Page.Multi); });
             if (ns.IsHost)
@@ -432,6 +453,8 @@ namespace Gladiator.UI
                 if (ns == null) return "none";
                 var sb = new System.Text.StringBuilder();
                 sb.Append(ns.Role).Append(ns.Connecting).Append(ns.LocalId).Append(ns.Phase).Append(ns.PublicIp).Append(ns.FetchingPublicIp);
+                var dl = NetDuel.Instance;
+                sb.Append(NetDuel.FriendlyFire); if (dl != null) sb.Append(dl.Foe).Append(',').Append(dl.ChallengeFrom).Append(',').Append(dl.ChallengeTo);
                 foreach (var p in ns.Players) sb.Append('|').Append(p.Id).Append(p.G != null ? p.G.Name : "");
                 return sb.ToString();
             }

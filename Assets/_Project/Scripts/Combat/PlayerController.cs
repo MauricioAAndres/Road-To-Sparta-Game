@@ -385,7 +385,7 @@ namespace Gladiator.Combat
             float bestD = range * range;
             foreach (var f in Fighter.All)
             {
-                if (f == fighter || !f.IsAlive || f.TeamId == fighter.TeamId) continue;
+                if (f == fighter || !f.IsAlive || !fighter.IsFoe(f)) continue;
                 float d = (f.transform.position - transform.position).sqrMagnitude;
                 if (d < bestD) { bestD = d; best = f; }
             }

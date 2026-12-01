@@ -1614,7 +1614,7 @@ namespace Gladiator.Arena
 
             // hurt to the ground, not killed: up again a moment later with some strength back
             downCooldown -= dt;
-            if (player.IsAlive && player.Health.Current <= 1.01f && !player.KnockedOut && downCooldown <= 0f)
+            if (player.IsAlive && player.Health.Current <= 1.01f && !player.KnockedOut && downCooldown <= 0f && !Gladiator.Net.NetDuel.InDuel)
             {
                 Vector3 back = -player.transform.forward;
                 if (player.KnockDown(back, 5f))

@@ -129,7 +129,7 @@ namespace Gladiator.Combat
             foreach (var h in hits)
             {
                 var f = h.GetComponentInParent<Fighter>();
-                if (f == null || f == thrownBy || !f.IsAlive || f.TeamId == thrownBy.TeamId) continue;
+                if (f == null || f == thrownBy || !f.IsAlive || !thrownBy.IsFoe(f)) continue;
                 Vector3 dir = body.linearVelocity; dir.y = 0f;
                 f.ReceiveHit(thrownBy, thrownDamage, AttackType.Light, dir.sqrMagnitude > 0.01f ? dir.normalized : thrownBy.transform.forward);
                 body.linearVelocity *= 0.25f;

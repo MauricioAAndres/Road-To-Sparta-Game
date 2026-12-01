@@ -50,7 +50,7 @@ namespace Gladiator.Combat
                 var f = h.collider.GetComponentInParent<Fighter>();
                 if (f != null)
                 {
-                    if (f == shooter || !f.IsAlive || (shooter != null && f.TeamId == shooter.TeamId)) continue;
+                    if (f == shooter || !f.IsAlive || (shooter != null && !shooter.IsFoe(f))) continue;
                     if (f.Invulnerable) continue; // rolled through it
                     Vector3 dir = velocity; dir.y = 0f;
                     f.ReceiveHit(shooter, damage, type, dir.sqrMagnitude > 1e-4f ? dir.normalized : transform.forward);

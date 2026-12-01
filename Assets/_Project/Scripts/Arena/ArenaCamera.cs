@@ -286,7 +286,7 @@ namespace Gladiator.Arena
             if (current != null) curX = Vector3.Dot(current.transform.position - transform.position, camRight);
             foreach (var f in Fighter.All)
             {
-                if (f == Player || f == current || !f.IsAlive || f.Harmless || f.TeamId == Player.TeamId) continue;
+                if (f == Player || f == current || !f.IsAlive || f.Harmless || !Player.IsFoe(f)) continue;
                 Vector3 to = f.transform.position - Player.transform.position;
                 float d = to.magnitude;
                 if (d > LockRange) continue;

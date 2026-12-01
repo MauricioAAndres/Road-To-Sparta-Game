@@ -320,7 +320,7 @@ namespace Gladiator.Net
                     BotHitsSent++;
                     return;
                 }
-                if (dead.Contains(rf.PlayerId) || (coop && rf.Fighter.TeamId == local.TeamId)) return;
+                if (dead.Contains(rf.PlayerId) || (coop && !local.IsFoe(rf.Fighter))) return;
                 session.Send("HT", rf.PlayerId + "|" + NetSession.F(r.Target.LastRawDamage) + "|" + (int)r.Type + "|" + NetSession.F(d.x) + "|" + NetSession.F(d.z));
                 HitsSent++;
                 return;

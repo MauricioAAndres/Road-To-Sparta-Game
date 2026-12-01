@@ -30,7 +30,7 @@ namespace Gladiator.Net
 
         IEnumerator Start()
         {
-            yield return role == "ch1host" ? Ch1Host() : role == "ch1join" ? Ch1Join() : role == "host" ? HostFlow() : JoinFlow();
+            yield return role == "ch1host" ? Ch1Host() : role == "ch1join" ? Ch1Join() : role == "duohost" ? DuoHost() : role == "duojoin" ? DuoJoin() : role == "host" ? HostFlow() : JoinFlow();
             Log("DONE");
             yield return Wait(0.5f);
             Application.Quit();
@@ -130,6 +130,135 @@ namespace Gladiator.Net
             yield return Until(() => Gladiator.Arena.Chapter1Things.ArmorKey(Gladiator.Arena.Chapter1Loot.Worn(other.Fighter)) == "pectoral_cuero", 60f);
             Log($"CH1 host: the other one's copy wears '{Gladiator.Arena.Chapter1Things.ArmorKey(Gladiator.Arena.Chapter1Loot.Worn(other.Fighter))}' (expected pectoral_cuero) carries shown={T?.RemoteCarryShown(other) != null} (expected False)");
             yield return Wait(25f);
+        }
+
+        // ------------------------------------------------------------------ companions against each other, and one horse for two
+        /// <summary>"-mptest duohost": chapter I together; strikes the other player with friendly fire off (nothing),
+        /// then on (it hurts him), accepts his duel and wins it (he does not die, his health comes back); then claims a
+        /// horse and rides it with the other one on the croup.</summary>
+        IEnumerator DuoHost()
+        {
+            yield return Wait(2f);
+            var ns = NetSession.Ensure();
+            Log($"HOST ok={ns.Host()}");
+            yield return Until(() => ns.Players.Count >= 2, 60f);
+            if (ns.Players.Count < 2) { Log("FAIL nobody came"); yield break; }
+            yield return Wait(1f);
+            ns.StartArena(false, false, NetSession.ModeChapter1);
+            yield return Until(() => Gladiator.Arena.Chapter1Director.Instance != null && NetAvatars.Instance != null && NetAvatars.Instance.RemoteCount >= 1, 90f);
+            var nav = NetAvatars.Instance;
+            if (nav == null || nav.RemoteCount < 1) { Log("FAIL chapter I not loaded together"); yield break; }
+            var me = nav.Local;
+            var pc = me.GetComponent<PlayerController>(); if (pc != null) pc.enabled = false;
+            var other = nav.Remotes.First();
+            var spot = Ground(Gladiator.Arena.Chapter1Places.Spot("camp") + new Vector3(0f, 0f, -40f));
+            Gladiator.Arena.Chapter1Director.Put(me, spot);
+            me.SetFacing(Vector3.forward);
+            yield return Until(() => (other.Fighter.transform.position - me.transform.position).magnitude < 2.6f, 60f);
+            Log($"DUO host: the other one is beside me {(other.Fighter.transform.position - me.transform.position).magnitude:0.0} m, weapon {(me.CurrentWeapon != null ? me.CurrentWeapon.Stats.Name : "none")}");
+            me.SetSheathed(false, true);
+            IEnumerator Strike(int n)
+            {
+                for (int i = 0; i < n; i++)
+                {
+                    Vector3 to = other.Fighter.transform.position - me.transform.position; to.y = 0f;
+                    if (to.magnitude > 2.2f) { Gladiator.Arena.Chapter1Director.Put(me, other.Fighter.transform.position - to.normalized * 1.6f); to = other.Fighter.transform.position - me.transform.position; to.y = 0f; }
+                    me.transform.rotation = Quaternion.LookRotation(to.normalized); me.SetFacing(to);
+                    me.TryAttack(AttackType.Light);
+                    yield return Wait(1.1f);
+                }
+            }
+            var arena = NetArena.Instance;
+            int sent0 = arena != null ? arena.HitsSent : 0;
+            yield return Strike(3);
+            Log($"DUO host: friendly fire off: blows sent to him {(arena != null ? arena.HitsSent : 0) - sent0} (expected 0)");
+            NetDuel.Instance.SetFriendlyFire(true);
+            yield return Wait(4f);
+            sent0 = arena != null ? arena.HitsSent : 0;
+            yield return Strike(3);
+            Log($"DUO host: friendly fire on: blows sent to him {(arena != null ? arena.HitsSent : 0) - sent0} (expected > 0); his health as he tells it {other.Fighter.Health.Current:0}/{other.Fighter.Health.Max:0}");
+            yield return Wait(2f);
+            NetDuel.Instance.SetFriendlyFire(false);
+            // his challenge: accepted, and fought until it is over
+            yield return Until(() => NetDuel.Instance.ChallengeFrom > 0, 40f);
+            Log($"DUO host: challenged by {NetDuel.Instance.ChallengeFrom} (expected {other.PlayerId})");
+            NetDuel.Instance.Accept();
+            Log($"DUO host: duelling={NetDuel.Instance.Foe == other.PlayerId} my health {me.Health.Current:0}/{me.Health.Max:0} (full) unkillable={me.Health.Unkillable}");
+            yield return Wait(4f);
+            float t0 = Time.time;
+            while (NetDuel.Instance.Foe > 0 && Time.time - t0 < 90f) yield return Strike(1);
+            Log($"DUO host: the duel is over in {Time.time - t0:0} s: '{NetDuel.Instance.LastResult}' (expected HAS GANADO); unkillable now={me.Health.Unkillable} his copy alive={other.Fighter.IsAlive} (expected True)");
+            yield return Shot("mp_duo_host_duelo");
+            // one horse, two on it: I claim it and take the reins, he gets up behind
+            var h = HorseRide.Nearest(me.transform.position, 400f, 1e6f);
+            if (h == null) { Log("FAIL no horse"); yield break; }
+            // (the horse stays where it stands: it is in the same place in the other game)
+            Vector3 hp = h.transform.position;
+            h.Claim(me, NetSession.TeamColors[0], true);
+            Gladiator.Arena.Chapter1Director.Put(me, hp - Vector3.Cross(Vector3.up, h.Forward) * 1.3f + Vector3.up * 0.3f);
+            yield return Wait(0.5f);
+            Log($"DUO host: mounted my claimed horse={me.TryMount(h)}");
+            yield return Until(() => h.Passenger != null, 40f);
+            Log($"DUO host: the other one on the croup here={(h.Passenger == other.Fighter)} (expected True)");
+            for (float t = 0f; t < 3f; t += Time.deltaTime) { me.Move(h.Forward); yield return null; }
+            me.Move(Vector3.zero);
+            Vector3 seat = h.transform.position - h.Forward * HorseRide.PillionBehind;
+            Log($"DUO host: after a gallop the other one is {(other.Fighter.transform.position - seat).magnitude:0.00} m from the croup, still on={(h.Passenger == other.Fighter)}");
+            yield return Wait(1f);
+            yield return Shot("mp_duo_host_caballo");
+            yield return Wait(10f);
+        }
+
+        /// <summary>"-mptest duojoin": the other side of <see cref="DuoHost"/>.</summary>
+        IEnumerator DuoJoin()
+        {
+            yield return Wait(3f);
+            var ns = NetSession.Ensure();
+            ns.Join("127.0.0.1");
+            yield return Until(() => ns.LocalId > 0 || !ns.Active, 10f);
+            yield return Until(() => Gladiator.Arena.Chapter1Director.Instance != null && NetAvatars.Instance != null && NetAvatars.Instance.RemoteCount >= 1, 120f);
+            var nav = NetAvatars.Instance;
+            if (nav == null || nav.RemoteCount < 1) { Log("FAIL chapter I not loaded"); yield break; }
+            var me = nav.Local;
+            var pc = me.GetComponent<PlayerController>(); if (pc != null) pc.enabled = false;
+            var host = nav.Remotes.First();
+            yield return Wait(8f); // the host goes to his place
+            Vector3 hpos = host.Fighter.transform.position;
+            Gladiator.Arena.Chapter1Director.Put(me, Ground(hpos + Vector3.forward * 1.5f));
+            me.SetFacing(Vector3.back);
+            float hp0 = me.Health.Current;
+            yield return Until(() => NetDuel.FriendlyFire, 60f);
+            float hpA = me.Health.Current;
+            Log($"DUO client: friendly fire off: my health {hp0:0} -> {hpA:0} (expected the same)");
+            yield return Until(() => !NetDuel.FriendlyFire, 60f);
+            float hpB = me.Health.Current;
+            Log($"DUO client: friendly fire on: my health {hpA:0} -> {hpB:0} (expected less) alive={me.IsAlive}");
+            // a duel: challenged, he accepts; he wins; nobody dies and my health comes back
+            Gladiator.Arena.Chapter1Director.Put(me, Ground(host.Fighter.transform.position + Vector3.forward * 1.5f));
+            NetDuel.Instance.Challenge(host.PlayerId);
+            yield return Until(() => NetDuel.Instance.Foe > 0, 30f);
+            Log($"DUO client: duel accepted={NetDuel.Instance.Foe == host.PlayerId} my health {me.Health.Current:0}/{me.Health.Max:0} (full)");
+            float low = me.Health.Current;
+            for (float t = 0f; t < 100f && NetDuel.Instance.Foe > 0; t += Time.unscaledDeltaTime) { low = Mathf.Min(low, me.Health.Current); yield return null; }
+            yield return Wait(0.5f);
+            Log($"DUO client: duel over: '{NetDuel.Instance.LastResult}' (expected HAS PERDIDO); lowest health {low:0}; alive={me.IsAlive} (expected True) health now {me.Health.Current:0} (expected {hpB:0}, as before) unkillable={me.Health.Unkillable}");
+            yield return Shot("mp_duo_client_duelo");
+            // up behind the host on his horse
+            yield return Until(() => host.Fighter.Mounted != null, 40f);
+            yield return Wait(1.5f);
+            var h = host.Fighter.Mounted;
+            Log($"DUO client: the host's horse claimed by him here={(h != null && h.Owner == host.Fighter)} cloth={(h != null && h.transform.Find("ClaimCloth") != null)} (expected True True); I may not take its reins={(h != null && h.CanDrive(me))} (expected False)");
+            if (h == null) yield break;
+            Gladiator.Arena.Chapter1Director.Put(me, h.transform.position + Vector3.Cross(Vector3.up, h.Forward) * 1.3f + Vector3.up * 0.3f);
+            yield return Wait(0.5f);
+            bool up = me.TryMount(h);
+            yield return Wait(1f);
+            Log($"DUO client: up on the croup={up} pillion={me.Pillion} (expected True True)");
+            yield return Wait(4f);
+            Vector3 seat = h.transform.position - h.Forward * HorseRide.PillionBehind;
+            Log($"DUO client: after his gallop I am {(me.transform.position - seat).magnitude:0.00} m from the croup, still on={me.Mounted == h}");
+            yield return Shot("mp_duo_client_caballo");
+            yield return Wait(8f);
         }
 
         /// <summary>"-mptest ch1join": joins, sees the camp, the host's bandits as copies, goes down into the cave and

@@ -143,8 +143,9 @@ namespace Gladiator.Arena
             Gate(p);
             if (hud != null && Time.frameCount % 20 == 0)
                 hud.SetStatus(Journey.Clock(Chapter1.Hour) + "   " + (Chapter1Foes.InsideName ?? Region(p)));
-            // beaten: to the ground (E: back at the last resting place; together, a companion can raise him)
-            if (!Down && player.IsAlive && player.Health.Current <= 1.01f && !leaving) GoDown();
+            // beaten: to the ground (E: back at the last resting place; together, a companion can raise him); not in a duel
+            bool InDuel = Gladiator.Net.NetDuel.InDuel;
+            if (!Down && player.IsAlive && player.Health.Current <= 1.01f && !leaving && !InDuel) GoDown();
             if (Down)
             {
                 if (!player.KnockedOut) player.KnockDown(-player.transform.forward, 1e5f);

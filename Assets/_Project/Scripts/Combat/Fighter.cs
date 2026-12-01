@@ -80,6 +80,10 @@ namespace Gladiator.Combat
         [Tooltip("Fighters with the same TeamId never hurt each other. Free-for-all = unique ids.")]
         public int TeamId;
 
+        /// <summary>May this one's blows and arrows hurt <paramref name="f"/>: another side, or (online) a companion with
+        /// friendly fire on or in a duel with him (Esc > MULTIJUGADOR).</summary>
+        public bool IsFoe(Fighter f) => f != null && f != this && (f.TeamId != TeamId || Gladiator.Net.NetDuel.Allows(this, f));
+
         [Header("Movement")]
         public float MoveSpeed = 4.6f;
         public float TurnSpeed = 900f;
@@ -1048,7 +1052,7 @@ namespace Gladiator.Combat
             float bestA = 12f;
             foreach (var f in All)
             {
-                if (f == this || !f.IsAlive || f.TeamId == TeamId) continue;
+                if (f == this || !f.IsAlive || !IsFoe(f)) continue;
                 Vector3 to = f.transform.position - transform.position;
                 if (to.magnitude > 18f) continue;
                 float a = Vector3.Angle(dir, new Vector3(to.x, 0f, to.z));
@@ -1371,7 +1375,7 @@ namespace Gladiator.Combat
             float bestD = 2.8f;
             foreach (var f in All)
             {
-                if (f == this || !f.IsAlive || f.TeamId == TeamId) continue;
+                if (f == this || !f.IsAlive || !IsFoe(f)) continue;
                 Vector3 to = f.transform.position - transform.position;
                 if (Mathf.Abs(to.y) > 1.2f) continue;
                 to.y = 0f;
@@ -1410,7 +1414,7 @@ namespace Gladiator.Combat
             float bestAngle = 7f;
             foreach (var f in All)
             {
-                if (f == this || !f.IsAlive || f.TeamId == TeamId) continue;
+                if (f == this || !f.IsAlive || !IsFoe(f)) continue;
                 Vector3 to = f.transform.position + Vector3.up * 1.2f - from;
                 if (to.magnitude > 35f) continue;
                 float a = Vector3.Angle(new Vector3(dir.x, 0f, dir.z), new Vector3(to.x, 0f, to.z));
@@ -1593,7 +1597,7 @@ namespace Gladiator.Combat
                 }
                 var f = c.GetComponentInParent<Fighter>();
                 if (f == null || f == this || !f.IsAlive || hitThisSwing.Contains(f)) continue;
-                if (f.TeamId == TeamId) continue;
+                if (!IsFoe(f)) continue;
                 Vector3 to = f.transform.position - transform.position;
                 if (Mathf.Abs(to.y) > vertical) continue; // up on a platform / below it
                 to.y = 0f;
