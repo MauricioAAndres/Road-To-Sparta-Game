@@ -351,9 +351,9 @@ namespace Gladiator.UI
                 : nearby != null && player != null && player.IsAlive
                 ? (GameInput.UsingGamepad ? "(A) " : "[E] ") + "RECOGER " + nearby.Stats.Name.ToUpper()
                 : controller != null && controller.NearbyHorse != null && player != null && player.IsAlive
-                ? (GameInput.UsingGamepad ? "(A) " : "[E] ") + (controller.NearbyHorse.Rider != null ? "SUBIR A LA GRUPA" : "MONTAR A CABALLO")
+                ? (GameInput.UsingGamepad ? "(A) " : "[E] ") + (controller.NearbyHorse.Wagon ? (controller.NearbyHorse.Rider != null ? "SUBIR AL CARRO (AL LADO)" : "SUBIR AL CARRO") : controller.NearbyHorse.Rider != null ? "SUBIR A LA GRUPA" : "MONTAR A CABALLO")
                 : player != null && player.Mounted != null && player.MountAnim >= 1f
-                ? (GameInput.UsingGamepad ? "(A) " : "[E] ") + (player.RideSpeedNow < 3.5f ? "BAJAR DEL CABALLO" : "SALTAR DEL CABALLO")
+                ? (GameInput.UsingGamepad ? "(A) " : "[E] ") + (player.RideSpeedNow < 3.5f ? (player.Mounted.Wagon ? "BAJAR DEL CARRO" : "BAJAR DEL CABALLO") : (player.Mounted.Wagon ? "SALTAR DEL CARRO" : "SALTAR DEL CABALLO"))
                   + (!player.Pillion && (player.CurrentWeapon == null || player.Sheathed) ? "    " + (GameInput.UsingGamepad ? "(L3) MANTENIDO" : "[ESPACIO] MANTENIDO") + " GALOPE TENDIDO" : "")
                 : "";
 

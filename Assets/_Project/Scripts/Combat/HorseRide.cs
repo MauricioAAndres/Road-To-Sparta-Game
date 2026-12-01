@@ -29,12 +29,38 @@ namespace Gladiator.Combat
         /// <summary>The local player claimed a horse or called his ("claim" / "call"): the others online do the same.</summary>
         public static event System.Action<Fighter, HorseRide, string> LocalOrder;
 
-        /// <summary>The height of the saddle over the hooves.</summary>
-        public float SaddleY => transform.localScale.y * 0.63f;
+        /// <summary>The height of the saddle over the hooves (a wagon: its bench).</summary>
+        public float SaddleY => SeatHeight >= 0f ? SeatHeight : transform.localScale.y * 0.63f;
         /// <summary>How far ahead of the horse's middle the rider sits (nearer the withers).</summary>
         public const float SeatAhead = 0.22f;
-        /// <summary>The way the horse faces (the model faces its -z).</summary>
-        public Vector3 Forward { get { Vector3 f = transform.rotation * Vector3.back; f.y = 0f; return f.sqrMagnitude > 1e-4f ? f.normalized : Vector3.forward; } }
+        /// <summary>The way the horse faces (the model faces its -z; a wagon's root faces its +z).</summary>
+        public Vector3 Forward { get { Vector3 f = transform.rotation * (Wagon ? Vector3.forward : Vector3.back); f.y = 0f; return f.sqrMagnitude > 1e-4f ? f.normalized : Vector3.forward; } }
+        public Vector3 Right => Vector3.Cross(Vector3.up, Forward);
+
+        // ------------------------------------------------------------------ a wagon: driven like a horse from its bench
+        /// <summary>A wagon and its team as one (the root is the wagon): the driver sits on the bench, a companion
+        /// beside him; slower than a horse ridden, wider in its turns; it cannot be claimed or called.</summary>
+        public bool Wagon;
+        /// <summary>The seat: its height over the ground (-1: a horse's saddle), how far ahead of the root and to the side.</summary>
+        public float SeatHeight = -1f, Ahead = SeatAhead, Side;
+        /// <summary>Where the second one sits: x to the side, z ahead of the root (a horse: on the croup).</summary>
+        public Vector2 SecondSeat = new Vector2(0f, -PillionBehind);
+        /// <summary>From the driver to the front of what he drives (the horses' noses): what stops against a wall.</summary>
+        public float NoseAhead = 0.95f;
+        public float TopSpeedMul = 1f, TurnMul = 1f;
+        /// <summary>Each frame it is driven (speed m/s, dt): a wagon walks its horses and turns its wheels.</summary>
+        public System.Action<float, float> Driven;
+        /// <summary>More colliders that stand in people's way while nobody drives it (a wagon's body and horses).</summary>
+        public Collider[] Blockers;
+
+        /// <summary>Where the driver's body goes, lifted <paramref name="lift"/> off the ground.</summary>
+        public Vector3 SeatFor(float lift) => transform.position + Vector3.up * lift + Forward * Ahead + Right * Side;
+
+        void Block(bool on)
+        {
+            if (Blocker != null) Blocker.enabled = on;
+            if (Blockers != null) foreach (var c in Blockers) if (c != null) c.enabled = on;
+        }
         /// <summary>Ground speed, measured (m/s).</summary>
         public float Speed { get; private set; }
 
@@ -179,7 +205,7 @@ namespace Gladiator.Combat
             callTime = 0f; stuckClock = 0f; callSpeed = 0f;
             lastDist = float.MaxValue;
             transform.SetParent(null, true);
-            if (Blocker != null) { Blocker.transform.SetParent(transform, true); Blocker.enabled = false; }
+            if (Blocker != null) Blocker.transform.SetParent(transform, true); Block(false);
             if (Life != null) Life.SetRidden(true);
             Gladiator.Audio.AudioManager.At3D("horse_neigh", transform.position + Vector3.up * 1.5f, 0.9f);
             if (announce) LocalOrder?.Invoke(f, this, "call");
@@ -191,7 +217,7 @@ namespace Gladiator.Combat
             callSpeed = 0f;
             Speed = 0f;
             if (Life != null) { Life.Drive(0f, 1f); if (Rider == null && Passenger == null) Life.SetRidden(false); }
-            if (Blocker != null && Rider == null && Passenger == null) Blocker.enabled = true;
+            if (Rider == null && Passenger == null) Block(true);
         }
 
         void Update()
@@ -236,6 +262,7 @@ namespace Gladiator.Combat
             transform.SetPositionAndRotation(p, Quaternion.LookRotation(fw) * Quaternion.Euler(0f, 180f, 0f));
             Speed = callSpeed;
             if (Life != null) Life.Drive(Speed, dt);
+            Driven?.Invoke(Speed, dt);
         }
 
         static bool Blocked(Vector3 from, Vector3 dir)
@@ -279,7 +306,7 @@ namespace Gladiator.Combat
             if (Rider == null && calledBy == null)
             {
                 if (Life != null) Life.SetRidden(false);
-                if (Blocker != null) Blocker.enabled = true;
+                Block(true);
             }
         }
 
@@ -289,7 +316,7 @@ namespace Gladiator.Combat
             var p = Passenger;
             if (p == null) return;
             if (p.Mounted != this) { Passenger = null; return; }
-            p.transform.position = transform.position + transform.up * p.RideLift - Forward * PillionBehind;
+            p.transform.position = transform.position + transform.up * p.RideLift + Forward * SecondSeat.y + Right * SecondSeat.x;
         }
 
         internal void Take(Fighter f)
@@ -298,7 +325,7 @@ namespace Gladiator.Combat
             Rider = f;
             // it goes with its rider now, out of the stretch of road it was put on (which may be put to sleep)
             transform.SetParent(null, true);
-            if (Blocker != null) { Blocker.transform.SetParent(transform, true); Blocker.enabled = false; }
+            if (Blocker != null) Blocker.transform.SetParent(transform, true); Block(false);
             if (Life != null) Life.SetRidden(true);
             lastPos = transform.position;
             Speed = 0f;
@@ -318,22 +345,23 @@ namespace Gladiator.Combat
             }
             Passenger = null;
             if (Life != null) Life.SetRidden(false);
-            if (Blocker != null) Blocker.enabled = true;
+            Block(true);
         }
 
         /// <summary>Under the rider: on the ground below him, facing his way.</summary>
         internal void Follow(Fighter f)
         {
-            Vector3 p = f.transform.position - Vector3.up * f.RideLift - f.transform.forward * SeatAhead; p.y = f.transform.position.y - f.RideLift;
+            Vector3 fr = Vector3.Cross(Vector3.up, f.transform.forward);
+            Vector3 p = f.transform.position - Vector3.up * f.RideLift - f.transform.forward * Ahead - fr * Side; p.y = f.transform.position.y - f.RideLift;
             Vector3 fw = f.transform.forward; fw.y = 0f;
-            Quaternion r = fw.sqrMagnitude > 1e-4f ? Quaternion.LookRotation(fw) * Quaternion.Euler(0f, 180f, 0f) : transform.rotation;
+            Quaternion r = fw.sqrMagnitude > 1e-4f ? Quaternion.LookRotation(fw) * (Wagon ? Quaternion.identity : Quaternion.Euler(0f, 180f, 0f)) : transform.rotation;
             // on hilly ground it leans with the slope
             if (Fighter.HillStick > 0f)
             {
                 Vector3 ahead = fw.sqrMagnitude > 1e-4f ? fw.normalized : Forward;
                 float a = GroundUnder(p + ahead * 0.85f, p.y), b = GroundUnder(p - ahead * 0.75f, p.y);
                 tilt = Mathf.Lerp(tilt, Mathf.Clamp(Mathf.Atan2(a - b, 1.6f) * Mathf.Rad2Deg, -28f, 28f), 1f - Mathf.Exp(-9f * Time.deltaTime));
-                r = r * Quaternion.Euler(tilt, 0f, 0f); // the model faces its -z: nose up is +x
+                r = r * Quaternion.Euler(Wagon ? -tilt : tilt, 0f, 0f); // the horse model faces its -z: nose up is +x (a wagon faces +z)
                 // it leans about the saddle (where the rider sits), not about its hooves: else uphill the saddle went
                 // back from under him (he sat in its neck) and downhill forward (he sat on its rump)
                 p += (Vector3.up - r * Vector3.up) * SaddleY;
@@ -361,6 +389,7 @@ namespace Gladiator.Combat
             if (measured > 30f) measured = Speed; // a jump of the rider (teleported): not a speed
             Speed = Mathf.Lerp(Speed, measured, 1f - Mathf.Exp(-8f * dt));
             if (Life != null) Life.Drive(Speed, dt);
+            Driven?.Invoke(Speed, dt);
             if (Speed > 5f) Trample();
         }
 

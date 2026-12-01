@@ -563,6 +563,22 @@ namespace Gladiator.Character
             float S = M.S;
             if (Fighter.MountAnim < 1f) { PoseMounting(body); return; }
             var h = Fighter.Mounted;
+            if (h != null && h.Wagon)
+            {
+                // on a wagon's bench: sat up, the thighs forward, the shins down to the footboard; the ruts shake him a little
+                ridePhase += poseDt * h.Speed * 0.9f;
+                b[SK.Hips].position += body.up * (Mathf.Abs(Mathf.Sin(ridePhase * Mathf.PI)) * 0.012f * Mathf.Clamp01(h.Speed / 3f) * S);
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    int leg = side < 0 ? SK.LeftLeg : SK.RightLeg;
+                    Vector3 hip = b[leg].position;
+                    Vector3 target = hip + body.forward * (0.44f * S) - body.up * (0.5f * S) + body.right * (side * 0.05f * S);
+                    TwoBone(b[leg], b[leg + 1], b[leg + 2], M.Joints[leg], M.Joints[leg + 1], M.Joints[leg + 2],
+                        target, body.TransformDirection(new Vector3(side * 0.1f, 0.3f, 1f)), Vector3.down, Vector3.forward);
+                    b[leg + 2].rotation = body.rotation * Quaternion.Euler(0f, side * -6f, 0f);
+                }
+                return;
+            }
             float sp = h != null ? h.Speed : 0f;
             float gallop = Mathf.Clamp01((sp - 3f) / 5f), flat = Mathf.Clamp01((sp - Gladiator.Combat.Fighter.GallopSpeed) / 3f);
             ridePhase += poseDt * sp * 0.55f;

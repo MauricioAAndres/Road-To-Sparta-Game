@@ -1451,6 +1451,45 @@ namespace Gladiator.Arena
                 yield return View("r_carro_arriba", CC.position + CC.forward * 0.8f + Vector3.up * 8f - CC.right * 0.01f, CC.position + CC.forward * 0.8f);
                 yield return View("r_carro_lado", CC.position + CC.forward * 0.8f + CC.right * 6.5f + Vector3.up * 1.4f, CC.position + CC.forward * 0.8f + Vector3.up * 1f);
             }
+            // the camp's wagon: up on the bench with E (as on a horse), driven, then down; its horses stand in the way
+            var W = Chapter1Carts.Instance != null ? Chapter1Carts.Instance.CampWagon : null;
+            if (W != null)
+            {
+                Vector3 side = W.Right;
+                Vector3 beside = W.transform.position + W.Forward * -0.58f - side * 1.5f;
+                Chapter1Director.Put(pl, OnGround(beside.x, beside.z));
+                yield return Wait(0.6f);
+                var pc = pl.GetComponent<PlayerController>();
+                var near = HorseRide.NearestFor(pl, pl.transform.position, 2.6f);
+                bool up = pl.TryMount(W);
+                while (pl.MountAnim < 1f) yield return null;
+                yield return Wait(0.3f);
+                float seatErr = (pl.transform.position - W.SeatFor(pl.RideLift)).magnitude;
+                Log($"wagon: E finds it={near == W} up on the bench={up} mounted={pl.Mounted == W} seat off by {seatErr:0.00} m, the wagon's blocks off while driven={System.Array.TrueForAll(W.Blockers, c => !c.enabled)}");
+                yield return View("r_carro_conducir_quieto", W.transform.position + side * 5.5f + W.Forward * -0.5f + Vector3.up * 1.6f, pl.transform.position);
+                Vector3 a = W.transform.position;
+                Vector3 go = -W.Forward; // round and into the camp, where there is room (towards the gate it meets the tower)
+                for (float t = 0f; t < 4f; t += Time.deltaTime) { pl.Move(go); yield return null; }
+                float sp = pl.RideSpeedNow;
+                yield return View("r_carro_conducir", pl.transform.position + W.Right * 5.5f + Vector3.up * 1.8f, pl.transform.position);
+                pl.Spur = true;
+                for (float t = 0f; t < 2.5f; t += Time.deltaTime) { pl.Move(go); yield return null; }
+                float sp2 = pl.RideSpeedNow;
+                pl.Spur = false;
+                for (float t = 0f; t < 2f; t += Time.deltaTime) { pl.Move(Vector3.zero); yield return null; }
+                Log($"wagon: driven {(W.transform.position - a).magnitude:0.0} m, {sp:0.0} m/s at a trot and {sp2:0.0} flat out (expected about {Fighter.GallopSpeed * W.TopSpeedMul:0.0} and {Fighter.SpurSpeed * W.TopSpeedMul:0.0}, slower than a horse), hoofbeats heard {Gladiator.Audio.AudioManager.Hoofbeats}");
+                pl.Dismount();
+                yield return Wait(1.2f);
+                Log($"wagon: down={pl.Mounted == null} state {pl.State}, {(pl.transform.position - W.transform.position).magnitude:0.0} m from it, its blocks on again={System.Array.TrueForAll(W.Blockers, c => c.enabled)}");
+                // walking into one of its horses
+                Vector3 horse = W.transform.position + W.Forward * 2.3f - W.Right * 0.65f;
+                Chapter1Director.Put(pl, OnGround(horse.x - W.Right.x * 3f, horse.z - W.Right.z * 3f));
+                yield return Wait(0.5f);
+                for (float t = 0f; t < 2.5f; t += Time.deltaTime) { pl.Move(W.Right); yield return null; }
+                pl.Move(Vector3.zero);
+                float across = Vector3.Dot(pl.transform.position - horse, W.Right);
+                Log($"wagon: walking into a horse of its team the man stopped {-across:0.00} m short of its middle (expected about 0.5-0.7: not through it)");
+            }
             // the hooves: their own rhythm, not a man's steps
             {
                 var h = HorseRide.Nearest(Chapter1Places.Spot("camp"), 90f, 1e6f);

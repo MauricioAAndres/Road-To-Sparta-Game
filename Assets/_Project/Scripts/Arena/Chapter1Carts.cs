@@ -73,6 +73,7 @@ namespace Gladiator.Arena
             c.Root = Rig("Cart_" + d.Road, d.Horses, d.Coat, c.Horses, c.Wheels);
             // nothing to bump into or to climb on: it pushes men aside by itself
             foreach (var col in c.Root.GetComponentsInChildren<Collider>()) Destroy(col);
+            Solid(c.Root, d.Horses); // the wagon and its horses cannot be walked through (and it pushes men aside)
             Carts.Add(c);
             Place(c, Chapter1.Clock, true);
         }
@@ -175,13 +176,54 @@ namespace Gladiator.Arena
             Vector3 at = new Vector3(c.x - 7f, 0f, c.z - 30f);
             at.y = Ground(at);
             var lives = new List<AnimalLife>();
-            CampCart = Rig("Cart_camp", 2, new Color(0.5f, 0.38f, 0.3f), lives);
+            var wheels = new List<Transform>();
+            CampCart = Rig("Cart_camp", 2, new Color(0.5f, 0.38f, 0.3f), lives, wheels);
             CampCart.SetPositionAndRotation(at, Quaternion.Euler(0f, 180f, 0f)); // the horses towards the gate
             foreach (var l in lives) l.Drive(0f, 1f); // standing
-            // solid to walk into (the horses keep theirs; one box for the cart)
-            var box = new GameObject("CartBlock").AddComponent<BoxCollider>();
-            box.transform.SetParent(CampCart, false);
-            box.center = new Vector3(0f, 0.8f, -1.5f); box.size = new Vector3(1.9f, 1.6f, 2.6f);
+            foreach (var col in CampCart.GetComponentsInChildren<Collider>()) Destroy(col);
+            var blockers = Solid(CampCart, 2);
+            // [E] by it: up on the bench and away, like a horse (a companion can sit beside the driver)
+            var w = Gladiator.Combat.HorseRide.Make(CampCart.gameObject, null);
+            w.Wagon = true;
+            w.SeatHeight = BenchY;
+            w.Ahead = BenchZ; w.Side = -0.3f;                 // the driver on the left of the bench
+            w.SecondSeat = new Vector2(0.34f, BenchZ);         // a companion on its right
+            w.NoseAhead = 3.7f - BenchZ;
+            w.TopSpeedMul = 0.55f; w.TurnMul = 0.55f;
+            w.Blockers = blockers;
+            w.Driven = (speed, dt) =>
+            {
+                foreach (var l in lives) if (l != null) l.Drive(Mathf.Min(speed, 5f), dt);
+                foreach (var wh in wheels) if (wh != null) wh.Rotate(Vector3.right, speed * dt / WheelR * Mathf.Rad2Deg, Space.Self);
+            };
+            CampWagon = w;
+        }
+
+        /// <summary>The camp's wagon as a thing to drive (for the tests).</summary>
+        public Gladiator.Combat.HorseRide CampWagon { get; private set; }
+
+        /// <summary>The bench's height over the ground and where it is along the wagon (from its root), the wheels' size.</summary>
+        const float BenchY = 1.38f, BenchZ = -0.58f, WheelR = 0.52f;
+
+        /// <summary>Boxes that stand in the way: the wagon's body and each horse.</summary>
+        static Collider[] Solid(Transform root, int horses)
+        {
+            var list = new List<Collider>();
+            BoxCollider Box(string n, Vector3 c, Vector3 s)
+            {
+                var b = new GameObject(n).AddComponent<BoxCollider>();
+                b.transform.SetParent(root, false);
+                b.center = c; b.size = s;
+                list.Add(b);
+                return b;
+            }
+            Box("WagonBlock", new Vector3(0f, 0.85f, -1.5f), new Vector3(1.9f, 1.7f, 2.6f));
+            for (int h = 0; h < horses; h++)
+            {
+                float x = horses == 1 ? 0f : (h == 0 ? -0.65f : 0.65f);
+                Box("HorseBlock", new Vector3(x, 1.0f, 2.3f), new Vector3(0.5f, 1.6f, 2.1f));
+            }
+            return list.ToArray();
         }
 
         static float Flat(Vector3 v) { v.y = 0f; return v.magnitude; }
@@ -233,10 +275,15 @@ namespace Gladiator.Arena
         static float Ground(Vector3 p)
         {
             float h = Chapter1Land.HeightAt(p.x, p.z);
-            // a bridge over a stream: its deck, not the bed under it
-            if (Physics.Raycast(new Vector3(p.x, h + 6f, p.z), Vector3.down, out var hit, 9f, Ragdoll.WorldMask, QueryTriggerInteraction.Ignore) && hit.point.y < h + 4f && hit.normal.y > 0.6f)
-                return Mathf.Max(h, hit.point.y);
-            return h;
+            // a bridge over a stream: its deck, not the bed under it (and never a wagon's own boxes, nor its horses')
+            float best = h;
+            foreach (var hit in Physics.RaycastAll(new Vector3(p.x, h + 6f, p.z), Vector3.down, 9f, Ragdoll.WorldMask, QueryTriggerInteraction.Ignore))
+            {
+                if (hit.point.y >= h + 4f || hit.normal.y <= 0.6f) continue;
+                if (hit.collider.transform.root.name.StartsWith("Cart_") || hit.collider.GetComponentInParent<Fighter>() != null) continue;
+                best = Mathf.Max(best, hit.point.y);
+            }
+            return best;
         }
 
         void Update()

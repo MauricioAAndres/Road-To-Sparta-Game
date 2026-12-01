@@ -522,7 +522,7 @@ namespace Gladiator.Combat
                 ccRadius0 = Controller.radius;
                 Controller.enabled = false;
             }
-            transform.SetPositionAndRotation(h.transform.position + Vector3.up * RideLift + h.Forward * HorseRide.SeatAhead, Quaternion.LookRotation(h.Forward));
+            transform.SetPositionAndRotation(h.SeatFor(RideLift), Quaternion.LookRotation(h.Forward));
             desiredFacing = h.Forward;
             if (Controller != null)
             {
@@ -572,7 +572,7 @@ namespace Gladiator.Combat
             if (!riding || Mounted != h) return;
             Pillion = false;
             h.Take(this);
-            transform.SetPositionAndRotation(h.transform.position + Vector3.up * RideLift + h.Forward * HorseRide.SeatAhead, Quaternion.LookRotation(h.Forward));
+            transform.SetPositionAndRotation(h.SeatFor(RideLift), Quaternion.LookRotation(h.Forward));
             desiredFacing = h.Forward;
             if (Controller != null)
             {
@@ -667,7 +667,7 @@ namespace Gladiator.Combat
 
         void RideLocomotion(float dt)
         {
-            float top = WalkMode ? RideWalkSpeed : Spur ? SpurSpeed : GallopSpeed;
+            float top = WalkMode ? RideWalkSpeed : (Spur ? SpurSpeed : GallopSpeed) * (Mounted != null ? Mounted.TopSpeedMul : 1f); // a wagon goes slower
             if (state == FighterState.Stagger || state == FighterState.Stunned) top *= 0.3f;
             Vector3 heading = transform.forward; heading.y = 0f;
             heading = heading.sqrMagnitude > 1e-4f ? heading.normalized : Vector3.forward;
@@ -676,7 +676,7 @@ namespace Gladiator.Combat
             {
                 // a horse turns, it does not side-step: the head goes round, slower at a gallop
                 Vector3 want = moveInput / amount;
-                float turn = Mathf.Lerp(250f, 120f, rideSpeed / GallopSpeed);
+                float turn = Mathf.Lerp(250f, 120f, rideSpeed / GallopSpeed) * (Mounted != null ? Mounted.TurnMul : 1f);
                 transform.rotation = Quaternion.RotateTowards(Quaternion.LookRotation(heading), Quaternion.LookRotation(want), turn * dt);
                 heading = transform.forward;
                 float align = Vector3.Dot(heading, want);
@@ -686,7 +686,7 @@ namespace Gladiator.Combat
             // the horse's chest and head go before the rider: they stop at a rock or a wall too (not through it)
             if (rideSpeed > 0.05f)
             {
-                const float noseAhead = 0.95f;
+                float noseAhead = Mounted != null ? Mounted.NoseAhead : 0.95f; // a wagon: its horses' noses, well ahead of the bench
                 Vector3 chest = transform.position + Vector3.up * (0.85f - RideLift);
                 if (Physics.SphereCast(chest, 0.3f, heading, out RaycastHit nose, noseAhead + rideSpeed * dt + 0.1f, Ragdoll.WorldMask, QueryTriggerInteraction.Ignore)
                     && nose.normal.y < 0.6f && nose.collider.GetComponentInParent<Fighter>() == null)

@@ -323,7 +323,8 @@ namespace Gladiator.Combat
             {
                 picked = true;
                 var gh = FindAnyObjectByType<Gladiator.UI.GameHUD>();
-                if (gh != null) gh.ShowMessage(fighter.Pillion ? "¡A LA GRUPA!   TU COMPAÑERO LLEVA EL CABALLO   CLIC: ATACAR / DISPARAR   [E] BAJAR"
+                if (gh != null) gh.ShowMessage(NearbyHorse.Wagon ? (fighter.Pillion ? "¡AL CARRO!   TU COMPAÑERO LLEVA LAS RIENDAS   CLIC: ATACAR / DISPARAR   [E] BAJAR" : "¡AL CARRO!   W / A / D: GUIAR A LOS CABALLOS   [E] BAJAR")
+                                               : fighter.Pillion ? "¡A LA GRUPA!   TU COMPAÑERO LLEVA EL CABALLO   CLIC: ATACAR / DISPARAR   [E] BAJAR"
                                                                : "¡A CABALLO!   CLIC: GOLPEAR A LOS LADOS   [E] BAJAR", 3f);
             }
             // Gamepad A is both pick up and jump: picking up wins.
@@ -361,9 +362,9 @@ namespace Gladiator.Combat
         HorseRide ClaimableHere()
         {
             if (fighter.Mounted != null)
-                return !fighter.Pillion && fighter.Mounted.Owner == null ? fighter.Mounted : null;
+                return !fighter.Pillion && !fighter.Mounted.Wagon && fighter.Mounted.Owner == null ? fighter.Mounted : null;
             var h = HorseRide.Nearest(transform.position, 4f);
-            return h != null && h.Owner == null && h.Passenger == null ? h : null;
+            return h != null && !h.Wagon && h.Owner == null && h.Passenger == null ? h : null;
         }
 
         string HorseLabel() => ClaimableHere() != null ? "RECLAMAR ESTE CABALLO" : "LLAMAR AL CABALLO";
