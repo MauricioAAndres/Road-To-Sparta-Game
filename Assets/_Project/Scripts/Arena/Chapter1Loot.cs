@@ -35,6 +35,11 @@ namespace Gladiator.Arena
             ["pcamp1"] = new Table { First = new[] { Item.Coins(10, 18, "DARICOS PERSAS"), Item.Weapon("akinakes") }, Again = new[] { Item.Coins(5, 9, "DARICOS PERSAS") } },
             ["pcamp2"] = new Table { First = new[] { Item.Coins(10, 18, "DARICOS PERSAS"), Item.Weapon("daga_persa") }, Again = new[] { Item.Coins(5, 9, "DARICOS PERSAS") } },
             ["pcamp3"] = new Table { First = new[] { Item.Coins(18, 26, "DARICOS PERSAS"), Item.Armor("pectoral_cuero") }, Again = new[] { Item.Coins(6, 10, "DARICOS PERSAS") } },
+            ["pcamp4"] = new Table { First = new[] { Item.Coins(10, 18, "DARICOS PERSAS"), Item.Weapon("akinakes") }, Again = new[] { Item.Coins(5, 9, "DARICOS PERSAS") } },
+            ["pcamp5"] = new Table { First = new[] { Item.Coins(12, 20, "DARICOS PERSAS"), Item.Weapon("daga_persa") }, Again = new[] { Item.Coins(5, 9, "DARICOS PERSAS") } },
+            // the small bandit camps on the mountain road
+            ["bcamp1"] = new Table { First = new[] { Item.Coins(8, 15), Item.Food("PAN Y VINO") }, Again = new[] { Item.Coins(3, 7) } },
+            ["bcamp2"] = new Table { First = new[] { Item.Coins(10, 18), Item.Weapon("kopis") }, Again = new[] { Item.Coins(3, 7) } },
             // Lykos and his bandits
             ["bandits"] = new Table { First = new[] { Item.Coins(40, 40), Item.Armor("musleras_cuero"), Item.Armor("hombreras_cuero") } },
             // the alpha wolf's cave: its pelt, Lisias' hunting spear and his arm guards
@@ -133,6 +138,7 @@ namespace Gladiator.Arena
                     }
                 }
             }
+            { var kit = Gladiator.Combat.Supplies.FromChest(rng); if (kit != null) lines.Add(kit); } // a potion one time in ten, a bandage one in four
             Drachmas += coins;
             string line = "ENCUENTRAS: " + string.Join("  -  ", lines) + (coins > 0 ? "   (TIENES " + Drachmas + " DRACMAS)" : "");
             Debug.Log($"[LOOT] chest {t.Key} {(items == table.First ? "first" : "filled again")}: {string.Join(", ", lines)}; drachmas now {Drachmas}");

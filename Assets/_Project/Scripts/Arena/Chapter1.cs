@@ -89,6 +89,7 @@ namespace Gladiator.Arena
                 hud.Compass.TargetName = "TEBAS";
             }
             Chapter1Foes.Attach(gameObject, GetComponent<ArenaBootstrap>(), p, h);
+            Chapter1Carts.Attach(gameObject, p);
             Chapter1Things.Attach(gameObject, p, h, Net != null);
             Chapter1Quests.Attach(gameObject, p, h);
             Chapter1Map.Attach(gameObject, h);
@@ -1411,6 +1412,79 @@ namespace Gladiator.Arena
             Destroy(mate.gameObject); Destroy(foe.gameObject);
         }
 
+        /// <summary>"-ch1roads": the healing kit (1 potion and 2 bandages at the start, what each heals, the chests'
+        /// odds), the new camps of the mountain road (Persians and bandits, 3 or 4 each), the Persian patrols walking
+        /// their roads, and the carts going up and down.</summary>
+        IEnumerator RoadsRun()
+        {
+            pl.Health.SetMax(100f, true);
+            Log($"kit: at the start potions {Supplies.Potions} bandages {Supplies.Bandages} (expected 1 and 2)");
+            pl.Health.TakeDamage(70f);
+            float h0 = pl.Health.Current;
+            string said = Supplies.DrinkPotion(pl);
+            Log($"kit: potion: {h0:0} -> {pl.Health.Current:0} (expected +50) '{said}'");
+            float h1 = pl.Health.Current;
+            said = Supplies.PutBandage(pl);
+            float t0 = Time.time; float mid = 0f;
+            while (Supplies.BandageLeft > 0f && Time.time - t0 < 12f) { Supplies.Tick(pl, Time.deltaTime); if (mid == 0f && Time.time - t0 > 4f) mid = pl.Health.Current; yield return null; }
+            Log($"kit: bandage: {h1:0} -> {mid:0} after 4 s -> {pl.Health.Current:0} after {Time.time - t0:0.0} s (expected +40 over 8 s, about +20 at 4 s) '{said}'; left potions {Supplies.Potions} bandages {Supplies.Bandages} (expected 0 and 1)");
+            {
+                int pots = Supplies.Potions, bands = Supplies.Bandages, n = 2000;
+                var rng = new System.Random(5);
+                for (int i = 0; i < n; i++) Supplies.FromChest(rng);
+                Log($"kit: {n} chests: potions {(Supplies.Potions - pots) * 100f / n:0.0}% bandages {(Supplies.Bandages - bands) * 100f / n:0.0}% (expected about 10% and 25%)");
+                Supplies.Set(pots, bands);
+            }
+            pl.Health.SetMax(6000f, true);
+            var F = Chapter1Foes.Instance;
+            var M = Chapter1Places.Marks;
+            // the new camps of the mountain road
+            foreach (var id in new[] { "bcamp1", "pcamp4", "bcamp2", "pcamp5" })
+            {
+                if (!M.TryGetValue(id, out var c)) { Log($"camp {id}: FAIL no mark"); continue; }
+                Chapter1Director.Put(pl, OnGround(c.x + 40f, c.z + 30f));
+                yield return Wait(3f);
+                int men = 0; foreach (var g in F.Groups) if (g.Id == id) men = g.Foes.Count;
+                float slope = Mathf.Abs(Chapter1Land.HeightAt(c.x + 8f, c.z) - Chapter1Land.HeightAt(c.x - 8f, c.z)) + Mathf.Abs(Chapter1Land.HeightAt(c.x, c.z + 8f) - Chapter1Land.HeightAt(c.x, c.z - 8f));
+                Log($"camp {id}: {men} men (expected 3 or 4) at {c}, ground rise across 16 m {slope:0.0} m, chest={Chapter1Places.Things.Exists(t => t.Where == id && t.Kind == "chest")}");
+                yield return View("r_" + id, OnGround(c.x + 13f, c.z + 11f, 6f), c + Vector3.up);
+            }
+            // a patrol: it walks its road while nobody is near
+            foreach (var d in Chapter1Foes.PatrolDefs)
+            {
+                if (!M.TryGetValue(d.Id, out var s)) { Log($"patrol {d.Id}: FAIL no mark"); continue; }
+                Chapter1Director.Put(pl, OnGround(s.x + 45f, s.z + 45f));
+                yield return Wait(2f);
+                Chapter1Foes.Patrol pt = null; foreach (var p in F.Patrols) if (p.Def.Id == d.Id) pt = p;
+                if (pt == null) { Log($"patrol {d.Id}: FAIL not there"); continue; }
+                Fighter lead = pt.G.Foes.Find(f => f != null && f.IsAlive);
+                Vector3 a = lead.transform.position;
+                yield return Wait(12f);
+                float spread = 0f; foreach (var f in pt.G.Foes) if (f != null) spread = Mathf.Max(spread, (f.transform.position - lead.transform.position).magnitude);
+                Log($"patrol {d.Id}: {pt.G.Foes.Count} men (expected {d.Men}), the lead walked {(lead.transform.position - a).magnitude:0.0} m in 12 s (expected about 15-25), towards point {pt.I}, file {spread:0.0} m long, awake={pt.G.Awake}");
+                if (d.Id == "patrol1") yield return View("r_patrulla", lead.transform.position + lead.transform.right * 9f + lead.transform.forward * 6f + Vector3.up * 3f, lead.transform.position + Vector3.up);
+            }
+            // the carts
+            var C = Chapter1Carts.Instance;
+            Log($"carts: {(C != null ? C.Carts.Count : 0)} (expected 4)");
+            if (C != null)
+                foreach (var c in C.Carts)
+                {
+                    Vector3 now = Chapter1Carts.Where(c, Chapter1.Clock + 0.05f);
+                    Vector3 behind = Chapter1Carts.Where(c, Chapter1.Clock - 0.25f); // on the road, some way behind it
+                    if ((behind - now).magnitude < 5f) behind = Chapter1Carts.Where(c, Chapter1.Clock + 0.3f);
+                    Chapter1Director.Put(pl, OnGround(behind.x, behind.z));
+                    yield return Wait(1f);
+                    Vector3 a = c.Root.position; float clockA = Chapter1.Clock;
+                    yield return Wait(5f);
+                    Vector3 b = c.Root.position;
+                    float ground = b.y - Chapter1Land.HeightAt(b.x, b.z);
+                    Log($"cart on '{c.Road}': {c.Horses.Count} horses, moved {(new Vector2(b.x - a.x, b.z - a.z)).magnitude:0.0} m in 5 s (expected about 11), {ground:0.00} m over the land, along {Chapter1Carts.Along(c, Chapter1.Clock):0}/{c.Length:0} m, mountable={HorseRide.Nearest(b, 6f) != null} (expected False); player {(new Vector2(pl.transform.position.x - b.x, pl.transform.position.z - b.z)).magnitude:0} m from it, clock {clockA:0.000} -> {Chapter1.Clock:0.000} shown={c.Root.gameObject.activeSelf} speed {c.Speed:0.0}");
+                    if (c.Road == "center" || c.Road == "east")
+                        yield return View("r_carro_" + c.Road, b + c.Root.right * 8f + c.Root.forward * 4f + Vector3.up * 3f, b + Vector3.up);
+                }
+        }
+
         /// <summary>A picture of <paramref name="h"/> from its side, the game stopped for it.</summary>
         IEnumerator Side(string name, HorseRide h, float dist)
         {
@@ -1973,6 +2047,7 @@ namespace Gladiator.Arena
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1probe") >= 0) { yield return ProbeRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1horse") >= 0) { yield return HorseRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1duo") >= 0) { yield return DuoRun(); Log("DONE"); Application.Quit(0); yield break; }
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1roads") >= 0) { yield return RoadsRun(); Log("DONE"); Application.Quit(0); yield break; }
             // saving the chapter: a first run plays a little and leaves, a second one goes on from there
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1save1") >= 0) { yield return SaveRun(true); Log("DONE"); Application.Quit(0); yield break; }
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1save2") >= 0) { yield return SaveRun(false); Log("DONE"); Application.Quit(0); yield break; }

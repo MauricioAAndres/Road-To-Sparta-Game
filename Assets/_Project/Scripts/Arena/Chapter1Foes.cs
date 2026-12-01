@@ -138,6 +138,7 @@ namespace Gladiator.Arena
             if (M.ContainsKey("crypt2_door") && M.ContainsKey("crypt_exit2")) c.doors.Add(new Door { Id = "crypt", Name = "EL FUERTE BAJO LAS RUINAS", Out = M["crypt2_door"], OutStand = M["crypt2_out"], In = M["crypt_exit2"], InStand = M["crypt_in2"] });
             Fighter.AnyDied += c.OnDied;
             Weapon.SafetyY = Chapter1Places.Under - 60f; // the weapons dropped under the ground stay there
+            MarkPatrols();
             Fighter.HitScale = (a, t) => t.GetComponent<Ghost>() != null && a.CurrentWeapon != null && a.CurrentWeapon.Stats == WeaponLibrary.PoseidonTrident ? GhostBane : 1f;
             if (Net != null) { c.hooked = Net; c.hooked.GameMessage += c.OnNet; }
             return c;
@@ -334,19 +335,141 @@ namespace Gladiator.Arena
         void Persians(string id)
         {
             Vector3 c = Chapter1Places.Marks[id];
-            int n = id == "pcamp2" ? 4 : 3;
+            int n = id == "pcamp2" || id == "pcamp5" ? 4 : 3;
             var g = Add(id, c, 18f, 9f);
             for (int k = 0; k < n; k++)
             {
                 float a = (k + 0.5f) / n * Mathf.PI * 2f + 0.4f;
                 Vector3 at = OnGround(c.x + Mathf.Cos(a) * 2.5f, c.z + Mathf.Sin(a) * 2.5f);
-                var f = boot.SpawnPersian(at, 1 + k % 2, k + (id == "pcamp3" ? 6 : 0), id == "pcamp3" && k == 0);
+                var f = boot.SpawnPersian(at, 1 + k % 2, k + (id == "pcamp3" ? 6 : id == "pcamp4" ? 12 : id == "pcamp5" ? 16 : 0), id == "pcamp3" && k == 0);
                 Join(g, f, at, c - at);
                 sitters.Add(f);
             }
             g.OnCleared = () => Say("CAMPAMENTO PERSA DESTRUIDO");
             StartCoroutine(SitDown());
             Debug.Log($"[CH1] a Persian camp ({id}): {n} by the fire");
+        }
+
+        /// <summary>A small bandits' camp by the mountain road: 3 or 4 round the fire.</summary>
+        void SmallBandits(string id)
+        {
+            Vector3 c = Chapter1Places.Marks[id];
+            int n = id == "bcamp2" ? 4 : 3;
+            var g = Add(id, c, 18f, 9f);
+            for (int k = 0; k < n; k++)
+            {
+                float a = (k + 0.5f) / n * Mathf.PI * 2f + 1.1f;
+                Vector3 at = OnGround(c.x + Mathf.Cos(a) * 2.5f, c.z + Mathf.Sin(a) * 2.5f);
+                var f = boot.SpawnBandit(at, k + (id == "bcamp2" ? 20 : 14), 2);
+                Join(g, f, at, c - at);
+                sitters.Add(f);
+            }
+            g.OnCleared = () => Say("CAMPAMENTO DE BANDIDOS DESTRUIDO");
+            StartCoroutine(SitDown());
+            Debug.Log($"[CH1] a bandits' camp ({id}): {n} by the fire");
+        }
+
+        // ------------------------------------------------------------------ the Persians' patrols on the roads
+        public class PatrolDef { public string Id, Road; public int From, To, Men; }
+        /// <summary>3 or 4 Persians walking up and down a stretch of road (points of the drawing's road, from..to).</summary>
+        public static readonly PatrolDef[] PatrolDefs =
+        {
+            new PatrolDef { Id = "patrol1", Road = "west", From = 3, To = 19, Men = 3 },
+            new PatrolDef { Id = "patrol2", Road = "west", From = 22, To = 39, Men = 4 },
+            new PatrolDef { Id = "patrol3", Road = "center", From = 9, To = 20, Men = 3 },
+            new PatrolDef { Id = "patrol4", Road = "east", From = 3, To = 18, Men = 4 },
+        };
+
+        public class Patrol { public PatrolDef Def; public Group G; public readonly List<Vector3> Path = new List<Vector3>(); public int I, Dir = 1; public float Pause; }
+        public readonly List<Patrol> Patrols = new List<Patrol>();
+
+        /// <summary>The stretch of road a patrol walks (world points on the ground).</summary>
+        public static List<Vector3> PatrolPath(PatrolDef d)
+        {
+            var path = new List<Vector3>();
+            foreach (var r in Chapter1Gen.Roads)
+            {
+                if (r.Id != d.Road) continue;
+                int n = r.Pts.Length / 2;
+                for (int i = Mathf.Clamp(d.From, 0, n - 1); i <= Mathf.Clamp(d.To, 0, n - 1); i++)
+                {
+                    float x = Chapter1Gen.WorldX(r.Pts[i * 2]), z = Chapter1Gen.WorldZ(r.Pts[i * 2 + 1]);
+                    path.Add(new Vector3(x, Chapter1Land.HeightAt(x, z), z));
+                }
+            }
+            return path;
+        }
+
+        /// <summary>Where each patrol sets out from (it comes when a player draws near there).</summary>
+        static void MarkPatrols()
+        {
+            foreach (var d in PatrolDefs) { var p = PatrolPath(d); if (p.Count > 1) Chapter1Places.Marks[d.Id] = p[0]; }
+        }
+
+        void SpawnPatrol(PatrolDef d)
+        {
+            var path = PatrolPath(d);
+            if (path.Count < 2) return;
+            Vector3 start = path[0], fw = (path[1] - path[0]); fw.y = 0f; fw.Normalize();
+            Vector3 side = Vector3.Cross(Vector3.up, fw);
+            var g = Add(d.Id, start, 16f, 9f);
+            var pt = new Patrol { Def = d, G = g, I = 1 };
+            pt.Path.AddRange(path);
+            for (int k = 0; k < d.Men; k++)
+            {
+                Vector3 at = start - fw * (1.8f * k) + side * (k % 2 == 0 ? 0.6f : -0.6f);
+                at = OnGround(at.x, at.z);
+                var f = boot.SpawnPersian(at, 1 + k % 2, 30 + k + Patrols.Count * 5);
+                f.DisplayName = "Patrulla persa";
+                Join(g, f, at, fw);
+            }
+            g.OnCleared = () => Say("PATRULLA PERSA ABATIDA");
+            Patrols.Add(pt);
+            Debug.Log($"[CH1] a Persian patrol ({d.Id}): {d.Men} men on the road '{d.Road}', {path.Count} points");
+        }
+
+        /// <summary>The patrols walk their road while nobody has roused them (the first leads, the others in file).</summary>
+        void WalkPatrols(float dt)
+        {
+            foreach (var pt in Patrols)
+            {
+                var g = pt.G;
+                if (g.Awake || g.Cleared || !g.Shown) continue;
+                Fighter lead = null;
+                bool resting = false;
+                foreach (var f in g.Foes)
+                {
+                    if (f == null || !f.IsAlive || !f.isActiveAndEnabled) continue;
+                    if (lives.TryGetValue(f, out var L) && L.Back) resting = true; // one still walking back after a fight
+                    if (lead == null) lead = f;
+                }
+                if (lead == null || resting) continue;
+                if (pt.Pause > 0f) { pt.Pause -= dt; foreach (var f in g.Foes) if (f != null) f.Move(Vector3.zero); continue; }
+                Vector3 target = pt.Path[pt.I];
+                Vector3 to = target - lead.transform.position; to.y = 0f;
+                if (to.magnitude < 2f)
+                {
+                    pt.I += pt.Dir;
+                    if (pt.I >= pt.Path.Count || pt.I < 0) { pt.Dir = -pt.Dir; pt.I = Mathf.Clamp(pt.I + pt.Dir * 2, 0, pt.Path.Count - 1); pt.Pause = 4f; }
+                    continue;
+                }
+                Vector3 dir = to.normalized, side = Vector3.Cross(Vector3.up, dir);
+                lead.WalkMode = true;
+                lead.Move(dir); lead.SetFacing(dir);
+                int k = 0;
+                foreach (var f in g.Foes)
+                {
+                    if (f == null || !f.IsAlive || !f.isActiveAndEnabled) continue;
+                    if (lives.TryGetValue(f, out var L)) { L.Home = f.transform.position; L.Face = f.transform.forward; L.Last = f.transform.position; }
+                    if (f == lead) { k++; continue; }
+                    Vector3 slot = lead.transform.position - dir * (1.8f * k) + side * (k % 2 == 0 ? 0.6f : -0.6f);
+                    Vector3 d = slot - f.transform.position; d.y = 0f;
+                    f.WalkMode = d.magnitude < 4f;
+                    if (d.magnitude > 0.5f) { f.Move(d.normalized); f.SetFacing(d.magnitude > 1.5f ? d : dir); } else { f.Move(Vector3.zero); f.SetFacing(dir); }
+                    k++;
+                }
+                g.Anchor = lead.transform.position;
+            }
         }
 
         // ------------------------------------------------------------------ the catacombs between the towers
@@ -469,6 +592,7 @@ namespace Gladiator.Arena
                 if (ai != null) { ai.OnlyTarget = Online ? null : player; ai.enabled = true; }
                 var gh = f.GetComponent<Ghost>();
                 if (gh != null) gh.Rouse(true);
+                f.WalkMode = false; // a patrol walked: it runs to fight
                 if (lives.TryGetValue(f, out var L)) { L.Back = false; L.Idle = false; L.Best = 1e9f; L.NoGain = 0f; }
                 hp[f] = f.Health.Current; // the blow that woke it is counted
             }
@@ -668,6 +792,7 @@ namespace Gladiator.Arena
             for (int i = fallen.Count - 1; i >= 0; i--) if (fallen[i].Site == site) { Bury(fallen[i]); fallen.RemoveAt(i); }
             foreach (var f in gone) if (f != null) { lives.Remove(f); hp.Remove(f); sitters.Remove(f); Destroy(f.gameObject); }
             Groups.RemoveAll(g => g.Site == site);
+            Patrols.RemoveAll(p => p.G.Site == site);
             sites.Remove(site);
             lastDeath.Remove(site);
             if (site == "bandits") { if (banditRoutine != null) StopCoroutine(banditRoutine); banditRoutine = null; Waves = 0; Chief = null; }
@@ -765,7 +890,7 @@ namespace Gladiator.Arena
             Vector3 p = player.transform.position;
             Doors(p);
             ShowCollapse();
-            if (Host) WalkBack(Time.deltaTime);
+            if (Host) { WalkBack(Time.deltaTime); WalkPatrols(Time.deltaTime); }
             if ((think -= Time.deltaTime) > 0f) return;
             think = 0.25f;
             Seasons();
@@ -773,7 +898,9 @@ namespace Gladiator.Arena
             var M = Chapter1Places.Marks;
             Site("ruins", SpawnRange, Ghosts);
             Site("bandits", SpawnRange, Bandits);
-            foreach (var id in new[] { "pcamp1", "pcamp2", "pcamp3" }) Site(id, SpawnRange - 15f, () => Persians(id));
+            foreach (var id in new[] { "pcamp1", "pcamp2", "pcamp3", "pcamp4", "pcamp5" }) Site(id, SpawnRange - 15f, () => Persians(id));
+            foreach (var id in new[] { "bcamp1", "bcamp2" }) Site(id, SpawnRange - 15f, () => SmallBandits(id));
+            foreach (var pd in PatrolDefs) Site(pd.Id, SpawnRange, () => SpawnPatrol(pd));
             if (Chapter1Quests.Instance == null || !Chapter1Quests.Instance.Has("port_free")) Site("port", SpawnRange, PortRaid);
             Strike();
             Site("cave_in", 90f, Wolves, false);

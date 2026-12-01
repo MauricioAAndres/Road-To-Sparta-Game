@@ -94,6 +94,8 @@ namespace Gladiator.Core
         /// <summary>Change to the weapon carried (spear / sword): Q / gamepad Select.</summary>
         public static bool SwapPressed => Bound(GameAction.Swap);
         public static bool PhalanxPressed => Bound(GameAction.Phalanx);
+        /// <summary>V held: in chapter I, the healing wheel (a tap is still the phalanx).</summary>
+        public static bool PhalanxHeld => BoundHeld(GameAction.Phalanx);
         /// <summary>Held: the HUD shows the state and the things carried (Tab).</summary>
         public static bool InfoHeld => BoundHeld(GameAction.Info);
         /// <summary>The state and inventory panel: opened / closed (I).</summary>

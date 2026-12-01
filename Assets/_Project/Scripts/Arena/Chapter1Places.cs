@@ -108,7 +108,8 @@ namespace Gladiator.Arena
                     case "thebes": Thebes(); break;
                     case "look1": turn = 90f; Lookout(); break;
                     case "look2": turn = 90f; Lookout(); break;
-                    case "pcamp1": case "pcamp2": case "pcamp3": PersianCamp(p.Id); break;
+                    case "pcamp1": case "pcamp2": case "pcamp3": case "pcamp4": case "pcamp5": PersianCamp(p.Id); break;
+                    case "bcamp1": case "bcamp2": BanditCamp(); break;
                     case "hunters": Hunters(); break;
                     case "altar": Altar(); break;
                     default: continue;
@@ -764,6 +765,17 @@ namespace Gladiator.Arena
                 Things.Add(new Ch1Thing { Kind = "statue", Where = where, Pos = W(sx, G(sx, sz), sz), Stand = W(sx, G(sx, sz), sz) });
             }
             Mark(id, 0f, 0f, 0f);
+        }
+
+        /// <summary>A small camp of bandits by the mountain road: a fire, two patched tents, their spoils and a chest.</summary>
+        static void BanditCamp()
+        {
+            Fire(0f, 0f, 0.8f);
+            float a0 = R(0f, 360f);
+            for (int k = 0; k < 2; k++) { float a = (a0 + k * 150f + R(-15f, 15f)) * Mathf.Deg2Rad; Tent(Mathf.Sin(a) * 8f, Mathf.Cos(a) * 8f, a * Mathf.Rad2Deg + 180f, R(2.6f, 3.2f), J(new Color(0.72f, 0.62f, 0.5f), 0.1f)); }
+            { float a = (a0 + 255f) * Mathf.Deg2Rad; Model("crates_sacks", Mathf.Sin(a) * 6.5f, Mathf.Cos(a) * 6.5f, 1.1f, R(0f, 360f), null, G(Mathf.Sin(a) * 6.5f, Mathf.Cos(a) * 6.5f));
+              float cx = Mathf.Sin(a) * 4.4f, cz = Mathf.Cos(a) * 4.4f; Chest(cx, G(cx, cz), cz, a0 + 255f + 180f); }
+            Mark(where, 0f, 0f, 0f);
         }
 
         /// <summary>A boulder resting on the cave's roof: a crag without the part that goes into the ground.</summary>

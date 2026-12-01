@@ -23,6 +23,9 @@ namespace Gladiator.Progression
             public int Saves;
             /// <summary>His drachmas, the armour he wears, the chests he has looted ("key=hour").</summary>
             public int Drachmas;
+            /// <summary>The healing kit carried (HasKit false in older saves: the kit one starts with).</summary>
+            public bool HasKit;
+            public int Potions, Bandages;
             public List<string> Armor = new List<string>();
             public List<string> Looted = new List<string>();
             /// <summary>Where he saved (Esc > GUARDAR PARTIDA, or the bed / the fire he rested at): where he goes on from.</summary>

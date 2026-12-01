@@ -40,6 +40,7 @@ namespace Gladiator.Arena
             if (Gladiator.UI.ScreenCard.ScriptedTest && System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1save2") < 0) ChapterSave.ClearTest();
             var c = ChapterSave.LoadChapter1();
             Chapter1Loot.Clear();
+            if (c != null && c.HasKit) Supplies.Set(c.Potions, c.Bandages); else Supplies.Reset();
             if (c == null) { Debug.Log("[SAVE] chapter I: nothing saved, it starts at the camp"); return; }
             if (c.Artemis) Blessings.GrantArtemis(player);
             if (c.Armor != null && c.Armor.Count > 0) Chapter1Loot.Dress(player, c.Armor);
@@ -89,6 +90,7 @@ namespace Gladiator.Arena
             c.Artemis = c.Artemis || Blessings.Artemis;
             c.Finished = c.Finished || finished;
             c.Drachmas = Chapter1Loot.Drachmas;
+            c.HasKit = true; c.Potions = Supplies.Potions; c.Bandages = Supplies.Bandages;
             c.Armor = Chapter1Loot.Worn(player);
             if (!Guest)
             {

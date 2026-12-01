@@ -35,17 +35,19 @@ namespace Gladiator.Combat
             public bool Open => Wheel != null && Wheel.IsOpen;
             public void Close() { if (Open) Wheel.Close(); HeldTime = 0f; }
         }
-        readonly HoldWheel tauntWheel = new HoldWheel(), actWheel = new HoldWheel();
+        readonly HoldWheel tauntWheel = new HoldWheel(), actWheel = new HoldWheel(), kitWheel = new HoldWheel();
+        /// <summary>The healing wheel (held V in chapter I): up the potion, down the bandage.</summary>
+        static readonly string[] KitLabels = { "POCION DE VIDA", null, "VENDAJE", null };
         int lastActivity = 2, pendingActivity = -1;
 
         /// <summary>True while a wheel is open (movement and attacks are paused).</summary>
-        public bool TauntWheelOpen => tauntWheel.Open || actWheel.Open;
+        public bool TauntWheelOpen => tauntWheel.Open || actWheel.Open || kitWheel.Open;
 
         void Awake() { fighter = GetComponent<Fighter>(); fighter.AutoDraw = false; }
         void OnDisable() { NearbyWeapon = null; CloseWheels(); }
         void OnDestroy()
         {
-            foreach (var h in new[] { tauntWheel, actWheel }) if (h.Wheel != null) Destroy(h.Wheel.gameObject);
+            foreach (var h in new[] { tauntWheel, actWheel, kitWheel }) if (h.Wheel != null) Destroy(h.Wheel.gameObject);
             GameInput.WheelOpen = false;
         }
 
@@ -53,6 +55,7 @@ namespace Gladiator.Combat
         {
             tauntWheel.Close();
             actWheel.Close();
+            kitWheel.Close();
             GameInput.WheelOpen = false;
         }
 
@@ -67,6 +70,7 @@ namespace Gladiator.Combat
                 {
                     if (h.Wheel == null) h.Wheel = Gladiator.UI.TauntWheel.Create(title, labels);
                     if (h == tauntWheel) h.Wheel.SetLabel(Gladiator.UI.TauntWheel.HorseSlot, HorseLabel());
+                    if (h == kitWheel) { h.Wheel.SetLabel(0, Supplies.PotionLabel); h.Wheel.SetLabel(2, Supplies.BandageLabel); }
                     h.Mouse = Vector2.zero;
                     h.Wheel.Open();
                     GameInput.WheelOpen = true;
@@ -91,7 +95,7 @@ namespace Gladiator.Combat
                     result = h.Wheel.Selected;
                     if (result < 0) result = -2; // nothing chosen
                     h.Wheel.Close();
-                    GameInput.WheelOpen = tauntWheel.Open || actWheel.Open;
+                    GameInput.WheelOpen = tauntWheel.Open || actWheel.Open || kitWheel.Open;
                 }
                 else result = -1;
                 h.HeldTime = 0f;
@@ -107,7 +111,7 @@ namespace Gladiator.Combat
             NearbyHorse = null;
             if (!fighter.IsAlive || AimCamera == null)
             {
-                if (TauntWheelOpen || tauntWheel.HeldTime > 0f || actWheel.HeldTime > 0f) CloseWheels();
+                if (TauntWheelOpen || tauntWheel.HeldTime > 0f || actWheel.HeldTime > 0f || kitWheel.HeldTime > 0f) CloseWheels();
                 return;
             }
             // a menu of choices open (a conversation): the keys are the menu's, the man stands still
@@ -123,7 +127,7 @@ namespace Gladiator.Combat
             }
 
             bool busyT = false, busyA = false;
-            if (!actWheel.Open)
+            if (!actWheel.Open && !kitWheel.Open)
             {
                 int t = UpdateWheel(tauntWheel, GameInput.TauntHeld, "BURLA", Gladiator.UI.TauntWheel.Labels, out busyT);
                 if (t == -1 && Phalanx.Instance != null && Phalanx.Instance.LocalLeads) Phalanx.Instance.Order(fighter, Phalanx.OrderHold); // leading the phalanx: "aguantad!"
@@ -131,7 +135,7 @@ namespace Gladiator.Combat
                 else if (t == Gladiator.UI.TauntWheel.HorseSlot) HorseOrder();
                 else if (t >= 0) fighter.TryTaunt(Gladiator.UI.TauntWheel.Kinds[t]);
             }
-            if (!tauntWheel.Open)
+            if (!tauntWheel.Open && !kitWheel.Open)
             {
                 int a = UpdateWheel(actWheel, GameInput.ActivityHeld, "ACCION", Gladiator.UI.TauntWheel.ActivityLabels, out busyA);
                 if (a == -1)
@@ -152,7 +156,20 @@ namespace Gladiator.Combat
                     else fighter.TryActivity(lastActivity);
                 }
             }
-            if (busyT || busyA) { fighter.Move(Vector3.zero); return; }
+            bool busyK = false;
+            if (Supplies.Here && !tauntWheel.Open && !actWheel.Open)
+            {
+                // held V: the healing wheel; a tap is still the phalanx's call
+                int k = UpdateWheel(kitWheel, GameInput.PhalanxHeld, "CURARSE", KitLabels, out busyK);
+                if (k == -1 && Phalanx.Instance != null) Phalanx.Instance.Request(fighter);
+                else if (k == 0 || k == 2)
+                {
+                    string said = k == 0 ? Supplies.DrinkPotion(fighter) : Supplies.PutBandage(fighter);
+                    if (said != null) FindAnyObjectByType<Gladiator.UI.GameHUD>()?.ShowMessage(said, 2.5f);
+                }
+            }
+            Supplies.Tick(fighter, Time.deltaTime);
+            if (busyT || busyA || busyK) { fighter.Move(Vector3.zero); return; }
             if (pendingActivity >= 0 && fighter.State == FighterState.Idle)
             {
                 fighter.TryActivity(pendingActivity);
@@ -266,7 +283,7 @@ namespace Gladiator.Combat
                     if (gh != null && fighter.CurrentWeapon != null) gh.ShowMessage(fighter.CurrentWeapon.Stats.Name.ToUpper(), 1f);
                 }
             }
-            if (GameInput.PhalanxPressed && Phalanx.Instance != null) Phalanx.Instance.Request(fighter); // V: form up with the companions / break
+            if (!Supplies.Here && GameInput.PhalanxPressed && Phalanx.Instance != null) Phalanx.Instance.Request(fighter); // V: form up with the companions / break (chapter I: a tap of the healing wheel)
             if (GameInput.LightAttackPressed)
             {
                 // covered (block held) + light: the thrust over the shield, the guard stays up

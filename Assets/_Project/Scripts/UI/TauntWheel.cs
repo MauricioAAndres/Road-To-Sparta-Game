@@ -25,6 +25,7 @@ namespace Gladiator.UI
         GameObject root;
         readonly Image[] boxes = new Image[4];
         readonly Text[] texts = new Text[4];
+        bool ownLabels;
         Font font;
 
         /// <summary>Activity wheel (hold X): fighter activity kind for each slot (up, right, down, left).</summary>
@@ -113,7 +114,7 @@ namespace Gladiator.UI
         public void SetLabel(int i, string s)
         {
             if (i < 0 || i >= 4 || texts[i] == null || labels[i] == s) return;
-            if (ReferenceEquals(labels, Labels)) labels = (string[])labels.Clone();
+            if (!ownLabels) { labels = (string[])labels.Clone(); ownLabels = true; }
             labels[i] = s;
             texts[i].text = s + "\n<size=10>" + (i + 1) + "</size>";
         }

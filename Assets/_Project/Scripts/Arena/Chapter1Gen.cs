@@ -60,6 +60,11 @@ namespace Gladiator.Arena
             P("pcamp1", "", 289, 246, 6, float.NaN, false),
             P("pcamp2", "", 319, 357, 6, float.NaN, false),
             P("pcamp3", "", 356, 537, 6, float.NaN, false),
+            // more along the mountain road (the left way): two more of the Persians, two small ones of bandits (3 or 4 men each)
+            P("pcamp4", "", 350, 452, 6, float.NaN, false),
+            P("pcamp5", "", 480, 612, 6, float.NaN, false),
+            P("bcamp1", "", 297, 302, 6, float.NaN, false),
+            P("bcamp2", "", 425, 596, 6, float.NaN, false),
             P("mesa2", "", 505, 352, 6, 74, false),
             // the hunters' camp by the mountain road, under the pass; and the altar of Hermes where the old cave path began
             P("hunters", "CAMPAMENTO DE CAZADORES", HuntersX, HuntersY, 5, float.NaN),
@@ -357,7 +362,7 @@ namespace Gladiator.Arena
             // the fords and the beds again where a road filled them
             foreach (var s in Streams) Ford(L, s);
             // the camps level again where a road's cut reached into them (their tents stand on flat ground)
-            foreach (var p in Places) if (p.Id.StartsWith("pcamp") || p.Id == "hunters" || p.Id == "altar") Flatten(L, p);
+            foreach (var p in Places) if (p.Id.StartsWith("pcamp") || p.Id.StartsWith("bcamp") || p.Id == "hunters" || p.Id == "altar") Flatten(L, p);
             Plant(L);
             FallsRocks(L);
             Paint(L);
