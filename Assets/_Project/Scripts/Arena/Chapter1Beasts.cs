@@ -210,12 +210,13 @@ namespace Gladiator.Arena
         {
             var c = host.AddComponent<Chapter1Critters>();
             c.player = p;
+            AnimalLife.GroundAt = (x, z) => Chapter1Land.HeightAt(x, z);
             Instance = c;
             c.Build();
             return c;
         }
 
-        void OnDestroy() { if (Instance == this) Instance = null; if (root != null) Destroy(root.gameObject); }
+        void OnDestroy() { if (Instance == this) Instance = null; AnimalLife.GroundAt = null; if (root != null) Destroy(root.gameObject); }
 
         static Vector3 Px(float px, float py) { float x = Chapter1Gen.WorldX(px), z = Chapter1Gen.WorldZ(py); return new Vector3(x, Chapter1Land.HeightAt(x, z), z); }
 
@@ -410,13 +411,14 @@ namespace Gladiator.Arena
                 float u = Mathf.PingPong(f.U, 1f);
                 bool back = Mathf.Repeat(f.U, 2f) > 1f;
                 Vector3 p = Vector3.Lerp(f.A, f.B, u);
-                float depth = f.Sea ? -0.6f : -0.3f, y = f.Water + depth;
-                if (now >= f.NextJump && f.Jump <= 0f) { f.Jump = 1f; Jumps++; f.NextJump = now + R(8f, 40f); }
+                // under the surface (the streams' runs 0.22 m under their level, over a bed 0.7 m under it; the sea at 0 swells)
+                float surface = f.Sea ? 0f : f.Water - 0.22f, y = surface + (f.Sea ? -1.2f : -0.4f);
+                if (now >= f.NextJump && f.Jump <= 0f) { f.Jump = 1f; Jumps++; f.NextJump = now + R(15f, 60f); }
                 if (f.Jump > 0f)
                 {
                     f.Jump -= dt * 1.4f;
                     float k = 1f - Mathf.Max(0f, f.Jump);
-                    y = f.Water + Mathf.Sin(k * Mathf.PI) * (f.Sea ? 1.4f : 0.8f) - 0.15f;
+                    y = surface - 0.3f + Mathf.Sin(k * Mathf.PI) * (f.Sea ? 1.6f : 0.9f);
                 }
                 Vector3 fwd = (back ? f.A - f.B : f.B - f.A); fwd.y = 0f;
                 if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.forward;

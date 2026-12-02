@@ -24,12 +24,14 @@ namespace Gladiator.Arena
             foreach (var r in Chapter1Gen.Roads)
             {
                 if (r.Id != id) continue;
-                int n = r.Pts.Length / 2;
+                // along the smooth line the bridges and the land are made on (not the straight strokes between its points)
+                var line = Chapter1Gen.LineIdx(r.Pts);
+                int n = line.Count;
                 for (int k = 0; k < n; k++)
                 {
-                    int i = backwards ? n - 1 - k : k;
-                    float px = r.Pts[i * 2], py = r.Pts[i * 2 + 1];
-                    if (keep != null && !keep(i, px, py)) continue;
+                    var lp = line[backwards ? n - 1 - k : k];
+                    int i = lp.i; float px = lp.x, py = lp.y;
+                    if (keep != null && !keep(i, r.Pts[i * 2], r.Pts[i * 2 + 1])) continue;
                     var p = new Vector3(Chapter1Gen.WorldX(px), 0f, Chapter1Gen.WorldZ(py));
                     if (path.Count > 0 && Flat(p - path[path.Count - 1]) < 0.5f) continue;
                     path.Add(p);

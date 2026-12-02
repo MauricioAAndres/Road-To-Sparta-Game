@@ -131,6 +131,15 @@ namespace Gladiator.Arena
                 y = Mathf.Max(y, H(pts[k]) + 0.02f);
                 var p = pts[k]; p.y = y; pts[k] = p;
             }
+            // a ramp on the ground at each end, out along the road: the road runs straight onto the deck (no strip of grass)
+            {
+                Vector3 da = pts[0] - pts[1]; da.y = 0f; da.Normalize();
+                Vector3 dz = pts[pts.Count - 1] - pts[pts.Count - 2]; dz.y = 0f; dz.Normalize();
+                Vector3 ea = pts[0] + da * 4.5f, ez = pts[pts.Count - 1] + dz * 4.5f;
+                ea.y = H(ea) + 0.03f; ez.y = H(ez) + 0.03f;
+                pts.Insert(0, ea); pts.Add(ez);
+                mid += 1;
+            }
             var br = new Bridge { Road = r.Id, Stone = r.Main, Centre = new Vector3(centre.x, pts[mid].y, centre.z), From = pts[0], To = pts[pts.Count - 1], Water = water, Deck = pts[mid].y };
             br.Span = 0f; for (int k = 1; k < pts.Count; k++) br.Span += (pts[k] - pts[k - 1]).magnitude;
             br.Root = new GameObject("Bridge_" + r.Id + "_" + Bridges.Count).transform;
@@ -155,13 +164,13 @@ namespace Gladiator.Arena
         {
             var stone = PS2Materials.Get("bridge_stone", PS2Textures.Stone, new Color(0.74f, 0.7f, 0.64f));
             var dark = PS2Materials.Get("bridge_stone_dark", PS2Textures.Stone, new Color(0.55f, 0.52f, 0.48f));
-            const float width = 4.8f;
+            const float width = 6.4f; // a two-horse wagon and a man beside it
             for (int k = 1; k < pts.Count; k++)
             {
                 Vector3 a = pts[k - 1], b = pts[k];
                 Plank(br.Root, "Deck", a, b, width, 0.6f, stone);
                 // the low parapets either side (the ends left open where the road comes onto it)
-                if (k == 1 || k == pts.Count - 1) continue;
+                if (k <= 2 || k >= pts.Count - 2) continue; // (the ramps on and off it stay open)
                 Vector3 side = Vector3.Cross(Vector3.up, (b - a).normalized).normalized;
                 foreach (float s in new[] { -1f, 1f })
                 {
@@ -186,15 +195,15 @@ namespace Gladiator.Arena
         {
             var plank = PS2Materials.Get("bridge_plank", PS2Textures.Wood, new Color(0.6f, 0.46f, 0.32f));
             var beam = PS2Materials.Get("bridge_beam", PS2Textures.Wood, new Color(0.4f, 0.3f, 0.2f));
-            const float width = 3.2f;
+            const float width = 4.4f;
             for (int k = 1; k < pts.Count; k++)
             {
                 Vector3 a = pts[k - 1], b = pts[k];
                 Plank(br.Root, "Deck", a, b, width, 0.22f, plank);
                 Vector3 side = Vector3.Cross(Vector3.up, (b - a).normalized).normalized;
                 // the beams under the planks
-                foreach (float s in new[] { -1f, 1f }) Plank(br.Root, "Beam", a + side * s * 1.2f - Vector3.up * 0.22f, b + side * s * 1.2f - Vector3.up * 0.22f, 0.25f, 0.25f, beam).GetComponent<Collider>().enabled = false;
-                if (k == 1 || k == pts.Count - 1) continue;
+                foreach (float s in new[] { -1f, 1f }) Plank(br.Root, "Beam", a + side * s * 1.7f - Vector3.up * 0.22f, b + side * s * 1.7f - Vector3.up * 0.22f, 0.25f, 0.25f, beam).GetComponent<Collider>().enabled = false;
+                if (k <= 2 || k >= pts.Count - 2) continue; // (the ramps on and off it stay open)
                 // the rails, on posts
                 foreach (float s in new[] { -1f, 1f })
                 {
@@ -211,12 +220,24 @@ namespace Gladiator.Arena
                 if (tall < 0.4f) continue;
                 Vector3 side = Vector3.Cross(Vector3.up, (pts[k + 1] - pts[k - 1]).normalized).normalized;
                 foreach (float s in new[] { -1f, 1f })
-                    PS2Spawn.Box(br.Root, "Trestle", new Vector3(0.22f, tall, 0.22f), p + side * s * 1.25f + Vector3.up * (low + tall * 0.5f - p.y), beam);
+                    PS2Spawn.Box(br.Root, "Trestle", new Vector3(0.22f, tall, 0.22f), p + side * s * 1.75f + Vector3.up * (low + tall * 0.5f - p.y), beam);
             }
         }
 
         // ------------------------------------------------------------------ the paved road, the port to Thebes
         /// <summary>The way it runs: the coast road from the port, the last of the middle road, the road into Thebes.</summary>
+        /// <summary>Over a bridge (short of its ramps' far ends: the paving runs onto them).</summary>
+        bool OnBridge(Vector3 p)
+        {
+            foreach (var b in Bridges)
+            {
+                float reach = Mathf.Max(Flat(b.From - b.Centre), Flat(b.To - b.Centre)) - 2.5f;
+                if (Flat(p - b.Centre) < reach) return true;
+            }
+            return false;
+        }
+        static float Flat(Vector3 v) { v.y = 0f; return v.magnitude; }
+
         List<Vector3> PavedWay()
         {
             var way = new List<Vector3>();
@@ -270,7 +291,7 @@ namespace Gladiator.Arena
                 Vector3 fw = (pts[Mathf.Min(i + 1, pts.Count - 1)] - pts[Mathf.Max(i - 1, 0)]); fw.y = 0f; fw.Normalize();
                 Vector3 side = Vector3.Cross(Vector3.up, fw);
                 // at a stream the bridge carries the road: the paving stops at its ends
-                bool wet = L.Sample(L.StreamDist, Chapter1Gen.PixelX(p.x), Chapter1Gen.PixelY(p.z)) < 22f;
+                bool wet = OnBridge(p);
                 if (i > 0) along += (p - pts[i - 1]).magnitude;
                 if (wet) { if (open) Flush(); open = false; continue; }
                 Vector3 l = p - side * PavedHalf, r = p + side * PavedHalf, m = p;

@@ -1646,6 +1646,7 @@ namespace Gladiator.Arena
             if (RD != null)
             {
                 Log($"roads: {RD.Bridges.Count} bridges, paved road {RD.PavedLength:0} m in {RD.PavedPieces} pieces");
+                if (Chapter1Carts.Instance != null) foreach (var b in RD.Bridges) foreach (var c in Chapter1Carts.Instance.Carts) { float best = 1e9f; for (int k = 1; k < c.Path.Count; k++) { Vector3 a = c.Path[k - 1], z = c.Path[k]; a.y = z.y = 0f; Vector3 q = new Vector3(b.Centre.x, 0f, b.Centre.z); float t = Mathf.Clamp01(Vector3.Dot(q - a, z - a) / Mathf.Max(1e-4f, (z - a).sqrMagnitude)); best = Mathf.Min(best, (a + (z - a) * t - q).magnitude); } if (best < 12f) Log($"bridge on {b.Road}: the cart {c.Road} goes {best:0.0} m from its middle (expected < 1: on the deck)"); }
                 foreach (var b in RD.Bridges)
                     Log($"bridge on '{b.Road}' ({(b.Stone ? "stone" : "timber")}): {b.Span:0} m long, the deck {b.Deck - b.Water:0.0} m over the water at {b.Centre}");
                 bool stoneShot = false, woodShot = false;

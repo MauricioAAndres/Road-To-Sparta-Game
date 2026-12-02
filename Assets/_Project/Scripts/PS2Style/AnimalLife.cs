@@ -66,6 +66,9 @@ namespace Gladiator.PS2Style
             noises.Add(new Noise { At = r.Point, Time = Time.time });
         }
 
+        /// <summary>The ground under a point, where the land is a height field (chapter I): the grazers walk on it.</summary>
+        public static System.Func<float, float, float> GroundAt;
+
         public static bool Animates(string name) => Shapes.ContainsKey(name);
 
         /// <summary>Gives the animal <paramref name="go"/> (a ModelProps prop of model <paramref name="name"/>) its life.</summary>
@@ -381,6 +384,7 @@ namespace Gladiator.PS2Style
                         break;
                     }
                     transform.position += way.normalized * (speed * dt);
+                    if (GroundAt != null && kind == Kind.Grazer) { var gp = transform.position; gp.y = GroundAt(gp.x, gp.z); transform.position = gp; } // on the lie of the land (up and down the slopes)
                     walkPhase += dt * speed / ((flee ? 1.5f : 0.9f) * scale);
                     break;
             }

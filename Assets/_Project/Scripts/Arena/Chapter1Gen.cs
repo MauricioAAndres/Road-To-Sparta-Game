@@ -292,6 +292,22 @@ namespace Gladiator.Arena
         }
 
         /// <summary>A smooth line through the points (Catmull-Rom), about a point per pixel: x, y.</summary>
+        /// <summary>The same smooth line as <see cref="Line"/>, each point with the drawn point it is nearest (its index).</summary>
+        public static List<(float x, float y, int i)> LineIdx(float[] p)
+        {
+            var o = new List<(float, float, int)>();
+            var l = Line(p);
+            int n = p.Length / 2, at = 0;
+            for (int k = 0; k < n - 1; k++)
+            {
+                float len = (float)Math.Sqrt(Sq(p[(k + 1) * 2] - p[k * 2]) + Sq(p[(k + 1) * 2 + 1] - p[k * 2 + 1]));
+                int s = Math.Max(1, (int)Math.Ceiling(len));
+                for (int j = 0; j < s && at < l.Count; j++, at++) o.Add((l[at][0], l[at][1], j < s * 0.5f ? k : k + 1));
+            }
+            if (at < l.Count) o.Add((l[at][0], l[at][1], n - 1));
+            return o;
+        }
+
         public static List<float[]> Line(float[] p)
         {
             var o = new List<float[]>();

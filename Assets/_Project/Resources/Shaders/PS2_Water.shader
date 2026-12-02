@@ -68,6 +68,8 @@ Shader "Gladiator/PS2_Water"
                 float3 wp = TransformObjectToWorld(v.positionOS.xyz);
                 float sea = (1.0 - v.color.g) * (1.0 - v.color.b);
                 wp.y += Swell(wp.xz, _Time.y) * 0.32 * sea * (1.0 - v.color.r * 0.85);
+                // the streams run: a ripple travelling down them and a little lap across
+                wp.y += v.color.g * (sin(v.uv.x * 0.9 - _Time.y * 3.4) * 0.035 + sin(v.uv.y * 6.2832 + v.uv.x * 0.45 - _Time.y * 2.2) * 0.02);
                 o.wp = wp;
                 o.positionCS = TransformWorldToHClip(wp);
                 o.uv = v.uv;
@@ -105,18 +107,18 @@ Shader "Gladiator/PS2_Water"
                 }
 
                 float2 p; float2 flow;
-                if (river > 0.5) { p = float2(i.uv.x, i.uv.y * 12.0); flow = float2(-1.6, 0.0); }
+                if (river > 0.5) { p = float2(i.uv.x, i.uv.y * 12.0); flow = float2(-3.4, 0.0); }
                 else { p = i.wp.xz; flow = float2(0.3, 0.2); }
                 float e = 0.35;
                 float h0 = Ripples(p, t, flow), hx = Ripples(p + float2(e, 0), t, flow), hz = Ripples(p + float2(0, e), t, flow);
                 // far off the little ripples would only shimmer: they fade with the distance
                 float far = saturate(distance(GetCameraPositionWS(), i.wp) / 220.0);
-                float k = (river > 0.5 ? 0.55 : 0.8) * lerp(1.0, 0.18, far);
+                float k = (river > 0.5 ? 0.9 : 0.8) * lerp(1.0, 0.18, far);
                 float3 N = normalize(float3(-(hx - h0) / e * k, 1.0, -(hz - h0) / e * k));
                 if (river > 0.5)
                 {
                     // the ripples were made along the stream: turn them back into the world (good enough: the bed is level-ish)
-                    N = normalize(float3(N.x * 0.5, 1.0, N.z * 0.5));
+                    N = normalize(float3(N.x * 0.8, 1.0, N.z * 0.8));
                 }
                 else
                 {
@@ -134,6 +136,14 @@ Shader "Gladiator/PS2_Water"
                 float3 R = reflect(-V, N);
                 float spec = pow(saturate(dot(R, sun.direction)), 90.0);
                 c += sun.color * spec * 1.6;
+                if (river > 0.5)
+                {
+                    // glints carried down the stream: long bright streaks drifting with the water, and darker eddies
+                    float s1 = Noise(float2(i.uv.x * 0.16 - t * 1.25, i.uv.y * 5.0));
+                    float s2 = Noise(float2(i.uv.x * 0.42 - t * 2.1, i.uv.y * 11.0 + 3.0));
+                    c += _Sky.rgb * (smoothstep(0.6, 0.95, s1) * 0.22 + smoothstep(0.7, 0.98, s2) * 0.16);
+                    c *= 0.9 + 0.12 * Noise(float2(i.uv.x * 0.08 - t * 0.6, i.uv.y * 3.0));
+                }
 
                 // foam: the sea breaks along the shore in slow bands; the streams whiten at their banks and below the fall
                 float foam = 0.0;

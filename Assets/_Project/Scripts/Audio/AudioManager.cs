@@ -299,7 +299,11 @@ namespace Gladiator.Audio
 
         void OnDied(Fighter f)
         {
-            Play("death", f.transform.position, 1f, 0.05f);
+            // a beast does not cry out like a man: a wolf yelps, a bear or a boar groans low
+            bool wolf = f.GetComponent<Gladiator.Arena.WolfBody>() != null, beast = f.GetComponent<Gladiator.Arena.BeastBody>() != null;
+            if (wolf) Play("wolf_growl", f.transform.position, 0.9f, 0.05f, 1.45f);
+            else if (beast) Play("wolf_growl", f.transform.position, 1f, 0.05f, 0.6f);
+            else Play("death", f.transform.position, 1f, 0.05f);
             if (inArena) Cheer(true);
         }
 
