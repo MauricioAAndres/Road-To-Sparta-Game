@@ -479,7 +479,9 @@ namespace Gladiator.Arena
         void Beast(string id, BeastBody.Kind kind, int n)
         {
             Vector3 c = Chapter1Places.Marks[id];
-            var g = Add(id, c, kind == BeastBody.Kind.Bear ? 20f : 17f, 10f);
+            // the bear leaves alone who leaves it alone; a boar goes for whoever comes within 5 m of it
+            var g = Add(id, c, 0f, kind == BeastBody.Kind.Bear ? 0f : 5f);
+            g.Neutral = kind == BeastBody.Kind.Bear;
             for (int k = 0; k < n; k++)
             {
                 Vector3 at = OnGround(c.x + k * 2.5f, c.z + k * 1.5f);
@@ -993,7 +995,7 @@ namespace Gladiator.Arena
                 if (L.Back || L.Idle)
                 {
                     // a player close by again, or a blow: back to the fight
-                    if ((!g.Neutral && toPlayer < Mathf.Max(10f, g.NearRange) && Nearest(L.Home) < Leash * 0.8f) || hurt)
+                    if ((!g.Neutral && toPlayer < (g.NearRange > 0f && g.NearRange < 6f ? g.NearRange : Mathf.Max(10f, g.NearRange)) && Nearest(L.Home) < Leash * 0.8f) || hurt)
                     {
                         L.Back = false; L.Idle = false; L.Best = 1e9f; L.NoGain = 0f;
                         hp[f] = f.Health.Current;

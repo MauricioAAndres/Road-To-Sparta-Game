@@ -1597,7 +1597,11 @@ namespace Gladiator.Arena
                 { Vector3 s1 = b.transform.position + new Vector3(9f, 0f, 0f); s1.y = Chapter1Land.HeightAt(s1.x, s1.z) + 0.4f; Chapter1Director.Put(pl, s1); }
                 float hp0 = pl.Health.Current;
                 yield return Wait(4f);
-                Log($"{id}: at 9 m awake={g.Awake} (expected True); it came to {(b.transform.position - pl.transform.position).magnitude:0.0} m, the player's life {hp0:0} -> {pl.Health.Current:0}");
+                Log($"{id}: at 9 m awake={g.Awake} (expected False: {(id.StartsWith("bear") ? "a bear is neutral" : "a boar waits till 5 m")})");
+                if (id.StartsWith("bear")) { b.Health.TakeDamage(5f); yield return Wait(1f); Log($"{id}: struck: awake={g.Awake} (expected True)"); }
+                else { Vector3 s2 = b.transform.position + new Vector3(4f, 0f, 0f); s2.y = Chapter1Land.HeightAt(s2.x, s2.z) + 0.4f; Chapter1Director.Put(pl, s2); yield return Wait(1f); Log($"{id}: at 4 m awake={g.Awake} (expected True)"); }
+                yield return Wait(3f);
+                Log($"{id}: fighting, it came to {(b.transform.position - pl.transform.position).magnitude:0.0} m, the player's life {hp0:0} -> {pl.Health.Current:0}");
                 cam.enabled = false;
                 cam.transform.position = pl.transform.position + new Vector3(-5f, 2.5f, -5f); cam.transform.rotation = Quaternion.LookRotation(b.transform.position - cam.transform.position);
                 yield return Wait(0.3f);
