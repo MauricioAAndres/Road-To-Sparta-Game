@@ -1742,9 +1742,9 @@ B(cloth, px + pw * 0.5f, top + ph * 0.5f, fz + pd + 0.12f, 0.12f, ph * 0.95f, 0.
             // the light through the water, and the chest at the back
             Lamp(0f, Tall - 0.6f, Front + 1.6f, new Color(0.45f, 0.75f, 0.85f), 9f, 1.4f, true);
             Lamp(0f, 1.4f, Front + Deep - 1.4f, new Color(0.95f, 0.75f, 0.45f), 4f, 0.6f);
-            Chest(0f, 0f, Front + Deep - 1.1f, 180f);
-            Model("greek_amphora", -1.9f, Front + Deep - 1.2f, 0.85f, R(0f, 360f), null, 0f);
-            Model("greek_amphora", 1.8f, Front + Deep - 0.9f, 0.7f, R(0f, 360f), null, 0f);
+            Chest(0f, 0f, Front + Deep - 3.4f, 180f);
+            Model("greek_amphora", -1.9f, Front + Deep - 3.5f, 0.85f, R(0f, 360f), null, 0f);
+            Model("greek_amphora", 1.8f, Front + Deep - 3.1f, 0.7f, R(0f, 360f), null, 0f);
             Mark("falls_cave", 0f, 0f, Front + Deep * 0.5f);
             Mark("falls_cave_way", 0f, 0f, Front - 2.5f);
         }
