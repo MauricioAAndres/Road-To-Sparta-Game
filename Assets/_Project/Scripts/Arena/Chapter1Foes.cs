@@ -145,6 +145,7 @@ namespace Gladiator.Arena
             MarkPatrols();
             MarkWolves();
             MarkBeasts();
+            MarkSkirmishes();
             Fighter.HitScale = (a, t) => t.GetComponent<Ghost>() != null && a.CurrentWeapon != null && a.CurrentWeapon.Stats == WeaponLibrary.PoseidonTrident ? GhostBane : 1f;
             if (Net != null) { c.hooked = Net; c.hooked.GameMessage += c.OnNet; }
             return c;
@@ -341,17 +342,18 @@ namespace Gladiator.Arena
         void Persians(string id)
         {
             Vector3 c = Chapter1Places.Marks[id];
-            int n = id == "pcamp2" || id == "pcamp5" || id == "pcamp7" ? 4 : 3;
+            bool big = id == "pcampbig"; // the big camp: eight round two fires, an Immortal over them (their naphtha with them)
+            int n = big ? 8 : id == "pcamp2" || id == "pcamp5" || id == "pcamp7" ? 4 : 3;
             var g = Add(id, c, 18f, 9f);
             for (int k = 0; k < n; k++)
             {
                 float a = (k + 0.5f) / n * Mathf.PI * 2f + 0.4f;
-                Vector3 at = OnGround(c.x + Mathf.Cos(a) * 2.5f, c.z + Mathf.Sin(a) * 2.5f);
-                var f = boot.SpawnPersian(at, 1 + k % 2, k + (id == "pcamp3" ? 6 : id == "pcamp4" ? 12 : id == "pcamp5" ? 16 : id == "pcamp6" ? 50 : id == "pcamp7" ? 54 : id == "pcamp8" ? 58 : 0), id == "pcamp3" && k == 0);
+                Vector3 at = OnGround(c.x + Mathf.Cos(a) * (big ? 3.6f : 2.5f), c.z + Mathf.Sin(a) * (big ? 3.6f : 2.5f));
+                var f = boot.SpawnPersian(at, big ? 2 : 1 + k % 2, k + (id == "pcamp3" ? 6 : id == "pcamp4" ? 12 : id == "pcamp5" ? 16 : id == "pcamp6" ? 50 : id == "pcamp7" ? 54 : id == "pcamp8" ? 58 : big ? 70 : 0), (id == "pcamp3" || big) && k == 0);
                 Join(g, f, at, c - at);
                 sitters.Add(f);
             }
-            g.OnCleared = () => Say("CAMPAMENTO PERSA DESTRUIDO");
+            g.OnCleared = () => Say(big ? "EL GRAN CAMPAMENTO PERSA HA CAIDO: SUS VASIJAS DE NAFTA ESTAN JUNTO A LA TIENDA DEL CAPITAN" : "CAMPAMENTO PERSA DESTRUIDO", big ? 4.5f : 3f);
             StartCoroutine(SitDown());
             Debug.Log($"[CH1] a Persian camp ({id}): {n} by the fire");
         }
@@ -546,6 +548,115 @@ namespace Gladiator.Arena
             Banner("LA ALDEA ES LIBRE", "VUELVE AL CAMPO DE REFUGIADOS: NICIAS DEBE SABERLO", new Color(1f, 0.8f, 0.25f), 4f);
             Gladiator.Audio.AudioManager.Flat2D("horn_start", 0.35f);
             Debug.Log("[CH1] the village is free");
+        }
+
+        // ------------------------------------------------------------------ mercenaries against Persians
+        /// <summary>A skirmish by the road: three sellswords and three Persians at it, pair against pair, all show (nobody
+        /// bleeds) until a player strikes one of them: then it is for real, and the side he did not strike fights with him.</summary>
+        public class Skirmish { public int Index; public Group Mercs, Persians; public readonly List<(Fighter a, Fighter b)> Pairs = new List<(Fighter, Fighter)>(); public bool Broken; public string Sided; public float Next; }
+        public readonly List<Skirmish> Skirmishes = new List<Skirmish>();
+        readonly Dictionary<Fighter, float> bite = new Dictionary<Fighter, float>();
+
+        static void MarkSkirmishes()
+        {
+            for (int i = 0; i < Chapter1Gen.Skirmishes.Length / 2; i++)
+                Chapter1Places.Marks["skirm" + i] = OnGround(Chapter1Gen.WorldX(Chapter1Gen.Skirmishes[i * 2]), Chapter1Gen.WorldZ(Chapter1Gen.Skirmishes[i * 2 + 1]), 0f);
+        }
+
+        void SpawnSkirmish(int i)
+        {
+            Vector3 c = Chapter1Places.Marks["skirm" + i];
+            Vector3 fw = Quaternion.Euler(0f, 35f + i * 70f, 0f) * Vector3.forward, side = Vector3.Cross(Vector3.up, fw);
+            var sk = new Skirmish { Index = i };
+            sk.Mercs = Add("skm" + i, c, 0f, 0f); sk.Mercs.Neutral = true;
+            sk.Persians = Add("skp" + i, c, 0f, 0f); sk.Persians.Neutral = true;
+            for (int k = 0; k < 3; k++)
+            {
+                Vector3 m = OnGround(c.x + side.x * (k - 1) * 3.2f - fw.x * 1.1f, c.z + side.z * (k - 1) * 3.2f - fw.z * 1.1f);
+                Vector3 p = OnGround(c.x + side.x * (k - 1) * 3.2f + fw.x * 1.1f, c.z + side.z * (k - 1) * 3.2f + fw.z * 1.1f);
+                var a = boot.SpawnMercenary(m, 10 + k + i * 3, 2);
+                var b = boot.SpawnPersian(p, 1 + k % 2, 80 + k + i * 3);
+                Join(sk.Mercs, a, m, fw); Join(sk.Persians, b, p, -fw);
+                bite[a] = a.DamageMultiplier; bite[b] = b.DamageMultiplier; a.DamageMultiplier = 0f; b.DamageMultiplier = 0f; // their blows land, but they hurt nobody (yet)
+                sk.Pairs.Add((a, b));
+            }
+            Skirmishes.Add(sk);
+            Debug.Log($"[CH1] a skirmish (skirm{i}): 3 mercenaries against 3 Persians, harmless till someone steps in");
+        }
+
+        /// <summary>The skirmishes: the show goes on (a blow, a parry); a player's blow breaks it (host).</summary>
+        void Skirmishes_Tick()
+        {
+            foreach (var sk in Skirmishes)
+            {
+                if (sk.Broken) { EndSkirmish(sk); continue; }
+                Fighter struck = null;
+                foreach (var (a, b) in sk.Pairs)
+                    foreach (var f in new[] { a, b })
+                        if (f != null && (!f.IsAlive || (hp.TryGetValue(f, out float h0) && f.Health.Current < h0 - 0.01f))) struck = f;
+                if (struck != null) { Break(sk, sk.Mercs.Foes.Contains(struck)); continue; }
+                if (Time.time < sk.Next) continue;
+                sk.Next = Time.time + 0.35f;
+                foreach (var (a, b) in sk.Pairs)
+                {
+                    if (a == null || b == null || !a.isActiveAndEnabled || !b.isActiveAndEnabled) continue;
+                    Vector3 ab = b.transform.position - a.transform.position; ab.y = 0f;
+                    if (ab.sqrMagnitude > 0.01f) { a.SetFacing(ab); b.SetFacing(-ab); }
+                    // keep them at a sword's length
+                    float d = ab.magnitude;
+                    if (d > 2.6f) { a.Move(ab.normalized * 0.6f); b.Move(-ab.normalized * 0.6f); } else { a.Move(Vector3.zero); b.Move(Vector3.zero); }
+                    var (hit, guard) = Random.value < 0.5f ? (a, b) : (b, a);
+                    if (Random.value < 0.45f) { guard.SetBlock(Random.value < 0.6f); hit.TryAttack(Random.value < 0.3f ? AttackType.Heavy : AttackType.Light); }
+                    else guard.SetBlock(false);
+                }
+            }
+        }
+
+        /// <summary>A player struck one side: it is a real fight now, and the other side fights with him.</summary>
+        void Break(Skirmish sk, bool mercStruck)
+        {
+            sk.Broken = true;
+            var foes = mercStruck ? sk.Mercs : sk.Persians;
+            var friends = mercStruck ? sk.Persians : sk.Mercs;
+            sk.Sided = mercStruck ? "persians" : "mercs";
+            foreach (var (a, b) in sk.Pairs) foreach (var x in new[] { a, b }) if (x != null) { if (bite.TryGetValue(x, out float m)) x.DamageMultiplier = m; x.SetBlock(false); }
+            foreach (var f in friends.Foes) if (f != null) { f.TeamId = player.TeamId; }
+            foes.Neutral = false; friends.Neutral = false;
+            Wake(foes); Wake(friends);
+            foreach (var g in new[] { foes, friends }) foreach (var f in g.Foes) { var ai = f != null ? f.GetComponent<EnemyAI>() : null; if (ai != null) ai.OnlyTarget = null; }
+            Say(mercStruck ? "¡LOS PERSAS PELEAN A TU LADO CONTRA LOS MERCENARIOS!" : "¡LOS MERCENARIOS PELEAN A TU LADO CONTRA LOS PERSAS!", 3f);
+            Debug.Log($"[CH1] skirm{sk.Index} broken: the player struck the {(mercStruck ? "mercenaries" : "Persians")}");
+        }
+
+        /// <summary>The fight over (one side all down): the other stands down, friendly (they owe the player).</summary>
+        void EndSkirmish(Skirmish sk)
+        {
+            if (sk.Sided == null) return;
+            var foes = sk.Sided == "mercs" ? sk.Persians : sk.Mercs;
+            var friends = sk.Sided == "mercs" ? sk.Mercs : sk.Persians;
+            if (!foes.Foes.TrueForAll(f => f == null || !f.IsAlive)) return;
+            foreach (var f in friends.Foes) if (f != null && f.IsAlive) { f.Harmless = true; var ai = f.GetComponent<EnemyAI>(); if (ai != null) ai.enabled = false; f.Move(Vector3.zero); f.SetBlock(false); }
+            friends.Awake = false; friends.Neutral = true; friends.Cleared = true; // (they are no foes any more)
+            Say(sk.Sided == "mercs" ? "LOS MERCENARIOS: \"¡BUEN BRAZO, ESPARTANO! TE DEBEMOS UNA.\"" : "LOS PERSAS TE MIRAN CON RECELO... Y SE VAN.", 3.5f);
+            if (Chapter1Quests.Instance != null) Chapter1Quests.Instance.Set("skirm" + sk.Index + "_" + sk.Sided);
+            sk.Sided = null;
+        }
+
+        /// <summary>The mercenaries one can talk with (neutral, at peace, near <paramref name="p"/>).</summary>
+        public Fighter TalkableMerc(Vector3 p, float reach)
+        {
+            Fighter best = null; float bd = reach;
+            foreach (var g in Groups)
+            {
+                if (!g.Neutral || g.Awake) continue;
+                foreach (var f in g.Foes)
+                {
+                    if (f == null || !f.IsAlive || !f.isActiveAndEnabled || f.GetComponent<BeastBody>() != null || !f.DisplayName.StartsWith("Mercenario")) continue;
+                    float d = Vector3.Distance(f.transform.position, p);
+                    if (d < bd) { bd = d; best = f; }
+                }
+            }
+            return best;
         }
         // ------------------------------------------------------------------ the Persians' patrols on the roads
         public class PatrolDef { public string Id, Road; public int From, To, Men; }
@@ -1087,6 +1198,8 @@ namespace Gladiator.Arena
             for (int i = 0; i < WolfPackCount; i++) { int w = i; Site("wolves" + w, SpawnRange - 15f, () => WolfPack(w)); }
             for (int i = 0; i < Chapter1Gen.BearDens.Length / 2; i++) { string b = "bear" + i; Site(b, SpawnRange - 25f, () => Beast(b, BeastBody.Kind.Bear, 1)); }
             for (int i = 0; i < Chapter1Gen.BoarSpots.Length / 2; i++) { string b = "boar" + i; int n = i % 3 == 0 ? 2 : 1; Site(b, SpawnRange - 25f, () => Beast(b, BeastBody.Kind.Boar, n)); }
+            for (int i = 0; i < Chapter1Gen.Skirmishes.Length / 2; i++) { int s = i; Site("skirm" + s, SpawnRange - 25f, () => SpawnSkirmish(s)); }
+            Skirmishes_Tick();
             Site("tgate", SpawnRange, () => Thebans("tgate"));
             for (int i = 0; i < Chapter1Gen.WallTowers.Length / 2; i++) { string t = "wtower" + i; Site(t, SpawnRange - 25f, () => Thebans(t)); }
             if (Chapter1Quests.Instance == null || !Chapter1Quests.Instance.Has("village_free")) Site("village", SpawnRange, VillageRaid);

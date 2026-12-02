@@ -77,6 +77,9 @@ namespace Gladiator.Arena
             P("pcamp6", "", 848, 343, 6, float.NaN, false),
             P("pcamp7", "", 965, 402, 6, float.NaN, false),
             P("pcamp8", "", 786, 464, 6, float.NaN, false),
+            // the messenger's camp before the gates of Boeotia (between the wall and the village), and the Persians' big camp (their naphtha)
+            P("msgcamp", "", 628, 575, 5, float.NaN, false),
+            P("pcampbig", "", 712, 428, 9, float.NaN, false),
             P("mesa2", "", 505, 352, 6, 74, false),
             // the hunters' camp by the mountain road, under the pass; and the altar of Hermes where the old cave path began
             P("hunters", "CAMPAMENTO DE CAZADORES", HuntersX, HuntersY, 5, float.NaN),
@@ -90,12 +93,14 @@ namespace Gladiator.Arena
         public static readonly float[] WallTowers = { 231,628, 431,628, 559,617, 609,617, 738,619, 1052,610 };
         /// <summary>Wolves about the land, two or three in a pack (pixels).</summary>
         /// <summary>Bears (one each) in the high woods of the west, boars (one or two) in the woods about the land (pixels).</summary>
+        /// <summary>Where mercenaries and Persians fight it out (pixels): a skirmish that hurts nobody till a player steps in.</summary>
+        public static readonly float[] Skirmishes = { 566,452, 790,300 };
         public static readonly float[] BearDens = { 165,345, 240,392, 150,520 };
         public static readonly float[] BoarSpots = { 420,282, 470,330, 625,468, 760,520, 545,598, 905,560, 330,462 };
         public static readonly float[] WolfPacks =
         {
             264,187, 326,200, 190,225, 404,237, 499,214, 681,209, 763,195, 852,197, 217,314, 263,354, 513,324, 814,282, 196,409,
-            300,423, 513,436, 640,427, 733,430, 872,416, 284,471, 202,516, 700,519, 182,591, 493,560, 659,577, 874,553,
+            300,423, 513,436, 640,427, 752,476, 872,416, 284,471, 202,516, 700,519, 182,591, 493,560, 659,577, 874,553,
         };
 
         public class Road
@@ -427,7 +432,7 @@ namespace Gladiator.Arena
             // the fords and the beds again where a road filled them
             foreach (var s in Streams) Ford(L, s);
             // the camps level again where a road's cut reached into them (their tents stand on flat ground)
-            foreach (var p in Places) if (p.Id.StartsWith("pcamp") || p.Id.StartsWith("bcamp") || p.Id.StartsWith("mcamp") || p.Id == "hunters" || p.Id == "altar") Flatten(L, p);
+            foreach (var p in Places) if (p.Id.StartsWith("pcamp") || p.Id.StartsWith("bcamp") || p.Id.StartsWith("mcamp") || p.Id == "msgcamp" || p.Id == "hunters" || p.Id == "altar") Flatten(L, p);
             Plant(L);
             FallsRocks(L);
             Paint(L);

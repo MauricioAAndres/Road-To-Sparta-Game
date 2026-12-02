@@ -95,6 +95,7 @@ namespace Gladiator.Arena
             Chapter1Things.Attach(gameObject, p, h, Net != null);
             Chapter1Village.Attach(gameObject, p, h);
             Chapter1Critters.Attach(gameObject, p);
+            Chapter1Main.Attach(gameObject, p, h);
             Chapter1Quests.Attach(gameObject, p, h);
             Chapter1Map.Attach(gameObject, h);
             // a fallen hoplite lies there: E to come back at his last resting place (together: a companion can raise him)
@@ -120,14 +121,9 @@ namespace Gladiator.Arena
             bannerOff = Time.time + 6f;
             yield return new WaitForSeconds(6.5f);
             if (player != null && player.Mounted == null) hud?.ShowMessage("HAY CABALLOS JUNTO A LA ENTRADA DEL CAMPAMENTO", 4f);
-            // Dienekes has something to ask before the messenger leaves
+            // the men of the camp have things to tell before he sets out
             yield return new WaitForSeconds(4.5f);
-            var Q = Chapter1Quests.Instance;
-            if (Q != null && !Q.Has("q_ruins"))
-            {
-                hud?.Dialogue?.Say("DIENEKES", Chapter1Things.RuinsAsk, 7f);
-                Q.Set("q_ruins");
-            }
+            hud?.ShowMessage("ANTES DE PARTIR, HABLA CON LOS HOMBRES DEL CAMPAMENTO (E)", 4f);
         }
 
         void Update()
@@ -145,7 +141,7 @@ namespace Gladiator.Arena
             if (bannerOff > 0f && Time.time > bannerOff) { bannerOff = 0f; hud?.HideBanner(); }
             if (!under && !Down) Bounds(p, dt);
             if ((placeT -= dt) <= 0f) { placeT = 0.4f; Places(p); }
-            Gate(p);
+            // (the chapter ends over the wall of Thebes: Chapter1Main)
             if (hud != null && Time.frameCount % 20 == 0)
                 hud.SetStatus(Journey.Clock(Chapter1.Hour) + "   " + (Chapter1Foes.InsideName ?? Region(p)));
             // beaten: to the ground (E: back at the last resting place; together, a companion can raise him); not in a duel
@@ -216,6 +212,7 @@ namespace Gladiator.Arena
             string name = "";
             foreach (var pl in Chapter1Gen.Places) if (pl.Id == now) name = pl.Name;
             bool first = Found.Add(now);
+            if (first) { Chapter1Quests.Instance?.Set("found_" + now); Chapter1Map.Instance?.Rebuild(); } // (its name on the map from now on)
             if (now == "camp" && first) return; // the opening says it
             hud?.ShowBanner(name, first ? "LUGAR DESCUBIERTO  (" + Found.Count + ")" : Region(p), new Color(1f, 0.8f, 0.25f));
             bannerOff = Time.time + 3.2f;
@@ -370,11 +367,21 @@ namespace Gladiator.Arena
         /// <summary>For the tests: a companion's game says this player raised him (as if he held E over him for 10 s).</summary>
         public void DebugRaised() { GetUp(ReviveLife); Raised++; }
 
+        /// <summary>The end of chapter I (up the wall of Thebes), in every game.</summary>
+        public void Finish()
+        {
+            if (leaving) return;
+            leaving = true;
+            if (hud != null) hud.PromptOverride = null;
+            Net?.Send("C1END", "1");
+            StartCoroutine(End());
+        }
+
         IEnumerator End()
         {
             Chapter1Saver.Instance?.Finish();
-            ScreenCard.Still("ch_end", "FIN DEL CAPITULO I", "HAS LLEGADO A LAS PUERTAS DE TEBAS. EL CAPITULO II QUEDA ABIERTO PARA TI", "");
-            Debug.Log("[CH1] the gates of Thebes: end of the chapter");
+            ScreenCard.Still("ch_end", "FIN DEL CAPITULO I", "DE NOCHE Y POR LA MURALLA, PANTITES, SUS HOPLITAS Y TU ESTAIS DENTRO DE TEBAS. LO QUE OS ESPERA EN LA CIUDAD... PRONTO", "");
+            Debug.Log("[CH1] into Thebes: end of the chapter");
             yield return new WaitForSecondsRealtime(4f);
             Chapter1.Active = false;
             var net = Net;
@@ -1639,6 +1646,149 @@ namespace Gladiator.Arena
             yield return View("b_rio_peces", sp + new Vector3(4f, 2.5f, 4f), sp);
         }
 
+        /// <summary>Picks the option of the open talk menu whose label holds <paramref name="part"/>; false when none.</summary>
+        static bool Pick(string part)
+        {
+            var menu = Gladiator.UI.ChoiceMenu.Instance;
+            if (menu == null || !menu.IsOpen) return false;
+            var labels = new List<string>(); string d = menu.Describe();
+            for (int i = d.IndexOf('['); i >= 0; i = d.IndexOf('[', i + 1)) { int j = d.IndexOf(']', i); if (j < 0) break; labels.Add(d.Substring(i + 1, j - i - 1)); }
+            int k = labels.FindIndex(l => l.Contains(part));
+            if (k < 0) return false;
+            menu.Select(k); menu.Choose();
+            return true;
+        }
+
+        /// <summary>"-ch1main": the chapter's own road. Dienekes and Agis; three things to say to anybody, the way to one
+        /// or two places; the messenger on the road, his camp (the red cross), the mercenaries' clothes, a skirmish, the
+        /// naphtha and the river's grate, over the wall at nightfall, the rope up the wall of Thebes.</summary>
+        IEnumerator MainRun()
+        {
+            var Q = Chapter1Quests.Instance; var T = Chapter1Things.Instance; var F = Chapter1Foes.Instance; var MM = Chapter1Main.Instance; var M = Chapter1Places.Marks;
+            if (Q == null || T == null || F == null || MM == null) { Log("main: FAIL nothing to test"); yield break; }
+            Fighter Folk(string start) { foreach (var f in T.Folk) if (f != null && f.DisplayName.StartsWith(start)) return f; return null; }
+            IEnumerator TalkTo(Fighter man) { Chapter1Director.Put(pl, man.transform.position + man.transform.forward * 1.8f + Vector3.up * 0.3f); yield return Wait(0.6f); T.OpenTalk(man); yield return Wait(0.3f); }
+            // Dienekes: the sword of Mycenae; Agis: his friend in the port
+            var dk = Folk("Dienekes"); var ag = Folk("Agis");
+            yield return TalkTo(dk);
+            Log($"main: Dienekes offers: {Chapter1Things.MenuText}");
+            Pick("RUINAS"); yield return Wait(0.3f);
+            Log($"main: q_ruins={Q.Has("q_ruins")} the quest '{Chapter1Quests.ById("ruins").Title}'; he says: {Chapter1Things.MenuText}");
+            Gladiator.UI.ChoiceMenu.Instance?.Close();
+            yield return TalkTo(ag);
+            Pick("AGIS"); yield return Wait(0.3f);
+            Log($"main: q_friend={Q.Has("q_friend")}: {Chapter1Things.MenuText}");
+            Pick("COMO LLEGO"); yield return Wait(0.3f);
+            Log($"main: Agis knows the way to: {Chapter1Things.MenuText}");
+            Pick("EL "); yield return Wait(0.3f);
+            Log($"main: the way: {Chapter1Things.MenuText}");
+            Gladiator.UI.ChoiceMenu.Instance?.Close();
+            yield return Shot("m0_mapa_al_empezar");
+            // out of the camp: the messenger catches him up
+            Vector3 camp = Chapter1Places.Spot("camp"); Vector3 road = new Vector3(camp.x, 0f, camp.z - 120f); road.y = Chapter1Land.HeightAt(road.x, road.z) + 0.4f;
+            Chapter1Director.Put(pl, road);
+            for (float t = 0f; t < 30f && !Q.Has("q_main"); t += 0.5f) yield return Wait(0.5f);
+            yield return Shot("m1_mensajero_en_el_camino");
+            for (float t = 0f; t < 40f && MM.InScene; t += 0.5f) yield return Wait(0.5f);
+            Log($"main: on the road: q_main={Q.Has("q_main")} intercepts {MM.Intercepts}; the quest line '{Q.Line.Replace("\n", " / ")}'");
+            Chapter1Map.Force = true; yield return Wait(1f); yield return Shot("m2_mapa_cruz_roja"); Chapter1Map.Force = false; yield return Wait(0.5f);
+            // at his camp
+            Vector3 mc = M["msgcamp"];
+            Chapter1Director.Put(pl, mc + new Vector3(8f, 0.4f, 8f));
+            yield return Wait(2f);
+            var pan = Folk("Pantites");
+            Log($"main: Pantites at his camp: {(pan != null && pan.gameObject.activeInHierarchy)} ({(pan != null ? (pan.transform.position - mc).magnitude : -1f):0.0} m from its middle)");
+            yield return View("m3_campamento_pantites", mc + new Vector3(9f, 3f, 9f), mc);
+            yield return TalkTo(pan);
+            Log($"main: Pantites offers: {Chapter1Things.MenuText}");
+            Pick("TEBAS"); yield return Wait(0.3f);
+            Log($"main: met={Q.Has("main_met")} rope={Q.Has("rope")} q_naphtha={Q.Has("q_naphtha")}: {Chapter1Things.MenuText}");
+            Pick("FALTA"); yield return Wait(0.3f);
+            Log($"main: what is missing: {Chapter1Things.MenuText}");
+            Gladiator.UI.ChoiceMenu.Instance?.Close();
+            // the mercenaries' clothes
+            Chapter1Loot.Drachmas = 60;
+            Chapter1Director.Put(pl, M["mcamp2"] + new Vector3(20f, 0.4f, 20f));
+            yield return Wait(2.5f);
+            var merc = F.TalkableMerc(M["mcamp2"], 8f);
+            if (merc != null)
+            {
+                Chapter1Director.Put(pl, merc.transform.position + new Vector3(1.6f, 0.3f, 0f)); yield return Wait(0.6f);
+                var (_, m2, label) = T.Near();
+                Log($"main: by a mercenary E says '{label}'");
+                T.OpenTalk(m2 ?? merc); yield return Wait(0.3f);
+                Log($"main: the mercenary offers: {Chapter1Things.MenuText}");
+                Pick("VENDES"); yield return Wait(0.3f); Pick("ROPA"); yield return Wait(0.3f);
+                Log($"main: disguise={Q.Has("disguise")} drachmas {Chapter1Loot.Drachmas}: {Chapter1Things.MenuText}");
+                Gladiator.UI.ChoiceMenu.Instance?.Close();
+            }
+            else Log("main: FAIL no mercenary to talk with");
+            // a skirmish: all show till the player strikes
+            Chapter1Director.Put(pl, M["skirm0"] + new Vector3(30f, 0.4f, 0f));
+            yield return Wait(2.5f);
+            var sk = F.Skirmishes.Find(s => s.Index == 0);
+            if (sk != null)
+            {
+                float h0 = 0f; foreach (var (a, b) in sk.Pairs) h0 += a.Health.Current + b.Health.Current;
+                yield return View("m4_escaramuza", M["skirm0"] + new Vector3(8f, 2.5f, 6f), M["skirm0"]);
+                yield return Wait(4f);
+                float h1 = 0f; foreach (var (a, b) in sk.Pairs) h1 += a.Health.Current + b.Health.Current;
+                Log($"main: the skirmish: their life {h0:0} -> {h1:0} in 5 s (expected the same: nobody bleeds)");
+                Chapter1Director.Put(pl, M["skirm0"] + new Vector3(4f, 0.4f, 0f)); yield return Wait(0.5f);
+                sk.Pairs[0].b.Health.TakeDamage(8f);
+                yield return Wait(1f);
+                Log($"main: struck a Persian: broken={sk.Broken} the mercenaries on the player's side={sk.Mercs.Foes.TrueForAll(f => f.TeamId == pl.TeamId)}, persians awake={sk.Persians.Awake}");
+                yield return Wait(4f);
+                float h2 = 0f; foreach (var (a, b) in sk.Pairs) h2 += a.Health.Current + b.Health.Current;
+                Log($"main: a real fight now: their life {h1:0} -> {h2:0}");
+                Down(sk.Persians); yield return Wait(1.5f);
+                Log($"main: the Persians down: fact skirm0_mercs={Q.Has("skirm0_mercs")}");
+            }
+            else Log("main: FAIL no skirmish");
+            // the naphtha and the river's grate
+            Chapter1Director.Put(pl, M["pcampbig"] + new Vector3(40f, 0.4f, 0f));
+            yield return Wait(2.5f);
+            var big = G("pcampbig");
+            Log($"main: the big Persian camp: {(big != null ? big.Foes.Count : 0)} men (expected 8)");
+            yield return View("m5_gran_campamento", M["pcampbig"] + new Vector3(22f, 7f, 18f), M["pcampbig"]);
+            if (big != null) Down(big);
+            yield return Wait(1f);
+            var naph = Chapter1Places.Things.Find(t => t.Kind == "naphtha");
+            T.Use(naph); yield return Wait(0.5f);
+            Log($"main: naphtha={Q.Has("naphtha")} quest stage {Q.Stage("naphtha")} (expected 1)");
+            var grate = Chapter1Places.Things.Find(t => t.Kind == "grate");
+            Chapter1Director.Put(pl, grate.Pos + Vector3.up * 0.5f); yield return Wait(0.5f);
+            Log($"main: at the grate E says '{T.Near().label}'");
+            T.Use(grate); yield return Wait(2f);
+            yield return View("m6_reja_ardiendo", grate.Pos + new Vector3(6f, 3f, 8f), grate.Pos + Vector3.down * 1f);
+            for (float t = 0f; t < 15f && !Q.Has("way_grate"); t += 0.5f) yield return Wait(0.5f);
+            Log($"main: the grate burnt: way_grate={Q.Has("way_grate")} its bars shown={(Chapter1Places.Grate != null && Chapter1Places.Grate.activeSelf)} (expected False); ready={Q.Has("main_ready")}");
+            // over the wall at nightfall
+            yield return TalkTo(pan);
+            Pick("LISTO"); yield return Wait(0.3f);
+            Log($"main: the ways: {Chapter1Things.MenuText}");
+            Pick("RIO"); yield return Wait(1f);
+            for (float t = 0f; t < 30f && (MM.InScene || !Q.Has("wall_crossed")); t += 0.5f) yield return Wait(0.5f);
+            int esc = 0; foreach (var f in Chapter1Main.Escort()) if (f.gameObject.activeInHierarchy && (f.transform.position - pl.transform.position).magnitude < 15f) esc++;
+            Log($"main: over the wall: crossed={Q.Has("wall_crossed")} at {Journey.Clock(Chapter1.Hour)}, {esc} of the four with him, {(pl.transform.position - M["rope_spot"]).magnitude:0} m from the rope's place");
+            yield return Shot("m7_noche_tras_la_muralla");
+            // the rope: on foot, then crouching
+            Vector3 rs = M["rope_spot"];
+            Chapter1Director.Put(pl, rs + Vector3.up * 0.4f);
+            for (float t = 0f; t < 8f; t += 0.5f) yield return Wait(0.5f);
+            esc = 0; foreach (var f in Chapter1Main.Escort()) if ((f.transform.position - pl.transform.position).magnitude < 12f) esc++;
+            Log($"main: at the wall of Thebes: E says '{T.Near().label}', the four close by: {esc}; standing: '{MM.RopeBlock()}'");
+            yield return View("m8_muralla_tebas_noche", rs + new Vector3(10f, 3f, 14f), rs + new Vector3(0f, 4f, -4f));
+            pl.SetCrouch(true); yield return Wait(0.6f);
+            Log($"main: crouching={pl.Crouching}: '{MM.RopeBlock() ?? "(nothing in the way)"}'");
+            var rope = Chapter1Places.Things.Find(t => t.Kind == "rope");
+            T.Use(rope);
+            for (float t = 0f; t < 15f && !Q.Has("thebes_in"); t += 0.5f) yield return Wait(0.5f);
+            Log($"main: up the wall: thebes_in={Q.Has("thebes_in")}; the main quest done={Q.Done("main")}");
+            yield return Wait(2f);
+            yield return Shot("m9_fin");
+        }
+
         IEnumerator RoadsRun()
         {
             // the bridges over the streams and the paved road from the port to Thebes
@@ -2499,6 +2649,7 @@ namespace Gladiator.Arena
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1roads") >= 0) { yield return RoadsRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1village") >= 0) { yield return VillageRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1beasts") >= 0) { yield return BeastsRun(); Log("DONE"); Application.Quit(0); yield break; }
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1main") >= 0) { yield return MainRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1fixshots") >= 0)
             {
                 var M = Chapter1Places.Marks;

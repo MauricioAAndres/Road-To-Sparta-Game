@@ -28,7 +28,7 @@ namespace Gladiator.Arena
 
         static readonly string[] SpartanLines =
         {
-            "QUE LOS DIOSES GUIEN TU CAMINO, MENSAJERO.",
+            "QUE LOS DIOSES GUIEN TU CAMINO, ESPARTANO.",
             "TEBAS ESTA AL SUR. TRES CAMINOS LLEVAN A ELLA: LA MONTAÑA, LAS COLINAS Y LA COSTA.",
             "NO TE FIES DEL CAMINO DE LA MONTAÑA: HAY BANDIDOS, Y PERSAS ACAMPADOS JUNTO A EL.",
             "DICEN QUE EN LAS RUINAS MICENICAS VAGAN LAS SOMBRAS DE LOS ANTIGUOS. NO LAS GOLPEES SI NO QUIERES QUE TE SIGAN.",
@@ -76,7 +76,7 @@ namespace Gladiator.Arena
                 f.Harmless = true; f.Spectator = true;
                 Folk.Add(f);
                 kinds[f] = m.Kind ?? "spartan";
-                if (m.Kind == "fisher" || m.Kind == "villager") f.gameObject.SetActive(false); // hidden in their houses while the Persians are in the port (the villagers: in the refugees' camp till they go home)
+                if (m.Kind == "fisher" || m.Kind == "villager" || m.Kind == "messenger" || m.Kind == "escort") f.gameObject.SetActive(false); // hidden in their houses while the Persians are in the port (the villagers: in the refugees' camp till they go home)
                 k++;
             }
             // Lysias, lying at the back of the wolves' cave
@@ -121,6 +121,12 @@ namespace Gladiator.Arena
                 var m = Chapter1Places.Folk[i];
                 if (m.Kind == "fisher" && !portOut) continue; // still hiding (or coming out)
                 if (m.Kind == "villager" && !Chapter1Village.Rebuilt) { if (f.gameObject.activeSelf) f.gameObject.SetActive(false); continue; } // still in the refugees' camp
+                if (m.Kind == "messenger" || m.Kind == "escort")
+                {
+                    var Qm = Chapter1Quests.Instance;
+                    if (Qm == null || !Qm.Has("q_main") || Qm.Has("thebes_in")) { if (f.gameObject.activeSelf) f.gameObject.SetActive(false); continue; } // on the road still (or gone into Thebes)
+                    if (Qm.Has("wall_crossed")) continue; // with the Spartan, past the wall (Chapter1Main leads them)
+                }
                 if (m.Kind == "refugee" && Chapter1Village.Rebuilt) { if (f.gameObject.activeSelf) f.gameObject.SetActive(false); continue; }  // gone home to the village
                 float d = 1e9f; foreach (var p in pts) { Vector3 q = p - m.At; q.y = 0f; d = Mathf.Min(d, q.magnitude); }
                 bool on = f.gameObject.activeSelf;
@@ -180,6 +186,9 @@ namespace Gladiator.Arena
                 if (t.Kind == "pedestal" && (Qs == null || !((Qs.Has("statue_taken") && !Qs.Has("statue_back")) || (Qs.Has("statue_back") && Qs.Has("head_found") && !Qs.Has("head_back"))))) continue;
                 if (t.Kind == "head" && (Qs == null || Qs.Has("head_found"))) continue;
                 if ((t.Kind == "bar" || t.Kind == "barred") && (Qs == null || Qs.Has("tower2_open"))) continue;
+                if (t.Kind == "naphtha" && (Qs == null || Qs.Has("naphtha"))) continue;
+                if (t.Kind == "grate" && (Qs == null || !Qs.Has("naphtha") || Qs.Has("way_grate"))) continue;
+                if (t.Kind == "rope" && (Qs == null || !Qs.Has("wall_crossed") || Qs.Has("thebes_in"))) continue;
                 if (t.Kind == "chest" && t.Open && Weapon.FindNearestGround(p, Fighter.PickupRadius) != null) continue; // what it held lies there: E picks it up
                 Vector3 d = t.Pos - p; float dy = d.y; d.y = 0f;
                 float reach = t.Kind == "fire" ? 2.8f : Reach;
@@ -188,8 +197,9 @@ namespace Gladiator.Arena
                 if (score < bd) { bd = score; best = t; braw = d.magnitude; }
             }
             Fighter man = null; float md = TalkReach;
+            { var mf = Chapter1Foes.Instance != null ? Chapter1Foes.Instance.TalkableMerc(p, TalkReach) : null; if (mf != null) { man = mf; md = Vector3.Distance(mf.transform.position, p); kinds[mf] = "merc"; } }
             foreach (var f in Folk) { if (f == null || !f.gameObject.activeInHierarchy) continue; float d = Vector3.Distance(f.transform.position, p); if (d < md) { md = d; man = f; } }
-            if (man != null && (best == null || md < braw)) return (null, man, "HABLAR CON " + man.DisplayName.ToUpperInvariant());
+            if (man != null && (best == null || md < braw || best.Kind == "fire")) return (null, man, "HABLAR CON " + man.DisplayName.ToUpperInvariant()); // (someone by the fire: talking first)
             if (best == null) return (null, null, null);
             switch (best.Kind)
             {
@@ -200,6 +210,9 @@ namespace Gladiator.Arena
                 case "head": return (best, null, "COGER LO QUE HAY ENVUELTO EN EL TRAPO");
                 case "bar": return (best, null, "QUITAR LA TRANCA DE LA PUERTA");
                 case "barred": return (best, null, "ABRIR LA PUERTA");
+                case "naphtha": return (best, null, "COGER LAS VASIJAS DE NAFTA");
+                case "grate": return (best, null, "ROCIAR LA REJA CON NAFTA Y PRENDERLE FUEGO");
+                case "rope": return (best, null, "LANZAR LA SOGA Y SUBIR LA MURALLA");
                 case "bed": return (best, null, online ? "ACOSTARSE A DORMIR" : "DORMIR (ELIGE LAS HORAS)");
                 case "fire": return (best, null, online ? "DESCANSAR JUNTO AL FUEGO" : "DESCANSAR JUNTO AL FUEGO (1 HORA)");
                 default: return (best, null, "SENTARSE");
@@ -210,7 +223,7 @@ namespace Gladiator.Arena
         {
             if (player == null || hud == null) return;
             if (Body != null && !Body.KnockedOut) Body.KnockDown(Vector3.forward, 1e5f);
-            if ((nearT -= Time.deltaTime) <= 0f) { nearT = 0.5f; Stream(); Port(); Sanctuary(); Trident(); Elders(); }
+            if ((nearT -= Time.deltaTime) <= 0f) { nearT = 0.5f; Stream(); Port(); Sanctuary(); Trident(); Elders(); GrateGone(); }
             var n = Net;
             if (n != hooked) { if (hooked != null) hooked.GameMessage -= OnNet; hooked = n; if (n != null) n.GameMessage += OnNet; }
             KeepTalk();
@@ -270,6 +283,9 @@ namespace Gladiator.Arena
                 case "head": TakeHead(); break;
                 case "bar": Chapter1Quests.Instance?.Set("tower2_open"); hud?.ShowMessage("QUITAS LA TRANCA: LA PUERTA DE LA TORRE SE ABRE", 2.5f); Debug.Log("[CH1] the cliff tower's door unbarred"); break;
                 case "barred": hud?.ShowMessage("LA PUERTA NO CEDE: ESTA ATRANCADA POR DENTRO", 2.5f); Gladiator.Audio.AudioManager.At3D("door_open", t.Pos, 0.3f); break;
+                case "naphtha": { var Qn = Chapter1Quests.Instance; Qn?.Set("q_naphtha"); Qn?.Set("naphtha"); hud?.ShowMessage("CARGAS CON DOS VASIJAS DE NAFTA: HUELEN A BREA Y A AZUFRE", 3f); Debug.Log("[CH1] the naphtha taken"); } break;
+                case "grate": StartCoroutine(BurnGrate()); break;
+                case "rope": { var mm = Chapter1Main.Instance; string no = mm != null ? mm.RopeBlock() : "AHORA NO"; if (no != null) hud?.ShowMessage(no, 3f); else StartCoroutine(mm.Climb()); } break;
                 case "bed":
                 case "fire":
                     StartRest(t);
@@ -366,7 +382,24 @@ namespace Gladiator.Arena
         }
 
         // ------------------------------------------------------------------ talking (and the side quests)
-        public const string RuinsAsk = "MENSAJERO, ANTES DE PARTIR: LEONIDAS QUIERE SABER QUE SE ESCONDE EN LAS RUINAS MICENICAS, AL OESTE, SUBIENDO POR EL CAMINO DE LA MONTAÑA. DICEN QUE ALLI VAGAN LAS SOMBRAS DE LOS ANTIGUOS.";
+        public const string RuinsAsk = "¿LAS RUINAS DEL OESTE? CUENTAN LOS VIEJOS QUE BAJO LA FORTALEZA DE MICENAS DUERME UN REY CON SU ESPADA: LA ESPADA DE MICENAS, QUE NADIE HA VUELTO A VER.";
+        static readonly string[] FriendAsk =
+        {
+            "MI VIEJO AMIGO EUMEO VIVE EN EL PUERTO PESQUERO, AL ESTE, DONDE EL CAMINO DE LA COSTA LLEGA AL MAR. SIEMPRE NOS MANDABA PESCADO SALADO...",
+            "HACE DIAS QUE NO SE NADA DE EL, Y DICEN QUE HAY PERSAS POR LA COSTA. SI PASAS POR ALLI, ESPARTANO, VE A VERLO. HAZLO POR MI.",
+        };
+        static readonly string[] MercLines =
+        {
+            "PELEAMOS PARA QUIEN PAGA. HOY NO PAGA NADIE, ASI QUE DESCANSAMOS.",
+            "LOS PERSAS PAGAN EN ORO, PERO TRATAN A LOS SUYOS COMO A PERROS. LOS GRIEGOS PAGAN POCO Y TARDE.",
+            "EN TEBAS NO DEJAN ENTRAR A NADIE CON PINTA DE ESPARTANO. A NOSOTROS, SI: UN MERCENARIO NO ES DE NADIE.",
+        };
+        static readonly string[] EscortLines =
+        {
+            "LLEVAMOS TRES DIAS DE CAMINO. TEBAS NO PUEDE ESTAR MUY LEJOS.",
+            "SI TEBAS SE HA VENDIDO A JERJES, MAS NOS VALE QUE NO NOS RECONOZCAN.",
+            "LEONIDAS CONFIA EN PANTITES. Y PANTITES CONFIA EN TI. NO LO DEFRAUDES.",
+        };
         static readonly string[] HunterAsk =
         {
             "ESPARTANO, AYUDANOS. NUESTRO HERMANO LISIAS SALIO TRAS UN LOBO HERIDO Y NO HA VUELTO.",
@@ -448,6 +481,7 @@ namespace Gladiator.Arena
                 case "refugee":
                 case "villager":
                     if (IsNicias(man) && NiciasTopic() != null) return NiciasAnswer(man);
+                    if (man.DisplayName == "Cleon" && Q != null && Q.Has("village_rebuilt") && Q.Has("main_met") && !Q.Has("way_cart")) { say = new[] { "¿PASAROS? LLEVO TRIGO A TEBAS CADA POCOS DIAS, Y LOS GUARDIAS YA NI MIRAN LA CARGA.", "OS ESCONDO BAJO LA PAJA AL ANOCHECER Y CRUZAMOS LAS PUERTAS COMO SI NADA. POR LA ALDEA, LO QUE SEA, ESPARTANO." }; Q.Set("way_cart"); break; }
                     if (Q == null) { say = new[] { Pick(man, RefugeeAsk) }; break; }
                     if (Q.Stage("bandits") == 2) { say = new[] { "¿LYKOS HA MUERTO? ¡LOS DIOSES TE BENDIGAN, ESPARTANO!", "PODREMOS VOLVER A NUESTRAS CASAS. CONTAREMOS A NUESTROS HIJOS LO QUE HICISTE." }; Q.Set("refugees_told"); }
                     else if (Q.Done("bandits")) say = Chat(man, RefugeeAfter);
@@ -473,6 +507,7 @@ namespace Gladiator.Arena
                     say = Chat(man, Q != null && Q.Done("artemis") ? PriestessAfter : AcolyteLines);
                     break;
                 case "fisher":
+                    if (man.DisplayName == "Teon" && Q != null && Q.Has("port_thanked") && Q.Has("main_met") && !Q.Has("way_boat")) { say = new[] { "¿UNA BARCA? LA MEJOR DEL PUERTO, ESPARTANO. Y TE LA DEBO: SIN TI, LOS PERSAS LA HABRIAN QUEMADO.", "LA MURALLA DE BEOCIA ACABA EN EL MAR. DE NOCHE, CON LOS REMOS ENVUELTOS EN TRAPOS, OS DEJO EN LA PLAYA DEL OTRO LADO. AVISA A TU MENSAJERO." }; Q.Set("way_boat"); break; }
                     if (man == Elder && Q != null && Q.Has("port_free") && !Q.Has("port_thanked")) { if (!thanking) StartCoroutine(Thanks()); return null; }
                     if (man == Elder && Q != null && Q.Has("port_thanked"))
                     {
@@ -482,17 +517,110 @@ namespace Gladiator.Arena
                     }
                     say = Q != null && Q.Has("port_free") ? Chat(man, FisherAfter) : new[] { Pick(man, FisherAfter) };
                     break;
+                case "merc":
+                    say = new[] { Pick(man, MercLines) };
+                    break;
+                case "messenger":
+                    return MessengerAnswer(man);
+                case "escort":
+                    say = new[] { Pick(man, EscortLines) };
+                    break;
                 default:
                     bool ally = kind == "ally";
-                    if (Q != null && !Q.Has("q_ruins")) { say = new[] { RuinsAsk }; Q.Set("q_ruins"); }
+                    if (Q != null && man.DisplayName.StartsWith("Dienekes") && !Q.Has("q_ruins")) { say = new[] { RuinsAsk, "DICEN QUE QUIEN LA ENCUENTRE NO CONOCERA LA DERROTA. SI VAS HACIA EL OESTE, NO PIERDES NADA POR MIRAR." }; Q.Set("q_ruins"); }
+                    else if (Q != null && man.DisplayName.StartsWith("Agis") && !Q.Has("q_friend")) { say = FriendAsk; Q.Set("q_friend"); }
                     else if (Q != null && Q.Active("ruins") && Random.value < 0.5f) say = new[] { "LAS RUINAS ESTAN AL OESTE, SUBIENDO POR EL CAMINO DE LA MONTAÑA. TEN CUIDADO CON LAS SOMBRAS." };
-                    else if (Q != null && Q.Done("lord") && Random.value < 0.4f) say = new[] { "¿HAS VENCIDO AL SEÑOR DE MICENAS? LOS DIOSES TE SONRIEN, MENSAJERO." };
+                    else if (Q != null && Q.Done("lord") && Random.value < 0.4f) say = new[] { "¿HAS VENCIDO AL SEÑOR DE MICENAS? LOS DIOSES TE SONRIEN, ESPARTANO." };
                     else say = Chat(man, ally ? AllyLines : SpartanLines);
                     break;
             }
             return say;
         }
         Coroutine talking;
+
+        /// <summary>The naphtha poured over the river's grate and fired: it burns white, the iron glows and gives; the way
+        /// under the wall is open.</summary>
+        IEnumerator BurnGrate()
+        {
+            busy = true;
+            var Q = Chapter1Quests.Instance;
+            Vector3 at = Chapter1Places.Marks.TryGetValue("wall_grate0", out var g) ? g : player.transform.position;
+            hud?.ShowMessage("ROCIAS LA REJA CON NAFTA Y LE ACERCAS UNA ANTORCHA...", 3f);
+            var fires = new List<GameObject>();
+            for (int k = -1; k <= 1; k++) fires.Add(Ch1Blaze.Make(null, at + new Vector3(k * 2.2f, 0.4f, 0.6f), 1.5f, k == 0).gameObject);
+            Gladiator.Audio.AudioManager.At3D("gate_crash", at, 0.5f);
+            yield return new WaitForSeconds(4f);
+            if (Chapter1Places.Grate != null) Chapter1Places.Grate.SetActive(false);
+            foreach (var c in Chapter1Places.GrateCols) if (c != null) c.enabled = false;
+            Gladiator.Audio.AudioManager.At3D("gate_crash", at, 0.9f);
+            hud?.ShowMessage("¡LA REJA CEDE Y CAE AL AGUA! EL RIO PASA AHORA BAJO LA MURALLA... Y VOSOTROS TAMBIEN PODREIS", 4f);
+            Q?.Set("way_grate");
+            yield return new WaitForSeconds(5f);
+            foreach (var fgo in fires) if (fgo != null) Destroy(fgo);
+            busy = false;
+            Debug.Log("[CH1] the river's grate burnt open");
+        }
+        /// <summary>A grate burnt open in another game (or a saved one): gone here too.</summary>
+        void GrateGone()
+        {
+            var Q = Chapter1Quests.Instance;
+            if (Q == null || !Q.Has("way_grate") || Chapter1Places.Grate == null || !Chapter1Places.Grate.activeSelf || busy) return;
+            Chapter1Places.Grate.SetActive(false);
+            foreach (var c in Chapter1Places.GrateCols) if (c != null) c.enabled = false;
+        }
+
+        // ------------------------------------------------------------------ Pantites, the mercenaries' wares
+        /// <summary>Pantites at his camp: the news of Thebes and what they need; what is missing; the choice of the way over.</summary>
+        string[] MessengerAnswer(Fighter man)
+        {
+            var Q = Chapter1Quests.Instance; if (Q == null) return null;
+            if (!Q.Has("main_met"))
+            {
+                Q.Set("main_met"); Q.Set("rope");
+                if (!Q.Has("q_naphtha")) Q.Set("q_naphtha");
+                hud?.ShowMessage("PANTITES TE DA UNA SOGA LARGA, CON UN GANCHO DE BRONCE", 3.5f);
+                return new[]
+                {
+                    "TEBAS SE HA PASADO A LOS PERSAS, ESPARTANO. SUS GUARDIAS VIGILAN LAS PUERTAS Y REGISTRAN A TODO EL QUE ENTRA O SALE. A UNOS ESPARTANOS LOS COLGARIAN DE LA MURALLA.",
+                    "NECESITAMOS ROPA DE MERCENARIO (LOS MERCENARIOS DE LAS COLINAS VENDEN LA SUYA) Y UNA FORMA DE CRUZAR LA MURALLA SIN PASAR POR LAS PUERTAS: UNA BARCA POR EL MAR, UN CARRO QUE PASE SIN REGISTRO... O LA REJA DEL RIO: DICEN QUE LOS PERSAS GUARDAN NAFTA EN SU GRAN CAMPAMENTO, Y LA NAFTA QUEMA HASTA EL HIERRO.",
+                    "TOMA ESTA SOGA. UNA VEZ AL OTRO LADO, LA USAREMOS DE NOCHE PARA SUBIR LA MURALLA DE TEBAS.",
+                };
+            }
+            if (Q.Has("wall_crossed")) return new[] { "A LA MURALLA, AL OESTE DE LA PUERTA. AGACHADO, Y DE NOCHE: LANZA LA SOGA Y SUBIMOS." };
+            if (!Q.Has("main_ready"))
+            {
+                var miss = new List<string>();
+                if (!Q.Has("disguise")) miss.Add("LA ROPA DE MERCENARIO (COMPRALA A LOS MERCENARIOS DE LAS COLINAS)");
+                if (!(Q.Has("way_boat") || Q.Has("way_cart") || Q.Has("way_grate"))) miss.Add("UNA FORMA DE CRUZAR: UNA BARCA (LOS PESCADORES DEL PUERTO), UN CARRO (LOS DE LA ALDEA) O LA REJA DEL RIO (CON LA NAFTA DE LOS PERSAS)");
+                return new[] { "NOS FALTA " + string.Join("; Y ", miss) + "." };
+            }
+            // ready: which way?
+            var ways = Chapter1Main.Ways();
+            var opts = new List<ChoiceMenu.Option>();
+            foreach (var w in ways) { var way = w; opts.Add(new ChoiceMenu.Option { Label = way.label.ToUpperInvariant(), OnChoose = () => { talkWith = null; ChoiceMenu.Instance?.Close(); if (Chapter1Main.Instance != null) StartCoroutine(Chapter1Main.Instance.Cross(way.id)); } }); }
+            opts.Add(new ChoiceMenu.Option { Label = "TODAVIA NO.", OnChoose = () => Converse(man, "CUANDO DIGAS, ESPARTANO.") });
+            ChoiceMenu.Ensure().Open(man.DisplayName.ToUpperInvariant(), opts, () => Converse(man, "CUANDO DIGAS."), "¿POR DONDE CRUZAMOS? SERA AL ANOCHECER.");
+            return null;
+        }
+
+        /// <summary>What the mercenaries sell: their own clothes (to pass for one of them), and what a soldier needs.</summary>
+        void TradeMerc(Fighter man, string said)
+        {
+            talkWith = man;
+            var Q = Chapter1Quests.Instance;
+            var opts = new List<ChoiceMenu.Option>();
+            if (Q != null && !Q.Has("disguise"))
+                opts.Add(new ChoiceMenu.Option { Label = "ROPA DE MERCENARIO - 30 DRACMAS", OnChoose = () =>
+                {
+                    if (Chapter1Loot.Drachmas < 30) { TradeMerc(man, "SIN DRACMAS NO HAY ROPA, ESPARTANO. TE FALTAN " + (30 - Chapter1Loot.Drachmas) + "."); return; }
+                    Chapter1Loot.Drachmas -= 30; Q.Set("disguise"); Bought++;
+                    Debug.Log("[CH1] bought the mercenary's clothes");
+                    TradeMerc(man, "AHI LA TIENES: CAPA GRIS Y TUNICA REMENDADA. CON ESO, NADIE TE MIRARA DOS VECES.");
+                } });
+            opts.Add(new ChoiceMenu.Option { Label = "VENDAJE - 12 DRACMAS", OnChoose = () => TradeMerc(man, Buy("bandage", "VENDAJE", 12)) });
+            opts.Add(new ChoiceMenu.Option { Label = "NADA MAS.", OnChoose = () => Converse(man, "COMO QUIERAS.") });
+            ChoiceMenu.Ensure().Open(man.DisplayName.ToUpperInvariant() + "   (TIENES " + Chapter1Loot.Drachmas + " DRACMAS)", opts, () => Converse(man, "COMO QUIERAS."), said);
+        }
 
         // ------------------------------------------------------------------ the village (Nicias, Dorcas)
         static readonly string[] VillageAsk =
@@ -669,50 +797,79 @@ namespace Gladiator.Arena
         /// <summary>For the tests: what the conversation menu offers now.</summary>
         public static string MenuText => ChoiceMenu.Instance != null && ChoiceMenu.Instance.IsOpen ? ChoiceMenu.Instance.Describe() : "";
 
+        /// <summary>What one can say to somebody: three things at most (their business with the player, or a sale, or a
+        /// rumour; and the way to one of the places they know), and goodbye.</summary>
         void Converse(Fighter man, string said)
         {
             talkWith = man;
+            kinds.TryGetValue(man, out string kind);
             var opts = new List<ChoiceMenu.Option>();
+            bool seller = (IsMerchant(man) && Chapter1Village.Rebuilt) || kind == "merc";
+            if (seller) opts.Add(new ChoiceMenu.Option { Label = "¿QUE VENDES?", OnChoose = () => { if (kind == "merc") TradeMerc(man, "MIRA, PERO NO TOQUES."); else Trade(man, "MIRA LO QUE TENGO."); } });
             string topic = QuestTopic(man);
-            opts.Add(new ChoiceMenu.Option { Label = topic ?? "¿HAY ALGUNA MISION?", OnChoose = () =>
-            {
-                if (topic == null) { Converse(man, MissionHint(man)); return; }
-                var say = Answer(man);
-                if (say == null) { talkWith = null; return; } // a scene of its own (the rite, the thanks, the trident given back)
-                Converse(man, string.Join(" ", say));
-            } });
-            if (IsMerchant(man) && Chapter1Village.Rebuilt) opts.Insert(0, new ChoiceMenu.Option { Label = "¿QUE VENDES?", OnChoose = () => Trade(man, "MIRA LO QUE TENGO.") });
-            opts.Add(new ChoiceMenu.Option { Label = "¿HAY ALGUN RUMOR?", OnChoose = () => Converse(man, Rumor(man)) });
-            opts.Add(new ChoiceMenu.Option { Label = "¿QUE SABES DE LOS BANDIDOS?", OnChoose = () => Converse(man, AboutBandits(man)) });
-            opts.Add(new ChoiceMenu.Option { Label = "¿QUE SABES DE LOS PERSAS?", OnChoose = () => Converse(man, AboutPersians()) });
-            opts.Add(new ChoiceMenu.Option { Label = "¿DONDE PUEDO ENCONTRAR...?", OnChoose = () => Where(man) });
-            opts.Add(new ChoiceMenu.Option { Label = "¿COMO VAN LAS COSAS POR AQUI?", OnChoose = () => Converse(man, Pick(man, OwnLines(man))) });
+            if (topic != null || !seller)
+                opts.Add(new ChoiceMenu.Option { Label = topic ?? "¿HAY ALGUNA MISION?", OnChoose = () =>
+                {
+                    if (topic == null) { Converse(man, MissionHint(man)); return; }
+                    var say = Answer(man);
+                    if (say == null) { talkWith = null; return; } // a scene of its own (the rite, the thanks, the trident given back...)
+                    Converse(man, string.Join(" ", say));
+                } });
+            if (opts.Count < 2) opts.Add(new ChoiceMenu.Option { Label = "¿HAY ALGUN RUMOR?", OnChoose = () => Converse(man, Rumor(man)) });
+            opts.Add(new ChoiceMenu.Option { Label = "¿COMO LLEGO A...?", OnChoose = () => Where(man) });
             opts.Add(new ChoiceMenu.Option { Label = "ADIOS.", OnChoose = () => { talkWith = null; } });
             ChoiceMenu.Ensure().Open(man.DisplayName.ToUpperInvariant(), opts, () => talkWith = null, said);
         }
 
-        /// <summary>The places one can ask the way to.</summary>
+        /// <summary>The places one can ask the way to, and how to get there by the roads.</summary>
         static readonly string[,] AskPlaces =
         {
-            { "camp", "EL CAMPAMENTO DE LEONIDAS" }, { "ruins", "LAS RUINAS DE MICENAS" }, { "caves", "LA CUEVA DE LOS LOBOS" },
-            { "altar", "EL ALTAR DE HERMES" }, { "hunters", "LOS CAZADORES" }, { "bandits", "EL CAMPAMENTO DE LOS BANDIDOS" },
-            { "refugees", "EL CAMPO DE REFUGIADOS" }, { "village", "LA ALDEA" }, { "port", "EL PUERTO PESQUERO" },
-            { "sanctuary", "EL SANTUARIO DE ARTEMISA" }, { "tower1", "LA TORRE VIGIA" }, { "tower2", "LA TORRE DEL ACANTILADO" },
-            { "thebes", "TEBAS" },
+            { "camp", "EL CAMPAMENTO DE LEONIDAS", "SUBE POR EL CAMINO DEL CENTRO HACIA EL NORTE, HASTA EL PASO: EL CAMPAMENTO ESTA ARRIBA DE LA CUESTA, TRAS SU EMPALIZADA." },
+            { "ruins", "LAS RUINAS DE MICENAS", "TOMA EL SENDERO DE LA MONTAÑA HACIA EL OESTE Y SUBE HASTA EL FINAL: LAS RUINAS ESTAN EN LO ALTO, ENTRE ROCAS GRISES." },
+            { "caves", "LA CUEVA DE LOS LOBOS", "BAJA POR EL SENDERO DE LA MONTAÑA HASTA EL ALTAR DE HERMES Y METETE EN EL MONTE HACIA EL OESTE. SIGUE LOS AULLIDOS." },
+            { "altar", "EL ALTAR DE HERMES", "EN EL SENDERO DE LA MONTAÑA, BAJANDO HACIA EL SUR, PASADO EL MIRADOR DE LA CORNISA. UNA PIEDRA CON UNA CABEZA BARBUDA." },
+            { "hunters", "LOS CAZADORES", "AL PIE DEL PASO, DONDE EL SENDERO DE LA MONTAÑA SE SEPARA DEL CAMINO DEL CENTRO: SIGUELO UN TRECHO HACIA EL OESTE." },
+            { "bandits", "EL CAMPAMENTO DE LOS BANDIDOS", "BAJA POR EL SENDERO DE LA MONTAÑA HACIA EL SUR Y TOMA LA SENDA QUE SALE AL OESTE ENTRE LAS ROCAS. TIENEN EMPALIZADA." },
+            { "refugees", "EL CAMPO DE REFUGIADOS", "BAJA POR EL CAMINO DEL CENTRO HACIA EL SUR Y, ANTES DE LAS PUERTAS, SAL HACIA EL OESTE POR LAS COLINAS." },
+            { "village", "LA ALDEA", "BAJA POR EL CAMINO DEL CENTRO HACIA EL SUR Y, A MITAD DE LAS COLINAS, TOMA LA SENDA QUE SALE HACIA EL ESTE." },
+            { "port", "EL PUERTO PESQUERO", "AL PIE DEL PASO TOMA EL CAMINO DE LA COSTA HACIA EL ESTE: EL PUERTO ESTA DONDE EL CAMINO LLEGA AL MAR." },
+            { "sanctuary", "EL SANTUARIO DE ARTEMISA", "AL PIE DEL PASO SALE UNA SENDA DEL CAMINO DEL CENTRO HACIA EL ESTE: SIGUELA HASTA LAS COLUMNAS." },
+            { "tower1", "LA TORRE VIGIA", "SIGUE EL CAMINO EMPEDRADO DE LA COSTA HACIA EL SUR Y, A LA ALTURA DE LA ALDEA, TOMA LA SENDA AL ESTE, HACIA EL MAR." },
+            { "tower2", "LA TORRE DEL ACANTILADO", "DESDE LA TORRE VIGIA, LA SENDA SIGUE HACIA EL NORESTE HASTA EL BORDE DEL ACANTILADO." },
+            { "thebes", "TEBAS", "TODOS LOS CAMINOS BAJAN AL SUR, HASTA LAS PUERTAS DE BEOCIA. TEBAS ESTA DETRAS DE LA MURALLA, EN LA LLANURA." },
         };
+
+        /// <summary>The (one or two) places this one knows the way to: the nearest, but where they stand.</summary>
+        List<int> Knows(Fighter man)
+        {
+            var l = new List<(int i, float d)>();
+            Vector3 me = man.transform.position;
+            for (int i = 0; i < AskPlaces.GetLength(0); i++)
+            {
+                Vector3 at = AskPlaces[i, 0] == "thebes" ? Chapter1Places.ThebesGate : Chapter1Places.Spot(AskPlaces[i, 0]);
+                if (at == Vector3.zero) continue;
+                float d = new Vector2(at.x - me.x, at.z - me.z).magnitude;
+                if (d < 70f) continue; // (where they are)
+                l.Add((i, d));
+            }
+            l.Sort((a, b) => a.d.CompareTo(b.d));
+            int n = Mathf.Abs(man.DisplayName.GetHashCode()) % 2 == 0 ? 2 : 1; // some know two places, some one
+            var r = new List<int>();
+            for (int k = 0; k < l.Count && r.Count < n; k++) r.Add(l[k].i);
+            return r;
+        }
 
         void Where(Fighter man)
         {
             var opts = new List<ChoiceMenu.Option>();
-            for (int i = 0; i < AskPlaces.GetLength(0); i++)
+            foreach (int i in Knows(man))
             {
-                string id = AskPlaces[i, 0], name = AskPlaces[i, 1];
+                string id = AskPlaces[i, 0], name = AskPlaces[i, 1], route = AskPlaces[i, 2];
                 Vector3 at = id == "thebes" ? Chapter1Places.ThebesGate : Chapter1Places.Spot(id);
-                if (at == Vector3.zero) continue;
-                opts.Add(new ChoiceMenu.Option { Label = name, OnChoose = () => Converse(man, Way(man, name, at)) });
+                opts.Add(new ChoiceMenu.Option { Label = name, OnChoose = () => Converse(man, Way(man, name, at) + " " + route) });
             }
             opts.Add(new ChoiceMenu.Option { Label = "NADA, DEJALO.", OnChoose = () => Converse(man, "COMO QUIERAS.") });
-            ChoiceMenu.Ensure().Open(man.DisplayName.ToUpperInvariant(), opts, () => Converse(man, "COMO QUIERAS."), "¿QUE LUGAR BUSCAS?");
+            ChoiceMenu.Ensure().Open(man.DisplayName.ToUpperInvariant(), opts, () => Converse(man, "COMO QUIERAS."), "DE ESTOS SITIOS SE EL CAMINO. DE OTROS, PREGUNTA A OTRA GENTE.");
         }
 
         static readonly string[] Dirs = { "AL NORTE", "AL NORESTE", "AL ESTE", "AL SURESTE", "AL SUR", "AL SUROESTE", "AL OESTE", "AL NOROESTE" };
@@ -724,8 +881,8 @@ namespace Gladiator.Arena
             if (m < 45f) return name + "... ¡ESTAS EN ELLO, ESPARTANO! MIRA A TU ALREDEDOR.";
             float bearing = Mathf.Repeat(Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg, 360f);
             string dir = Dirs[Mathf.RoundToInt(bearing / 45f) % 8];
-            string far = m < 400f ? "A UNOS " + (Mathf.Round(m / 50f) * 50f).ToString("0") + " PASOS" : m < 1500f ? "A UNOS " + (Mathf.Round(m / 100f) * 100f).ToString("0") + " PASOS, UN BUEN TRECHO" : "LEJOS, A MAS DE MEDIA JORNADA DE CAMINO";
-            return name + " ESTA " + dir + " DE AQUI, " + far + ". MIRA EL MAPA SI TE PIERDES.";
+            string far = m < 400f ? "A UNOS " + (Mathf.Round(m / 50f) * 50f).ToString("0") + " PASOS" : m < 1500f ? "A UNOS " + (Mathf.Round(m / 100f) * 100f).ToString("0") + " PASOS" : "LEJOS, A MAS DE MEDIA JORNADA";
+            return name + " QUEDA " + dir + ", " + far + ".";
         }
 
         string Greeting(Fighter man)
@@ -741,7 +898,10 @@ namespace Gladiator.Arena
                 case "acolyte": return "BIENVENIDO AL SANTUARIO DE LA CAZADORA.";
                 case "fisher": return Q != null && Q.Has("port_free") ? "¡EL ESPARTANO! SIEMPRE HABRA PESCADO PARA TI EN ESTE PUERTO." : "¡AYUDA! ¡LOS PERSAS ESTAN POR TODAS PARTES!";
                 case "ally": return "SALUD, ESPARTANO. LOS DE TESPIAS ESTAMOS CONTIGO.";
-                default: return Random.value < 0.5f ? "MENSAJERO. ¿QUE NECESITAS?" : "SALUD, HERMANO. ¿QUE TE TRAE POR AQUI?";
+                case "merc": return Random.value < 0.5f ? "¿QUE QUIERES, ESPARTANO? AQUI NADIE HABLA GRATIS." : "UN ESPARTANO... NO SE VEN MUCHOS POR AQUI. ¿BUSCAS TRABAJO O PROBLEMAS?";
+                case "messenger": return Q != null && Q.Has("wall_crossed") ? "SILENCIO, ESPARTANO. LA MURALLA DE TEBAS NOS ESPERA." : Q != null && Q.Has("main_met") ? "¿COMO VA ESO, ESPARTANO? NO TENEMOS TODA LA VIDA." : "¡POR FIN, ESPARTANO! SIENTATE: HAY NOTICIAS DE TEBAS, Y NO SON BUENAS.";
+                case "escort": return "PANTITES ES QUIEN MANDA. NOSOTROS LE GUARDAMOS LA ESPALDA.";
+                default: return Random.value < 0.5f ? "ESPARTANO. ¿QUE NECESITAS?" : "SALUD, HERMANO. ¿QUE TE TRAE POR AQUI?";
             }
         }
 
@@ -755,6 +915,7 @@ namespace Gladiator.Arena
                 case "hunter": return !Q.Has("q_hunter") ? "PARECES PREOCUPADO. ¿QUE OCURRE?" : Q.Stage("hunter") == 3 ? "HE ENCONTRADO A LISIAS..." : Q.Done("hunter") ? null : "SOBRE LISIAS...";
                 case "villager":
                 case "refugee":
+                    if (man.DisplayName == "Cleon" && Q.Has("village_rebuilt") && Q.Has("main_met") && !Q.Has("way_cart")) return "¿PODRIAS PASARNOS POR LAS PUERTAS, CLEON?";
                     if (IsNicias(man) && NiciasTopic() != null) return NiciasTopic();
                     return Q.Stage("bandits") == 2 ? "LYKOS HA MUERTO." : Q.Done("bandits") ? null : !Q.Has("q_bandits") ? "¿QUE OS HA PASADO?" : "SOBRE LOS BANDIDOS DE LYKOS...";
                 case "priestess":
@@ -762,6 +923,7 @@ namespace Gladiator.Arena
                     switch (Q.Stage("artemis")) { case 0: return "SOBRE LA ESTATUA DE LA DIOSA..."; case 1: return "HE TRAIDO LA ESTATUA."; case 2: return "¿Y LA CABEZA DE LA DIOSA?"; case 3: return "HE ENCONTRADO SU CABEZA."; case 4: return "ESTOY LISTO PARA EL RITO."; }
                     return null;
                 case "fisher":
+                    if (man.DisplayName == "Teon" && Q.Has("port_thanked") && Q.Has("main_met") && !Q.Has("way_boat")) return "¿TIENES UNA BARCA, TEON?";
                     if (man != Elder) return null;
                     if (Q.Has("port_free") && !Q.Has("port_thanked")) return "EL PUERTO ESTA LIBRE, ANCIANO.";
                     if (!Q.Has("port_thanked")) return null;
@@ -770,7 +932,18 @@ namespace Gladiator.Arena
                     if (Q.Stage("trident") == 1) return "TRAIGO EL TRIDENTE DE POSEIDON.";
                     return null;
                 case "acolyte": return null;
-                default: return !Q.Has("q_ruins") ? "¿HAY ORDENES PARA MI?" : null;
+                case "merc": return null;
+                case "messenger":
+                    if (!Q.Has("main_met")) return "¿QUE NOTICIAS HAY DE TEBAS?";
+                    if (Q.Has("thebes_in")) return null;
+                    if (Q.Has("wall_crossed")) return "¿Y AHORA?";
+                    if (Q.Has("main_ready")) return "ESTOY LISTO. CRUCEMOS LA MURALLA.";
+                    return "¿QUE NOS FALTA PARA CRUZAR?";
+                case "escort": return null;
+                default:
+                    if (man.DisplayName.StartsWith("Dienekes")) return !Q.Has("q_ruins") ? "¿QUE SE CUENTA DE LAS RUINAS DEL OESTE?" : null;
+                    if (man.DisplayName.StartsWith("Agis")) return !Q.Has("q_friend") ? "TE VEO PREOCUPADO, AGIS." : null;
+                    return null;
             }
         }
 
@@ -778,7 +951,7 @@ namespace Gladiator.Arena
         string MissionHint(Fighter man)
         {
             var Q = Chapter1Quests.Instance;
-            if (Q == null) return "NO, NADA. TU CAMINO LLEVA A TEBAS, MENSAJERO.";
+            if (Q == null) return "NO, NADA. TU CAMINO LLEVA A TEBAS, ESPARTANO.";
             var l = new List<string>();
             if (!Q.Has("q_ruins")) l.Add("LEONIDAS QUERIA SABER QUE HAY EN LAS RUINAS DE MICENAS. PREGUNTA EN EL CAMPAMENTO.");
             if (!Q.Has("q_hunter")) l.Add("YO NO, PERO UNOS CAZADORES BUSCAN A UNO DE LOS SUYOS. " + Way(man, "SU CAMPAMENTO", Chapter1Places.Spot("hunters")));
@@ -788,7 +961,7 @@ namespace Gladiator.Arena
             if (!Q.Has("q_village")) l.Add("LOS PERSAS HAN QUEMADO LA ALDEA. SU GENTE ESTA EN EL CAMPO DE REFUGIADOS: HABLA CON NICIAS, SU ANCIANO. " + Way(man, "EL CAMPO", Chapter1Places.Spot("refugees")));
             if (Q.Stage("village") == 1 || Q.Stage("village") == 2) l.Add("NICIAS QUERIA VOLVER A LA ALDEA CONTIGO. ESTA EN EL CAMPO DE REFUGIADOS.");
             if (Q.Has("port_thanked") && !Q.Has("q_trident")) l.Add("EUMEO, EL ANCIANO DEL PUERTO, QUERIA HABLAR CONTIGO OTRA VEZ.");
-            if (l.Count == 0) return "NO, NADA. YA HAS HECHO MUCHO POR ESTA TIERRA. TU CAMINO LLEVA A TEBAS, MENSAJERO.";
+            if (l.Count == 0) return "NO, NADA. YA HAS HECHO MUCHO POR ESTA TIERRA. TU CAMINO LLEVA A TEBAS, ESPARTANO.";
             return l[Random.Range(0, l.Count)];
         }
 
@@ -845,6 +1018,8 @@ namespace Gladiator.Arena
                 case "acolyte": return Q != null && Q.Done("artemis") ? PriestessAfter : AcolyteLines;
                 case "fisher": return FisherAfter;
                 case "ally": return AllyLines;
+                case "merc": return MercLines;
+                case "messenger": case "escort": return EscortLines;
                 default: return SpartanLines;
             }
         }

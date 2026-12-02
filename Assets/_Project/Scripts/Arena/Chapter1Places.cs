@@ -118,6 +118,7 @@ namespace Gladiator.Arena
                     case var pc when pc.StartsWith("pcamp"): PersianCamp(p.Id); break;
                     case var bc when bc.StartsWith("bcamp"): BanditCamp(); break;
                     case var mc when mc.StartsWith("mcamp"): MercCamp(); break;
+                    case "msgcamp": MsgCamp(); break;
                     case "hunters": Hunters(); break;
                     case "altar": Altar(); break;
                     default: continue;
@@ -273,7 +274,7 @@ namespace Gladiator.Arena
                 for (int k = 0; k < 2; k++) { float a = (k * 150f + (s > 0f ? 200f : 20f)) * Mathf.Deg2Rad; Man(s * 15f + Mathf.Sin(a) * 2.6f, -14f + Mathf.Cos(a) * 2.6f, -Mathf.Sin(a), -Mathf.Cos(a), true, s > 0f, s > 0f ? "Aliado tespio" : "Hoplita espartano"); }
                 Man(s * 4.5f, -58.5f, 0f, -1f, false, false, "Centinela espartano");
                 Man(s * 14f, 11.2f, 0f, -1f, false, s > 0f, s > 0f ? "Aliado tespio" : "Hoplita espartano");
-                Man(s * 5f, 30f, 0f, -1f, false, false, "Guardia de Leonidas");
+                Man(s * 5f, 30f, 0f, -1f, false, false, s < 0f ? "Agis, guardia de Leonidas" : "Guardia de Leonidas");
             }
             Fire(0f, 8f, 1.1f); Fire(-15f, -14f); Fire(15f, -14f);
             foreach (float s in new[] { -1f, 1f })
@@ -769,6 +770,16 @@ namespace Gladiator.Arena
             for (int k = 0; k < 3; k++) { float a = (a0 + k * 120f + R(-12f, 12f)) * Mathf.Deg2Rad; Tent(Mathf.Sin(a) * 8.5f, Mathf.Cos(a) * 8.5f, a * Mathf.Rad2Deg + 180f, R(3f, 3.5f), tint, true); }
             { float a = (a0 + 60f) * Mathf.Deg2Rad; Model("crates_sacks", Mathf.Sin(a) * 7f, Mathf.Cos(a) * 7f, 1.2f, R(0f, 360f), null, G(Mathf.Sin(a) * 7f, Mathf.Cos(a) * 7f));
               float cx = Mathf.Sin(a) * 4.6f, cz = Mathf.Cos(a) * 4.6f; Chest(cx, G(cx, cz), cz, a0 + 60f + 180f); }
+            if (id == "pcampbig")
+            {
+                // the big camp: more tents, a second fire, a captain's tent, and by it their jars of naphtha (to set walls on fire)
+                Fire(10f, -6f, 0.8f);
+                for (int k = 0; k < 3; k++) { float a = (a0 + 60f + k * 120f) * Mathf.Deg2Rad; Tent(Mathf.Sin(a) * 15f, Mathf.Cos(a) * 15f, a * Mathf.Rad2Deg + 180f, R(3.2f, 3.8f), tint, true); }
+                Tent(-12f, 10f, 140f, 5f, J(new Color(1f, 0.85f, 0.7f), 0.04f), true);
+                for (int k = 0; k < 5; k++) Model("greek_amphora", -8.5f + (k % 3) * 0.7f, 6f + (k / 3) * 0.7f, 0.95f, R(0f, 360f), new Color(0.35f, 0.3f, 0.28f), G(-8f, 6.3f));
+                Things.Add(new Ch1Thing { Kind = "naphtha", Where = where, Pos = W(-7.8f, G(-7.8f, 6.3f), 6.3f), Stand = W(-7.8f, G(-7.8f, 6.3f), 6.3f) });
+                Mark("naphtha", -7.8f, G(-7.8f, 6.3f), 6.3f);
+            }
             if (id == "pcamp3")
             {
                 // the plunder of the sanctuary: the goddess' statue lying on a cloth by a cart, ready to be taken away
@@ -1116,6 +1127,26 @@ namespace Gladiator.Arena
             models = keepModels; cols = keepCols;
         }
 
+
+        /// <summary>Pantites the messenger's camp, before the gates of Boeotia: a red tent, a fire, the hoplites' spears
+        /// stacked, the lambda's banner. Its men come once he has met the Spartan on the road.</summary>
+        public static readonly string[] Messengers = { "Pantites, el mensajero", "Maron", "Alfeo", "Eurito" };
+        static void MsgCamp()
+        {
+            Fire(0f, 0f, 0.8f);
+            Tent(-6f, 4f, 120f, 3.6f, new Color(0.95f, 0.55f, 0.48f));
+            Tent(5.5f, 5f, 230f, 3.2f, J(new Color(1f, 0.95f, 0.85f), 0.05f));
+            Box(wood, 4f, G(4f, -4f) + 2.2f, -4f, 0.12f, 4.4f, 0.12f, J(Timber), 0f, false);
+            Box(cloth, 4.6f, G(4f, -4f) + 3.8f, -4f, 1.1f, 1.4f, 0.05f, new Color(0.62f, 0.1f, 0.08f), 0f, false);
+            if (Model("weapon_rack", -4f, -3f, 1.8f, 60f, null, G(-4f, -3f))) PS2Spawn.BoxCollider(cols, W(-4f, G(-4f, -3f) + 0.9f, -3f), new Vector3(1.2f, 1.8f, 1.2f));
+            Model("crates_sacks", 2f, 6.5f, 1f, 30f, null, G(2f, 6.5f));
+            for (int k = 0; k < Messengers.Length; k++)
+            {
+                float a = (k * 90f + 45f) * Mathf.Deg2Rad, x = Mathf.Sin(a) * (k == 0 ? 2.8f : 2.6f), z = Mathf.Cos(a) * (k == 0 ? 2.8f : 2.6f);
+                Folk.Add(new Ch1Folk { At = W(x, G(x, z) + 0.15f, z), Face = Quaternion.Euler(0f, turn, 0f) * new Vector3(-x, 0f, -z), Sit = k > 0, Name = Messengers[k], Kind = k == 0 ? "messenger" : "escort", Door = -1 });
+            }
+            Mark("msgcamp", 0f, 0f, 0f);
+        }
         /// <summary>A small camp of sellswords (neutral: they leave alone who leaves them alone): a fire, two grey
         /// tents, their arms on a rack and a black standard.</summary>
         static void MercCamp()
@@ -1753,13 +1784,17 @@ B(cloth, px + pw * 0.5f, top + ph * 0.5f, fz + pd + 0.12f, 0.12f, ph * 0.95f, 0.
         /// <summary>The stretches of wall built (for the tests) and where the river goes through it.</summary>
         public static int WallPieces { get; private set; }
         public static int Culverts { get; private set; }
+        /// <summary>The river's iron grate under the wall (its bars and what stops a man): burnt with the Persians' naphtha, gone.</summary>
+        public static GameObject Grate;
+        public static readonly List<Collider> GrateCols = new List<Collider>();
+        static MeshBuilder bars;
 
         /// <summary>From the mountains to the sea, shutting Thebes' plain off: stone on the lie of the land, battlements on
         /// both faces, six watchtowers on it; where the river goes under it, a culvert barred with iron.</summary>
         static void Wall()
         {
             o = Vector3.zero; turn = 0f; where = "wall";
-            WallPieces = 0; Culverts = 0;
+            WallPieces = 0; Culverts = 0; GrateCols.Clear(); bars = new MeshBuilder();
             var P = Chapter1Gen.WallPts;
             int chunk = 0;
             for (int k = 2; k < P.Length; k += 2)
@@ -1779,6 +1814,9 @@ B(cloth, px + pw * 0.5f, top + ph * 0.5f, fz + pd + 0.12f, 0.12f, ph * 0.95f, 0.
             }
             for (int i = 0; i < Chapter1Gen.WallTowers.Length / 2; i++) WallTower(i);
             FlushTo(root, "wall" + chunk);
+            if (bars.VertexCount > 0) Grate = PS2Spawn.Mesh(root, "wall_grate", bars.Build("wall_grate"), Vector3.zero, Chapter1Land.Painted("ch1_dark", Chapter1Land.Grey(PS2Textures.Sand)));
+            // the grate's side the Persians' fire would be set at (north), and the ground past it (south)
+            if (Marks.TryGetValue("wall_grate0", out var g0)) { Vector3 n = new Vector3(g0.x, Chapter1Land.HeightAt(g0.x, g0.z + 7f), g0.z + 7f); Things.Add(new Ch1Thing { Kind = "grate", Where = "wall", Pos = n, Stand = n }); Marks["grate_south"] = new Vector3(g0.x, Chapter1Land.HeightAt(g0.x, g0.z - 12f), g0.z - 12f); }
             Debug.Log($"[CH1] the wall of Boeotia: {WallPieces} stretches, {Chapter1Gen.WallTowers.Length / 2} towers, {Culverts} barred culverts over the river");
         }
 
@@ -1813,9 +1851,9 @@ B(cloth, px + pw * 0.5f, top + ph * 0.5f, fz + pd + 0.12f, 0.12f, ph * 0.95f, 0.
                 top = Mathf.Max(top, arch + 4.5f);
                 Box(stone, mid.x, (arch + top) * 0.5f, mid.z, 3.4f, top - arch, len + 0.4f, J(WallStone, 0.04f), yaw);
                 Box(stone, mid.x, arch + 0.3f, mid.z, 3.8f, 0.6f, len + 0.4f, J(WallStone * 0.85f, 0.04f), yaw, false); // the arch's ring
-                for (float u = -len * 0.5f + 0.35f; u < len * 0.5f; u += 0.5f) { Vector3 p = mid + dir * u; Box(dark, p.x, (lo + arch) * 0.5f, p.z, 0.12f, arch - lo, 0.12f, Iron, yaw, false); }
-                foreach (float h in new[] { 0.35f, 0.7f }) { float y = lo + (arch - lo) * h; Box(dark, mid.x, y, mid.z, 0.14f, 0.14f, len + 0.2f, Iron, yaw, false); }
-                PS2Spawn.BoxCollider(cols, new Vector3(mid.x, (lo + arch) * 0.5f, mid.z), new Vector3(0.5f, arch - lo, len + 0.4f), Q(yaw));
+                for (float u = -len * 0.5f + 0.35f; u < len * 0.5f; u += 0.5f) { Vector3 p = mid + dir * u; Box(bars, p.x, (lo + arch) * 0.5f, p.z, 0.12f, arch - lo, 0.12f, Iron, yaw, false); }
+                foreach (float h in new[] { 0.35f, 0.7f }) { float y = lo + (arch - lo) * h; Box(bars, mid.x, y, mid.z, 0.14f, 0.14f, len + 0.2f, Iron, yaw, false); }
+                GrateCols.Add(PS2Spawn.BoxCollider(cols, new Vector3(mid.x, (lo + arch) * 0.5f, mid.z), new Vector3(0.5f, arch - lo, len + 0.4f), Q(yaw)));
                 Mark("wall_grate" + Culverts, mid.x, water.Value, mid.z);
                 Culverts++;
             }
@@ -1911,6 +1949,8 @@ B(cloth, px + pw * 0.5f, top + ph * 0.5f, fz + pd + 0.12f, 0.12f, ph * 0.95f, 0.
             foreach (float s in new[] { -1f, 1f }) foreach (float z in new[] { -19f, 7f }) stone.AddBox(W(s * 22f, 18f, z), new Vector3(7f, 11f, 7f), Q(), J(st * 1.06f), 0.25f);
             plaster.AddBox(W(-6f, 22f, -8f), new Vector3(20f, 8f, 14f), Q(), J(Walls[2]), 0.25f); roof.AddBox(W(-6f, 26.3f, -8f), new Vector3(21f, 0.7f, 15f), Q(), J(Tile));
             stone.AddBox(W(11f, 25f, -10f), new Vector3(10f, 22f, 10f), Q(), J(st * 1.1f), 0.25f); stone.AddBox(W(11f, 36.6f, -10f), new Vector3(11.4f, 1.6f, 11.4f), Q(), J(st * 1.14f), 0.25f);
+            // where a rope can be thrown over the wall at night: west of the gate, out of its guards' sight; the field before it
+            { float rx = -46f, rz = Mathf.Sqrt(Mathf.Max(0f, 1f - rx * rx / (ThebesA * ThebesA))) * ThebesB + 6f; Mark("rope_spot", rx, G(rx, rz), rz); Things.Add(new Ch1Thing { Kind = "rope", Where = "thebes", Pos = W(rx, G(rx, rz), rz), Stand = W(rx, G(rx, rz), rz) }); Mark("thebes_gather", rx + 8f, G(rx + 8f, rz + 30f), rz + 30f); }
         }
 
         static void Lookout()

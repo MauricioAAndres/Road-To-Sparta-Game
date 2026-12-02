@@ -48,6 +48,7 @@ namespace Gladiator.Arena
             ["ruins_under"] = new Table { First = new[] { Item.Weapon("espada_micenica"), Item.Armor("casco_micenico"), Item.Coins(120, 120, "ORO MICENICO") } },
             // the towers
             ["tower1"] = new Table { First = new[] { Item.Weapon("arco"), Item.Coins(10, 10) } },
+            ["pcampbig"] = new Table { First = new[] { Item.Coins(30, 45, "DARICOS PERSAS"), Item.Armor("pectoral_cuero") }, Again = new[] { Item.Coins(8, 14, "DARICOS PERSAS") } },
             ["tower2"] = new Table { First = new[] { Item.Coins(25, 25), Item.Armor("botas_hierro") } },
             ["falls_cave"] = new Table { First = new[] { Item.Coins(55, 55, "MONEDAS ANTIGUAS"), Item.Jewel("UNA COPA DE PLATA", 40), Item.Weapon("kopis") }, Again = new[] { Item.Coins(4, 9) } },
             // the bandits' den in the catacombs

@@ -28,7 +28,15 @@ namespace Gladiator.Arena
 
         public static readonly Quest[] All =
         {
-            new Quest { Id = "ruins", Title = "EXPLORAR LAS RUINAS DE MICENAS", Given = "q_ruins",
+            new Quest { Id = "main", Title = "EL CAMINO A TEBAS", Given = "q_main",
+                Steps = new[] { "REUNETE CON PANTITES EN SU CAMPAMENTO, ANTE LAS PUERTAS DE BEOCIA (LA X ROJA DEL MAPA)", "CONSIGUE ROPA DE MERCENARIO Y UNA FORMA DE CRUZAR LA MURALLA (UNA BARCA, UN CARRO O LA REJA DEL RIO)", "VUELVE CON PANTITES: CRUZAREIS LA MURALLA JUNTOS", "DE NOCHE Y AGACHADO, SUBE LA MURALLA DE TEBAS CON LA SOGA" },
+                Facts = new[] { "main_met", "main_ready", "wall_crossed", "thebes_in" }, Where = new[] { "msgcamp", null, "msgcamp", "rope_spot" }, Ordered = true },
+            new Quest { Id = "friend", Title = "UN AMIGO EN EL PUERTO", Given = "q_friend",
+                Steps = new[] { "VE AL PUERTO PESQUERO A VER A EUMEO, EL VIEJO AMIGO DE AGIS" }, Facts = new[] { "q_port" }, Where = new[] { "port" } },
+            new Quest { Id = "naphtha", Title = "FUEGO PERSA", Given = "q_naphtha",
+                Steps = new[] { "ROBA LAS VASIJAS DE NAFTA DEL GRAN CAMPAMENTO PERSA, EN LAS COLINAS DEL ESTE", "QUEMA CON LA NAFTA LA REJA DEL RIO, BAJO LA MURALLA" },
+                Facts = new[] { "naphtha", "way_grate" }, Where = new[] { "naphtha", "wall_grate0" }, Ordered = true, Kill = new[] { 60f, 0f } },
+            new Quest { Id = "ruins", Title = "LA ESPADA PERDIDA DE MICENAS", Given = "q_ruins",
                 Steps = new[] { "VE A LAS RUINAS DE LA FORTALEZA MICENICA, AL OESTE", "BUSCA ENTRE LAS RUINAS LA ENTRADA AL FUERTE" },
                 Facts = new[] { "ruins_seen", "crypt_found" }, Where = new[] { "ruins", "crypt_door" } },
             new Quest { Id = "lord", Title = "EL SEÑOR DE MICENAS", Given = "crypt_found",
@@ -272,7 +280,7 @@ namespace Gladiator.Arena
         string TargetName()
         {
             var q = ById(Tracked); int s = Stage(Tracked);
-            switch (q.Where[s]) { case "ruins": return "RUINAS"; case "crypt_door": return "FUERTE"; case "tomb": case "lord": return "TUMBA"; case "altar": return "ALTAR"; case "hunter_body": return "LISIAS"; case "bandits": return "BANDIDOS"; case "refugees": return "REFUGIADOS"; case "nicias": return "NICIAS"; case "village": return "ALDEA"; case "hunters": return "CAZADORES"; case "port": return "PUERTO"; case "port_elder": return "EUMEO"; case "statue_loot": return "ESTATUA"; case "artemis_pedestal": return "SANTUARIO"; case "priestess": return "SACERDOTISA"; }
+            switch (q.Where[s]) { case "ruins": return "RUINAS"; case "crypt_door": return "FUERTE"; case "tomb": case "lord": return "TUMBA"; case "altar": return "ALTAR"; case "hunter_body": return "LISIAS"; case "bandits": return "BANDIDOS"; case "refugees": return "REFUGIADOS"; case "nicias": return "NICIAS"; case "msgcamp": return "PANTITES"; case "rope_spot": return "LA SOGA"; case "naphtha": return "NAFTA"; case "wall_grate0": return "LA REJA"; case "village": return "ALDEA"; case "hunters": return "CAZADORES"; case "port": return "PUERTO"; case "port_elder": return "EUMEO"; case "statue_loot": return "ESTATUA"; case "artemis_pedestal": return "SANTUARIO"; case "priestess": return "SACERDOTISA"; }
             return "";
         }
 

@@ -93,18 +93,14 @@ namespace Gladiator.Arena
 
             // the places (those the land shows), and the names of the land itself
             foreach (var p in Chapter1Gen.Places)
-                if (p.Shown && !string.IsNullOrEmpty(p.Name))
+                if (p.Shown && !string.IsNullOrEmpty(p.Name) && Known(p.Id))
                 {
                     bool big = p.Id == "thebes" || p.Id == "camp";
                     float below = (p.Id == "thebes" ? 14f : 6f);
                     Label(p.Name, p.X, p.Y, below, big ? 12 : 9, big ? FontStyle.Bold : FontStyle.Normal, Ink);
                     Names++;
                 }
-            Label("LA CASCADA", Chapter1Gen.FallsX - 2f, Chapter1Gen.FallsY, 5f, 9, FontStyle.Italic, new Color32(48, 66, 86, 255));
-            Label("EL PASO DE LAS TERMOPILAS", 588, 112, 0f, 10, FontStyle.Italic, new Color32(90, 60, 32, 255));
-            Label("MONTE CALIDROMO", 120, 330, 0f, 11, FontStyle.Italic, new Color32(90, 60, 32, 255));
-            Label("LLANURA DE BEOCIA", 770, 690, 0f, 10, FontStyle.Italic, new Color32(90, 60, 32, 255));
-            Label("MAR EGEO", 1100, 560, 0f, 12, FontStyle.Italic, new Color32(48, 66, 86, 255));
+            // (the land's own names are not written: a place's name comes once it has been found)
             Label("N", RoseX, RoseY - 38, 0f, 11, FontStyle.Bold, Ink);
             Label("TIERRA DE LAS TERMOPILAS", 300, 96, 0f, 15, FontStyle.Bold, Ink);
 
@@ -175,6 +171,9 @@ namespace Gladiator.Arena
             tex = null;
             labels.Clear();
         }
+
+        /// <summary>A place whose name and mark are on the map: Leonidas' camp and Thebes from the start, the others once found.</summary>
+        static bool Known(string id) => id == "camp" || id == "thebes" || Plan || (Chapter1Quests.Instance != null && Chapter1Quests.Instance.Has("found_" + id));
 
         static Vector2 OnSheet(Vector3 w) => new Vector2(Chapter1Gen.PixelX(w.x) - Chapter1Gen.PX0, Chapter1Gen.PixelY(w.z) - Chapter1Gen.PY0);
 
@@ -392,7 +391,7 @@ namespace Gladiator.Arena
             // the places: a ring of red ink (Thebes: its walls; the village and the port: a few houses)
             foreach (var p in Chapter1Gen.Places)
             {
-                if (!p.Shown || string.IsNullOrEmpty(p.Name)) continue;
+                if (!p.Shown || string.IsNullOrEmpty(p.Name) || !Known(p.Id)) continue;
                 float x = p.X - Chapter1Gen.PX0, y = p.Y - Chapter1Gen.PY0;
                 if (p.Id == "thebes")
                 {
@@ -411,6 +410,16 @@ namespace Gladiator.Arena
                     Dot(x, y, 1f, Red, 0.9f);
                 }
             }
+
+            // Pantites' camp: a red cross, once he has said where he waits
+            var Qx = Chapter1Quests.Instance;
+            if (Qx != null && Qx.Has("q_main") && !Qx.Has("thebes_in"))
+                foreach (var p in Chapter1Gen.Places)
+                    if (p.Id == "msgcamp")
+                    {
+                        float x = p.X - Chapter1Gen.PX0, y = p.Y - Chapter1Gen.PY0;
+                        Stroke(x - 6f, y - 6f, x + 6f, y + 6f, 3f, 3f, Red, 1f); Stroke(x - 6f, y + 6f, x + 6f, y - 6f, 3f, 3f, Red, 1f);
+                    }
 
             // the compass rose, in the sea to the south-east
             {
