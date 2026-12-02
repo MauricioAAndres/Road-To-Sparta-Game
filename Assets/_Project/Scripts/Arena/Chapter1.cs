@@ -2503,9 +2503,10 @@ namespace Gladiator.Arena
             {
                 var M = Chapter1Places.Marks;
                 Vector3 fp = Chapter1Land.FallsFoot;
+                { Vector3 bk0 = new Vector3(Chapter1Gen.FallsUX, 0f, -Chapter1Gen.FallsUY).normalized, ac0 = Vector3.Cross(Vector3.up, bk0); foreach (var rk in Chapter1Land.Land.Rocks) { Vector3 d = new Vector3(rk.X - fp.x, 0f, rk.Z - fp.z); if (d.magnitude < 30f) Log($"rock near the pool: back {Vector3.Dot(d, bk0):0.0} across {Vector3.Dot(d, ac0):0.0} r {rk.R:0.0} tall {rk.Tall:0.0} y {rk.Y - fp.y:0.0}"); } }
                 { var sb = new System.Text.StringBuilder(); for (int a = 0; a < 8; a++) { Vector3 d = Quaternion.Euler(0f, a * 45f, 0f) * Vector3.forward; sb.Append($" {a * 45}:"); foreach (float r in new[] { 4f, 8f, 12f, 16f }) sb.Append($" {Chapter1Land.HeightAt(fp.x + d.x * r, fp.z + d.z * r) - fp.y:0.0}"); } var st = Chapter1Gen.Streams[0]; Log($"pool at {fp} (level {Chapter1Gen.FallsLevel:0.00}); ground minus the pool by bearing at 4/8/12/16 m:{sb}; stream levels {st.Level[0]:0.0} {st.Level[5]:0.0} {st.Level[10]:0.0} {st.Level[20]:0.0}; up the stream (back) {new Vector3(Chapter1Gen.FallsUX, 0f, -Chapter1Gen.FallsUY)}"); }
                 Chapter1Director.Put(pl, fp + new Vector3(25f, 3f, 0f));
-                yield return View("f_cascada", fp + new Vector3(14f, 4f, -10f), fp + new Vector3(0f, 1f, 0f));
+                { Vector3 bk = new Vector3(Chapter1Gen.FallsUX, 0f, -Chapter1Gen.FallsUY).normalized; yield return View("f_cascada", fp - bk * 22f + Vector3.up * 3.5f, fp + bk * 8f + Vector3.up * 6f); }
                 yield return View("f_cascada_b", fp + new Vector3(-6f, 3f, -16f), fp + new Vector3(4f, 0f, 6f));
                 var h = M["hunters"]; Chapter1Director.Put(pl, h + new Vector3(10f, 0.5f, -10f));
                 yield return View("f_cazadores", h + new Vector3(4.5f, 2f, -3f), h + new Vector3(4.5f, 1.4f, 4.5f));

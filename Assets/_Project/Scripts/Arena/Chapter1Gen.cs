@@ -471,12 +471,13 @@ namespace Gladiator.Arena
                 float rad = R(3.2f, 5.6f);
                 float px = FallsX + (float)Math.Cos(ang) * rad, py = FallsY + (float)Math.Sin(ang) * rad;
                 float t = FallsDrop * R(0.55f, 1.05f) * (1f - 0.4f * Math.Abs(ang - baseAng) / 2.1f), w = R(3.5f, 6f);
+                if (rad * Cell * Math.Abs(Math.Sin(ang - baseAng)) - w < 7.5f && Math.Cos(ang - baseAng) > 0f) continue; // none before the broad sheet of the fall
                 L.Rocks.Add(new Rock { X = WorldX(px), Z = WorldZ(py), Y = FallsLevel - 1f, R = w, Tall = t + 1f, Yaw = R(0f, 360f), Seed = rng.Next() });
             }
             // two big ones framing the lip
             for (int sgn = -1; sgn <= 1; sgn += 2)
             {
-                float px = FallsX + FallsUX * 3.2f - FallsUY * 2.6f * sgn, py = FallsY + FallsUY * 3.2f + FallsUX * 2.6f * sgn;
+                float px = FallsX + FallsUX * 3.2f - FallsUY * 4.6f * sgn, py = FallsY + FallsUY * 3.2f + FallsUX * 4.6f * sgn; // (out past the sheet's edges)
                 L.Rocks.Add(new Rock { X = WorldX(px), Z = WorldZ(py), Y = FallsLevel - 1f, R = 5.5f, Tall = FallsDrop + 3f, Yaw = R(0f, 360f), Seed = rng.Next() });
             }
         }

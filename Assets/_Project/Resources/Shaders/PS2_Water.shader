@@ -99,10 +99,10 @@ Shader "Gladiator/PS2_Water"
                     // the fall: white streaks pouring down, thinner at the sides
                     float across = i.uv.y, down = i.uv.x;
                     float streak = Noise(float2(across * 14.0, down * 0.35 - t * 2.8)) * 0.6 + Noise(float2(across * 31.0, down * 0.8 - t * 4.2)) * 0.4;
-                    float edge = smoothstep(0.0, 0.18, across) * smoothstep(1.0, 0.82, across);
+                    float edge = smoothstep(0.0, 0.09, across) * smoothstep(1.0, 0.91, across);
                     half3 c = lerp(_Shallow.rgb * 1.6, _Foam.rgb, saturate(streak * 1.3 - 0.15 + foamAmt * 0.5));
                     c *= 0.75 + 0.25 * saturate(dot(float3(0, 0, 0) + sun.direction, float3(0, 1, 0)) + 0.5);
-                    half a = saturate((0.55 + streak * 0.45) * edge) * i.color.a;
+                    half a = saturate((0.94 + streak * 0.06) * edge) * i.color.a;
                     return half4(MixFog(c, i.fog), a);
                 }
 

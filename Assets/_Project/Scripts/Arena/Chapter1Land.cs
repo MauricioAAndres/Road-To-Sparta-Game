@@ -628,13 +628,13 @@ namespace Gladiator.Arena
             float lipY = L.AtWorld(lipXZ.x, lipXZ.z) + 0.25f;
             FallsTop = new Vector3(lipXZ.x, lipY, lipXZ.z); FallsFoot = pool;
             var m = new MeshBuilder();
-            const int Rows = 14; const float Wd = 3.4f;
+            const int Rows = 14; const float Wd = 6.2f; // a broad, full sheet: the rock behind it hidden
             int pl = -1, pr = -1; float run = 0f; Vector3 last = FallsTop;
             for (int r = 0; r <= Rows; r++)
             {
                 float t = r / (float)Rows;
                 // it leaves the lip moving out and drops ever faster: a parabola, out from the face
-                float out1 = 1.2f + 3.2f * Mathf.Sqrt(t);
+                float out1 = 0.3f + 3.2f * Mathf.Sqrt(t) + 4f * t; // well out from the face: the cliff never in front of it
                 Vector3 c = new Vector3(lipXZ.x, Mathf.Lerp(lipY, pool.y, t * t * 0.4f + t * 0.6f), lipXZ.z) - back * out1;
                 if (r > 0) run += Vector3.Distance(c, last);
                 last = c;
@@ -649,7 +649,7 @@ namespace Gladiator.Arena
             for (int r = 0; r <= Rows; r++)
             {
                 float t = r / (float)Rows;
-                float out1 = 1.6f + 3.6f * Mathf.Sqrt(t);
+                float out1 = 0.7f + 3.4f * Mathf.Sqrt(t) + 4.2f * t;
                 Vector3 c = new Vector3(lipXZ.x, Mathf.Lerp(lipY, pool.y, t * t * 0.4f + t * 0.6f), lipXZ.z) - back * out1;
                 if (r > 0) run += Vector3.Distance(c, last);
                 last = c;
@@ -690,7 +690,7 @@ namespace Gladiator.Arena
                 float y = Mathf.Max(lipY, L.AtWorld(c.x, c.z) + 0.15f);
                 c.y = y;
                 var col = new Color(r == 0 ? 0.5f : 0.1f, 1f, 0f, r == 6 ? 0f : 0.9f);
-                int a = u.Add(c - across * 2.6f, Vector3.up, new Vector2(30f - d, 0f), col), bb = u.Add(c + across * 2.6f, Vector3.up, new Vector2(30f - d, 1f), col);
+                int a = u.Add(c - across * 5f, Vector3.up, new Vector2(30f - d, 0f), col), bb = u.Add(c + across * 5f, Vector3.up, new Vector2(30f - d, 1f), col);
                 if (ul >= 0) u.Quad(ul, a, bb, ur);
                 ul = a; ur = bb;
             }

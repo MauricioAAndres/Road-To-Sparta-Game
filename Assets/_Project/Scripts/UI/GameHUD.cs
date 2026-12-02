@@ -104,6 +104,8 @@ namespace Gladiator.UI
                 "WASD mover  RATON apuntar  CLIC IZQ ligero  CLIC DER fuerte  F patada  SHIFT bloquear  ESPACIO saltar/escalar  CTRL esquivar  C agacharse  T burla (mantener: elegir)  G soltar/lanzar  E recoger",
                 10, TextAnchor.LowerCenter, new Vector2(0.5f, 0), new Vector2(0, 6), new Vector2(1000, 14), new Color(0.85f, 0.8f, 0.7f));
 
+            hintText.gameObject.SetActive(false); // (the line of every control is not shown: the prompts say what E does where it matters)
+
             banner = new GameObject("Banner", typeof(RectTransform));
             banner.transform.SetParent(root, false);
             var brt = (RectTransform)banner.transform;
