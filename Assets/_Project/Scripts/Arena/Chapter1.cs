@@ -270,6 +270,7 @@ namespace Gladiator.Arena
 
         void OnNet(int from, string type, string payload)
         {
+            if (type == "C1END" && System.Array.IndexOf(Thebes.Ways, payload) >= 0) Thebes.Way = payload;
             if (type == "C1END" && !leaving) { leaving = true; if (hud != null) hud.PromptOverride = null; StartCoroutine(End()); }
             else if (type == "C1T") { var a = payload.Split('|'); if (a.Length == 2 && int.TryParse(a[0], out int d)) { Chapter1.Day = d; Chapter1.Hour = Gladiator.Net.NetSession.PF(a[1]); } }
             else if (type == "C1DN") { if (payload == "1") downIds.Add(from); else downIds.Remove(from); }
@@ -373,13 +374,15 @@ namespace Gladiator.Arena
             if (leaving) return;
             leaving = true;
             if (hud != null) hud.PromptOverride = null;
-            Net?.Send("C1END", "1");
+            Net?.Send("C1END", Thebes.Way); // (and by which way: the host takes everybody on by it)
             StartCoroutine(End());
         }
 
         IEnumerator End()
         {
             Chapter1Saver.Instance?.Finish();
+            // the clothes the five wear over the wall: the villagers' only when they had no mercenary's
+            { var Qe = Chapter1Quests.Instance; Thebes.Villager = Qe != null && !Qe.Has("disguise") && Qe.Has("disguise_v"); }
             ScreenCard.Still("ch_end", "FIN DEL CAPITULO I", "DE NOCHE, AL OTRO LADO DE LA MURALLA DE BEOCIA. PANTITES Y SUS HOPLITAS ESPERAN TU SOGA FUERA: TEBAS ESTA CERCA", "");
             Debug.Log("[CH1] over the wall of Boeotia: end of the chapter, on to Thebes");
             yield return new WaitForSecondsRealtime(4f);
@@ -1761,38 +1764,139 @@ namespace Gladiator.Arena
             yield return Wait(1f);
             var naph = Chapter1Places.Things.Find(t => t.Kind == "naphtha");
             T.Use(naph); yield return Wait(0.5f);
-            Log($"main: naphtha={Q.Has("naphtha")} quest stage {Q.Stage("naphtha")} (expected 1)");
+            Log($"main: naphtha={Q.Has("naphtha")} quest stage {Q.Stage("naphtha")} (expected 1: to Kleandros)");
             var grate = Chapter1Places.Things.Find(t => t.Kind == "grate");
-            Chapter1Director.Put(pl, grate.Pos + Vector3.up * 0.5f); yield return Wait(0.5f);
-            Log($"main: at the grate E says '{T.Near().label}'");
-            T.Use(grate); yield return Wait(2f);
-            yield return View("m6_reja_ardiendo", grate.Pos + new Vector3(6f, 3f, 8f), grate.Pos + Vector3.down * 1f);
-            for (float t = 0f; t < 15f && !Q.Has("way_grate"); t += 0.5f) yield return Wait(0.5f);
-            Log($"main: the grate burnt: way_grate={Q.Has("way_grate")} its bars shown={(Chapter1Places.Grate != null && Chapter1Places.Grate.activeSelf)} (expected False); ready={Q.Has("main_ready")}");
-            // over the wall at nightfall
+            Chapter1Director.Put(pl, grate.Pos + Vector3.up * 0.5f); yield return Wait(0.6f);
+            Log($"main: at the grate before Kleandros's lesson E says '{T.Near().label ?? "(nothing)"}' (expected nothing)");
+            // the clothes to Pantites: the ways open only after it
             yield return TalkTo(pan);
-            Pick("LISTO"); yield return Wait(0.3f);
-            Log($"main: the ways: {Chapter1Things.MenuText}");
-            Pick("RIO"); yield return Wait(1f);
-            for (float t = 0f; t < 30f && (MM.InScene || !Q.Has("wall_crossed")); t += 0.5f) yield return Wait(0.5f);
-            int esc = 0; foreach (var f in Chapter1Main.Escort()) if (f.gameObject.activeInHierarchy && (f.transform.position - pl.transform.position).magnitude < 15f) esc++;
-            Log($"main: over the wall: crossed={Q.Has("wall_crossed")} at {Journey.Clock(Chapter1.Hour)}, {esc} of the four with him, {(pl.transform.position - M["rope_spot"]).magnitude:0} m from the rope's place");
-            yield return Shot("m7_noche_tras_la_muralla");
-            // the rope: on foot, then crouching
-            Vector3 rs = M["rope_spot"];
-            Chapter1Director.Put(pl, rs + Vector3.up * 0.4f);
-            for (float t = 0f; t < 8f; t += 0.5f) yield return Wait(0.5f);
-            esc = 0; foreach (var f in Chapter1Main.Escort()) if ((f.transform.position - pl.transform.position).magnitude < 12f) esc++;
-            Log($"main: at the wall of Thebes: E says '{T.Near().label}', the four close by: {esc}; standing: '{MM.RopeBlock()}'");
-            yield return View("m8_muralla_tebas_noche", rs + new Vector3(10f, 3f, 14f), rs + new Vector3(0f, 4f, -4f));
-            pl.SetCrouch(true); yield return Wait(0.6f);
-            Log($"main: crouching={pl.Crouching}: '{MM.RopeBlock() ?? "(nothing in the way)"}'");
-            var rope = Chapter1Places.Things.Find(t => t.Kind == "rope");
-            T.Use(rope);
-            for (float t = 0f; t < 15f && !Q.Has("thebes_in"); t += 0.5f) yield return Wait(0.5f);
-            Log($"main: up the wall: thebes_in={Q.Has("thebes_in")}; the main quest done={Q.Done("main")}");
+            Log($"main: Pantites offers: {Chapter1Things.MenuText}");
+            Pick("ROPA"); yield return Wait(0.3f);
+            Log($"main: clothes given={Q.Has("clothes_given")} (expected True), the main quest at step {Q.Stage("main")} (expected 3): {Chapter1Things.MenuText}");
+            Gladiator.UI.ChoiceMenu.Instance?.Close();
+            // Kleandros: how to use the naphtha
+            if (merc != null) { yield return TalkTo(merc); Pick("NAFTA"); yield return Wait(0.3f); Log($"main: Kleandros taught={Q.Has("naphtha_taught")} quest stage {Q.Stage("naphtha")} (expected 2): {Chapter1Things.MenuText}"); Gladiator.UI.ChoiceMenu.Instance?.Close(); }
+            Chapter1Director.Put(pl, grate.Pos + Vector3.up * 0.5f); yield return Wait(0.6f);
+            Log($"main: at the grate E says '{T.Near().label}'");
+            T.Use(grate); yield return Wait(1f);
+            Log($"main: jars placed={Q.Has("naphtha_placed")} shown {T.JarsCount} (expected 3), stage {Q.Stage("naphtha")} (expected 3); E says now '{T.Near().label ?? "(nothing)"}'");
+            yield return View("m6_vasijas_en_la_reja", grate.Pos + new Vector3(4f, 2.5f, 5f), grate.Pos + new Vector3(0f, -0.5f, -3f));
+            // a blow with the weapon by them
+            { var jar = grate.Pos; var g0 = M["wall_grate0"]; Vector3 jp = Vector3.Lerp(jar, g0, 0.55f); Vector3 stand = jp + (jar - jp).normalized * 1.3f; stand.y = Chapter1Land.HeightAt(stand.x, stand.z) + 0.3f;
+              Chapter1Director.Put(pl, stand); yield return Wait(0.5f);
+              Vector3 to = jp - pl.transform.position; to.y = 0f; pl.transform.rotation = Quaternion.LookRotation(to); pl.SetSheathed(false); yield return Wait(0.4f);
+              pl.transform.rotation = Quaternion.LookRotation(to); pl.TryAttack(AttackType.Light); }
+            for (float t = 0f; t < 2f && T.JarsCount > 0; t += 0.1f) yield return Wait(0.1f);
+            yield return Wait(1.5f);
+            yield return View("m7_reja_ardiendo", grate.Pos + new Vector3(6f, 3f, 8f), grate.Pos + Vector3.down * 1f);
+            for (float t = 0f; t < 15f && !Q.Has("way_grate"); t += 0.5f) yield return Wait(0.5f);
+            Log($"main: struck: the grate burnt way_grate={Q.Has("way_grate")} its bars shown={(Chapter1Places.Grate != null && Chapter1Places.Grate.activeSelf)} (expected False); main step {Q.Stage("main")} (expected 4)");
+            yield return Wait(6f);
+            Chapter1Director.Put(pl, grate.Pos + Vector3.up * 0.5f); yield return Wait(0.6f);
+            Log($"main: at the burnt grate E says '{T.Near().label}'");
+            T.Use(grate); yield return Wait(0.5f);
+            Log($"main: the warning: {Chapter1Things.MenuText}");
+            yield return Shot("m8_aviso_cruzar");
+            Pick("TODAVIA"); yield return Wait(1f);
+            Log($"main: not yet: crossed={Q.Has("wall_crossed")} (expected False), menu open={(Gladiator.UI.ChoiceMenu.Instance != null && Gladiator.UI.ChoiceMenu.Instance.IsOpen)}");
+            // and over: the end of chapter I, then chapter II from the far side
+            T.Use(grate); yield return Wait(0.5f);
+            Pick("CRUZAR"); yield return Wait(1f);
+            for (float t = 0f; t < 20f && !Q.Has("wall_crossed"); t += 0.5f) yield return Wait(0.5f);
+            Log($"main: crossed={Q.Has("wall_crossed")} by {Thebes.Way}; the main quest done={Q.Done("main")}");
             yield return Wait(2f);
-            yield return Shot("m9_fin");
+            yield return Shot("m9_fin_capitulo_1");
+            yield return OverTheWall("main");
+        }
+
+        /// <summary>"-ch1mine": the old mine by the wall. Its mouth (found by walking up to it), down into it, its galleries
+        /// walked through cell by cell to the far end (a ghost or two on the way), the way out refused without the clothes
+        /// given to Pantites, then offered with the warning (stay first, then go on), and chapter II from its crack.</summary>
+        IEnumerator MineRun()
+        {
+            var Q = Chapter1Quests.Instance; var F = Chapter1Foes.Instance; var MM = Chapter1Main.Instance; var M = Chapter1Places.Marks;
+            if (Q == null || F == null || MM == null || !M.ContainsKey("mine_door")) { Log("mine: FAIL no mine"); yield break; }
+            pl.Health.Unkillable = true;
+            Q.Set("q_main"); Q.Set("main_met");
+            Vector3 mouth = M["mine"], outside = M["mine_out"];
+            Chapter1Director.Put(pl, outside + new Vector3(0f, 0.3f, 14f)); yield return Wait(1.5f);
+            Log($"mine: the mouth at {mouth}, ground {Chapter1Land.HeightAt(mouth.x, mouth.z):0.0}, {(mouth - Chapter1Places.BoeotiaGate).magnitude:0} m from the gates; found={Q.Has("mine_found")} (expected False)");
+            yield return Walk(outside, 12f, 1.2f);
+            yield return Wait(1f);
+            Log($"mine: walked up to it={walked}; found={Q.Has("mine_found")} (expected True) the quest '{Q.Line.Replace("\n", " / ")}'");
+            yield return View("n1_boca_de_la_mina", outside + new Vector3(10f, 5f, 9f), mouth + new Vector3(0f, 1.5f, 0f));
+            yield return View("n2_boca_de_frente", outside + new Vector3(1.5f, 2f, 7f), mouth + new Vector3(0f, 1.4f, 0f));
+            // in through the mouth
+            yield return Walk(M["mine_door"] + (M["mine_door"] - outside).normalized * 1.5f, 8f, 0.5f);
+            for (float t = 0f; t < 4f && Chapter1Foes.Inside != "mine"; t += 0.25f) yield return Wait(0.25f);
+            yield return Wait(2.5f);
+            int ghosts = 0; foreach (var g in F.Groups) if (g.Id.StartsWith("mghost")) ghosts += g.Foes.Count;
+            Log($"mine: inside={Chapter1Foes.Inside} (expected mine) at {pl.transform.position}, grounded={pl.IsGrounded}; ghosts {ghosts} of {Chapter1Places.MineGhosts} places");
+            yield return Shot("n3_dentro_de_la_mina");
+            // the way through, by the galleries
+            int N = Chapter1Places.MineN; var open = Chapter1Places.MineOpen;
+            var prev = new Dictionary<(int, int), (int, int)>(); var qq = new Queue<(int, int)>(); qq.Enqueue((0, 0)); prev[(0, 0)] = (-1, -1);
+            while (qq.Count > 0)
+            {
+                var (ci, cj) = qq.Dequeue();
+                void Try(int ni, int nj, bool ok) { if (ok && !prev.ContainsKey((ni, nj))) { prev[(ni, nj)] = (ci, cj); qq.Enqueue((ni, nj)); } }
+                if (ci + 1 < N) Try(ci + 1, cj, open[ci, cj, 0]); if (ci > 0) Try(ci - 1, cj, open[ci - 1, cj, 0]);
+                if (cj + 1 < N) Try(ci, cj + 1, open[ci, cj, 1]); if (cj > 0) Try(ci, cj - 1, open[ci, cj - 1, 1]);
+            }
+            var path = new List<(int, int)>();
+            if (prev.ContainsKey((N - 1, N - 1))) for (var c = (N - 1, N - 1); c.Item1 >= 0; c = prev[c]) path.Insert(0, c);
+            Log($"mine: the way through is {path.Count} cells long (0: no way through!), {prev.Count} of {N * N} cells reachable");
+            int reached = 0; bool shotGhost = false;
+            foreach (var (ci, cj) in path)
+            {
+                yield return Walk(Chapter1Places.MineCellAt(ci, cj), 8f, 1.3f);
+                pl.Health.Heal(pl.Health.Max); if (walked) reached++; else { Log($"mine: stuck on the way to cell {ci},{cj} at {pl.transform.position}"); Chapter1Director.Put(pl, Chapter1Places.MineCellAt(ci, cj)); yield return Wait(0.3f); }
+                if (!shotGhost)
+                    foreach (var g in new List<Chapter1Foes.Group>(F.Groups))
+                        if (g.Id.StartsWith("mghost") && g.Awake && g.Foes.Count > 0 && g.Foes[0] != null && (g.Foes[0].transform.position - pl.transform.position).magnitude < 7f)
+                        { shotGhost = true; pl.Move(Vector3.zero); yield return Wait(0.8f); { Vector3 gd = g.Foes[0].transform.position - pl.transform.position; gd.y = 0f; pl.SetFacing(gd); var cam1 = FindAnyObjectByType<ArenaCamera>(); yield return Wait(0.7f); if (cam1 != null) cam1.SnapToTarget(); yield return Wait(0.2f); yield return Shot("n4_espectro_de_minero"); } foreach (var o in F.Groups) if (o.Id.StartsWith("mghost")) Down(o); Log($"mine: a ghost awake by cell {ci},{cj}: {g.Foes[0].DisplayName}"); break; }
+            }
+            Log($"mine: walked {reached} of {path.Count} cells without help; hp {pl.Health.Current:0}/{pl.Health.Max:0}");
+            // the far end: no clothes given yet
+            Vector3 end = M["mine_end"];
+            yield return Walk(end, 10f, 1.2f);
+            yield return Wait(1f);
+            bool menu = Gladiator.UI.ChoiceMenu.Instance != null && Gladiator.UI.ChoiceMenu.Instance.IsOpen;
+            Log($"mine: at the far end={walked} way_mine={Q.Has("way_mine")} (expected True); a menu without the clothes={menu} (expected False)");
+            yield return Shot("n5_salida_sin_ropa");
+            // the clothes given: back to the end, the warning
+            Q.Set("disguise"); Q.Set("clothes_given");
+            yield return Walk(end + (pl.transform.position - end).normalized * 7f + Vector3.back * 7f, 4f, 1f);
+            yield return Walk(end, 10f, 1.2f); yield return Wait(0.6f);
+            Log($"mine: the warning: {Chapter1Things.MenuText}");
+            yield return Shot("n6_aviso_fin_capitulo");
+            Pick("SEGUIR"); yield return Wait(1f);
+            Log($"mine: keep exploring: crossed={Q.Has("wall_crossed")} (expected False) still inside={Chapter1Foes.Inside}");
+            yield return Walk(end + Vector3.back * 7f, 4f, 1f); yield return Wait(0.8f);
+            yield return Walk(end, 10f, 1.2f); yield return Wait(0.6f);
+            Pick("CONTINUAR"); yield return Wait(1f);
+            for (float t = 0f; t < 20f && !Q.Has("wall_crossed"); t += 0.5f) yield return Wait(0.5f);
+            Log($"mine: crossed={Q.Has("wall_crossed")} by {Thebes.Way} (expected mine)");
+            yield return Wait(2f);
+            yield return Shot("n7_fin_capitulo_1");
+            yield return OverTheWall("mine");
+        }
+
+        /// <summary>After the crossing: chapter II, the arrival, up the steps to the rope, and chapter II's title only after it.</summary>
+        IEnumerator OverTheWall(string tag)
+        {
+            for (float t = 0f; t < 60f && ThebesDirector.Instance == null; t += 0.5f) yield return Wait(0.5f);
+            yield return Wait(3f);
+            var D = ThebesDirector.Instance; var boot = FindAnyObjectByType<ArenaBootstrap>(); var p2 = boot != null ? boot.Player : null;
+            if (D == null || p2 == null) { Log($"{tag}: FAIL chapter II did not start"); yield break; }
+            Log($"{tag}: chapter II by {Thebes.Way}, wearing {Gladiator.Combat.Pack.Wearing}; the player {(p2.transform.position - ThebesCity.Marks["arrive_" + Thebes.Way]).magnitude:0.0} m from the arrival; the title shown={D.ChapterTwoShown} (expected False)");
+            yield return Shot(tag + "_c2_llegada");
+            ThebesDirector.Put(p2, ThebesCity.Marks["rope"]); yield return Wait(0.5f);
+            D.Act("rope");
+            for (float t = 0f; t < 30f && !(D.Has("rope") && D.ChapterTwoShown); t += 0.5f) yield return Wait(0.5f);
+            Log($"{tag}: the rope thrown={D.Has("rope")} the title shown={D.ChapterTwoShown} (expected True)");
+            yield return Wait(0.6f);
+            yield return Shot(tag + "_c2_titulo");
         }
 
         IEnumerator RoadsRun()
@@ -2674,6 +2778,7 @@ namespace Gladiator.Arena
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1village") >= 0) { yield return VillageRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1beasts") >= 0) { yield return BeastsRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1main") >= 0) { yield return MainRun(); Log("DONE"); Application.Quit(0); yield break; }
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1mine") >= 0) { yield return MineRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1fixshots") >= 0)
             {
                 var M = Chapter1Places.Marks;

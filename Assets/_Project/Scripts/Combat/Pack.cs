@@ -36,6 +36,7 @@ namespace Gladiator.Combat
         {
             new Cloth { Id = "tunica_espartana", Name = "Tunica espartana", Kg = 0.8f, Desc = "La tunica roja de los hoplitas de Esparta. Todos saben quien la lleva." },
             new Cloth { Id = "ropa_mercenario", Name = "Ropa de mercenario", Kg = 1f, Desc = "Capa gris y tunica remendada. Nadie mira dos veces a un mercenario." },
+            new Cloth { Id = "ropa_aldeano", Name = "Ropa de aldeano", Kg = 1f, Desc = "Tunica de lana sin tenir y un manto de labrador. En Tebas nadie mira a un campesino." },
             new Cloth { Id = "propia", Name = "Tu ropa", Kg = 0.8f, Desc = "La ropa con la que saliste." },
         };
 
@@ -46,7 +47,8 @@ namespace Gladiator.Combat
         {
             CharacterAppearance a;
             if (cloth == "tunica_espartana") a = Gladiator.Arena.ArenaBootstrap.SpartanBody(own, null);
-            else if (cloth == "ropa_mercenario") a = Gladiator.Arena.Thebes.Disguise(own);
+            else if (cloth == "ropa_mercenario") a = Gladiator.Arena.Thebes.DisguiseAs(own, false);
+            else if (cloth == "ropa_aldeano") a = Gladiator.Arena.Thebes.DisguiseAs(own, true);
             else return own;
             a.Helmet = own.Helmet;
             return a;

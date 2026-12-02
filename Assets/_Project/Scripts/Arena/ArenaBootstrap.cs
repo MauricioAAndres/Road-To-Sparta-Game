@@ -214,8 +214,8 @@ namespace Gladiator.Arena
             var pc = Player.gameObject.AddComponent<PlayerController>();
             pc.AimCamera = cam;
             // the clothes he starts in (the inventory's ROPA); over the wall of Boeotia, Kleandros's are on him
-            Gladiator.Combat.Pack.Wearing = Thebes.Active ? "ropa_mercenario" : hoplite ? "tunica_espartana" : "propia";
-            if (Thebes.Active) Gladiator.Combat.Pack.Items.Remove("c:ropa_mercenario");
+            Gladiator.Combat.Pack.Wearing = Thebes.Active ? Thebes.Cloth : hoplite ? "tunica_espartana" : "propia";
+            if (Thebes.Active) { Gladiator.Combat.Pack.Items.Remove("c:ropa_mercenario"); Gladiator.Combat.Pack.Items.Remove("c:ropa_aldeano"); }
             if (!Open) Gladiator.Combat.Pack.QuestSource = null;
 
             day0 = day;

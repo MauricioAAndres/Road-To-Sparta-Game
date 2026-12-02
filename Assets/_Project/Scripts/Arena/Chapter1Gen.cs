@@ -84,6 +84,8 @@ namespace Gladiator.Arena
             // the hunters' camp by the mountain road, under the pass; and the altar of Hermes where the old cave path began
             P("hunters", "CAMPAMENTO DE CAZADORES", HuntersX, HuntersY, 5, float.NaN),
             P("altar", "ALTAR DE HERMES", AltarX, AltarY, 2.5f, float.NaN),
+            // the old silver mine at the foot of the western hills, by the wall: its galleries pass under it (a secret way over)
+            P("mine", "LA MINA ABANDONADA", MineX, MineY, 4, float.NaN, false),
         };
 
         /// <summary>The frontier wall of Boeotia (pixels): from the mountains in the west, through the gates, down to
@@ -518,6 +520,7 @@ namespace Gladiator.Arena
         public const float CaveMouthX = 222f, CaveMouthY = 441f;
         /// <summary>The hunters' camp and the altar of Hermes (pixels).</summary>
         public const float HuntersX = 532f, HuntersY = 270f, AltarX = 316f, AltarY = 490f;
+        public const float MineX = 170f, MineY = 600f;
 
         /// <summary>The caves' mountain: all of it rises over the caves, the mouth at its foot in the middle of the south side.</summary>
         static void Mountain(Land L)

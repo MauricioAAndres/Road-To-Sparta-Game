@@ -44,7 +44,9 @@ namespace Gladiator.Arena
                 if ((k == "messenger" || k == "escort") && T.Folk[i] != null) yield return T.Folk[i];
             }
         }
-        public static bool Ready => Q != null && Q.Has("disguise") && (Q.Has("way_boat") || Q.Has("way_cart") || Q.Has("way_grate"));
+        /// <summary>Pantites and his men have their clothes: the ways over the wall can be taken.</summary>
+        public static bool Ready => Q != null && Q.Has("clothes_given");
+        bool mineAsked;
 
         float checkT;
         void Update()
@@ -58,10 +60,42 @@ namespace Gladiator.Arena
                 Vector3 camp = Chapter1Places.Spot("camp"); Vector3 d = player.transform.position - camp; d.y = 0f;
                 if (d.magnitude > 80f && d.magnitude < 400f) StartCoroutine(Intercept());
             }
-            if (Q.Has("main_met") && !Q.Has("main_ready") && Ready) Q.Set("main_ready");
-            // over the wall: the four go with him
-            if (Q.Has("wall_crossed") && !Q.Has("thebes_in") && !InScene) Follow();
+            if (Q.Has("main_met") && !Q.Has("main_ready") && Ready && Q.Has("way_found")) Q.Set("main_ready");
+            // the far end of the mine: the way out on the other side of the wall
+            if (Chapter1Foes.Inside == "mine" && !InScene && player.IsAlive && Chapter1Places.Marks.TryGetValue("mine_end", out var end))
+            {
+                Vector3 d = player.transform.position - end; d.y = 0f;
+                if (d.magnitude < 2.6f && !mineAsked && !(ChoiceMenu.Instance != null && ChoiceMenu.Instance.IsOpen)) { mineAsked = true; MineEnd(); }
+                else if (d.magnitude > 6f) mineAsked = false;
+            }
         }
+
+        public const string NoReturn = "SI CRUZAS, TERMINA EL CAPITULO I: NO PODRAS VOLVER A ESTE LADO DE LA MURALLA.";
+        public const string NeedClothes = "PRIMERO LLEVALE LA ROPA A PANTITES Y SUS HOPLITAS, EN SU CAMPAMENTO ANTE LAS PUERTAS: SIN ELLA NO PUEDEN SEGUIRTE A TEBAS.";
+
+        /// <summary>The far end of the mine's galleries: a crack up to the night, past the wall.</summary>
+        void MineEnd()
+        {
+            if (!Q.Has("way_mine")) Q.Set("way_mine");
+            if (!Ready) { hud?.Dialogue?.Say("LA SALIDA DE LA MINA", "UNA GRIETA SUBE HASTA LA NOCHE, YA AL OTRO LADO DE LA MURALLA. " + NeedClothes, 6f); return; }
+            Offer("mine", "LA SALIDA DE LA MINA", "UNA GRIETA SUBE HASTA EL AIRE LIBRE: ESTAS AL OTRO LADO DE LA MURALLA DE BEOCIA. SI SALES, TERMINA EL CAPITULO I Y NO PODRAS REGRESAR.", "CONTINUAR: SALIR AL OTRO LADO", "SEGUIR EXPLORANDO");
+        }
+
+        /// <summary>A way over the wall offered (a boat, a cart, the burnt grate, the mine): to take it now, which ends the
+        /// chapter with no way back, or to stay. Without the clothes given to Pantites, only that.</summary>
+        public void Offer(string way, string who, string said, string go = "CRUZAR AHORA", string stay = "TODAVIA NO: SEGUIR EXPLORANDO")
+        {
+            if (!Ready) { if (hud != null && hud.Dialogue != null) hud.Dialogue.Say(who, NeedClothes, 5f); else hud?.ShowMessage(NeedClothes, 5f); return; }
+            var opts = new List<ChoiceMenu.Option>
+            {
+                new ChoiceMenu.Option { Label = go, OnChoose = () => { ChoiceMenu.Instance?.Close(); StartCoroutine(Cross(way)); } },
+                new ChoiceMenu.Option { Label = stay, OnChoose = () => { ChoiceMenu.Instance?.Close(); hud?.ShowMessage("CUANDO ESTES LISTO, VUELVE AQUI", 2.5f); } },
+            };
+            ChoiceMenu.Ensure().Open(who, opts, null, said.Contains("NO PODRAS") ? said : said + "  " + NoReturn);
+            Offers++;
+            Debug.Log($"[CH1] the way over by the {way} offered");
+        }
+        public int Offers { get; private set; }
 
         Fighter Man(string name, int seed, Vector3 at, bool messenger)
         {
@@ -143,6 +177,7 @@ namespace Gladiator.Arena
             if (Q.Has("way_boat")) l.Add(("boat", "EN LA BARCA DE TEON, POR EL MAR", BoatLanding()));
             if (Q.Has("way_cart")) l.Add(("cart", "ESCONDIDOS EN EL CARRO DE CLEON, POR LAS PUERTAS", Ground(Chapter1Places.Spot("gates") + new Vector3(0f, 0f, -16f))));
             if (Q.Has("way_grate") && Chapter1Places.Marks.TryGetValue("grate_south", out var gs)) l.Add(("grate", "POR EL RIO, BAJO LA REJA QUEMADA", gs));
+            if (Q.Has("way_mine")) l.Add(("mine", "POR LAS GALERIAS DE LA MINA ABANDONADA", Chapter1Places.Spot("mine")));
             return l;
         }
 
@@ -165,12 +200,12 @@ namespace Gladiator.Arena
         {
             if (InScene) yield break;
             InScene = true;
-            yield return Say(Chapter1Places.Messengers[0].ToUpperInvariant(), "CINCO NO PASAMOS, ESPARTANO: VE TU SOLO. NOSOTROS ESPERAREMOS FUERA, JUNTO A LA TORRE DE LA ESCALERA. DE NOCHE, SUBE A LA MURALLA Y TIRANOS LA SOGA.");
             var foes = Chapter1Foes.Instance;
             var pc = player.GetComponent<PlayerController>(); bool pcWas = pc != null && pc.enabled; if (pc != null) pc.enabled = false;
             if (foes != null) yield return foes.FadeTo(1f, 0.9f);
             string sub = way == "boat" ? "TEON TE LLEVA EN SU BARCA, BORDEANDO LA MURALLA POR EL MAR"
                        : way == "cart" ? "CLEON CRUZA LAS PUERTAS CON SU CARRO; TU, BAJO LA PAJA"
+                       : way == "mine" ? "TREPAS POR LA GRIETA Y SALES A LA NOCHE, AL OTRO LADO DE LA MURALLA"
                        : "ENTRAS POR EL RIO, BAJO LA REJA QUEMADA, CON EL AGUA AL PECHO";
             hud?.ShowBanner("AL ANOCHECER", sub, new Color(0.75f, 0.8f, 1f));
             if (Net == null) { float h = Chapter1.Hour; Chapter1.Advance(h < 22f ? 22f - h : 24f - h + 22f); }

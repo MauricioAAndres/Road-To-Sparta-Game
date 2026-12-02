@@ -187,7 +187,8 @@ namespace Gladiator.Arena
                 if (t.Kind == "head" && (Qs == null || Qs.Has("head_found"))) continue;
                 if ((t.Kind == "bar" || t.Kind == "barred") && (Qs == null || Qs.Has("tower2_open"))) continue;
                 if (t.Kind == "naphtha" && (Qs == null || Qs.Has("naphtha"))) continue;
-                if (t.Kind == "grate" && (Qs == null || !Qs.Has("naphtha") || Qs.Has("way_grate"))) continue;
+                // the grate: the jars put against it (once Kleandros has said how), and once burnt, the way under it
+                if (t.Kind == "grate" && (Qs == null || Qs.Has("wall_crossed") || busy || !(Qs.Has("way_grate") || (Qs.Has("naphtha_taught") && !Qs.Has("naphtha_placed"))))) continue;
                 if (t.Kind == "rope" && (Qs == null || !Qs.Has("wall_crossed") || Qs.Has("thebes_in"))) continue;
                 if (t.Kind == "chest" && t.Open && Weapon.FindNearestGround(p, Fighter.PickupRadius) != null) continue; // what it held lies there: E picks it up
                 Vector3 d = t.Pos - p; float dy = d.y; d.y = 0f;
@@ -211,7 +212,7 @@ namespace Gladiator.Arena
                 case "bar": return (best, null, "QUITAR LA TRANCA DE LA PUERTA");
                 case "barred": return (best, null, "ABRIR LA PUERTA");
                 case "naphtha": return (best, null, "COGER LAS VASIJAS DE NAFTA");
-                case "grate": return (best, null, "ROCIAR LA REJA CON NAFTA Y PRENDERLE FUEGO");
+                case "grate": return (best, null, Qs != null && Qs.Has("way_grate") ? "CRUZAR POR EL RIO, BAJO LA REJA QUEMADA" : "PONER LAS VASIJAS DE NAFTA CONTRA LA REJA");
                 case "rope": return (best, null, "LANZAR LA SOGA Y SUBIR LA MURALLA");
                 case "bed": return (best, null, online ? "ACOSTARSE A DORMIR" : "DORMIR (ELIGE LAS HORAS)");
                 case "fire": return (best, null, online ? "DESCANSAR JUNTO AL FUEGO" : "DESCANSAR JUNTO AL FUEGO (1 HORA)");
@@ -223,7 +224,8 @@ namespace Gladiator.Arena
         {
             if (player == null || hud == null) return;
             if (Body != null && !Body.KnockedOut) Body.KnockDown(Vector3.forward, 1e5f);
-            if ((nearT -= Time.deltaTime) <= 0f) { nearT = 0.5f; Stream(); Port(); Sanctuary(); Trident(); Elders(); GrateGone(); }
+            if ((nearT -= Time.deltaTime) <= 0f) { nearT = 0.5f; Stream(); Port(); Sanctuary(); Trident(); Elders(); GrateGone(); JarsShown(); }
+            StrikeJars();
             var n = Net;
             if (n != hooked) { if (hooked != null) hooked.GameMessage -= OnNet; hooked = n; if (n != null) n.GameMessage += OnNet; }
             KeepTalk();
@@ -284,7 +286,13 @@ namespace Gladiator.Arena
                 case "bar": Chapter1Quests.Instance?.Set("tower2_open"); hud?.ShowMessage("QUITAS LA TRANCA: LA PUERTA DE LA TORRE SE ABRE", 2.5f); Debug.Log("[CH1] the cliff tower's door unbarred"); break;
                 case "barred": hud?.ShowMessage("LA PUERTA NO CEDE: ESTA ATRANCADA POR DENTRO", 2.5f); Gladiator.Audio.AudioManager.At3D("door_open", t.Pos, 0.3f); break;
                 case "naphtha": { var Qn = Chapter1Quests.Instance; Qn?.Set("q_naphtha"); Qn?.Set("naphtha"); hud?.ShowMessage("CARGAS CON DOS VASIJAS DE NAFTA: HUELEN A BREA Y A AZUFRE", 3f); Debug.Log("[CH1] the naphtha taken"); } break;
-                case "grate": StartCoroutine(BurnGrate()); break;
+                case "grate":
+                {
+                    var Qg = Chapter1Quests.Instance;
+                    if (Qg != null && Qg.Has("way_grate")) Chapter1Main.Instance?.Offer("grate", "LA REJA DEL RIO", "LA REJA QUEMADA DEJA PASO BAJO LA MURALLA, CON EL AGUA AL PECHO.");
+                    else PlaceJars();
+                }
+                break;
                 case "rope": { var mm = Chapter1Main.Instance; string no = mm != null ? mm.RopeBlock() : "AHORA NO"; if (no != null) hud?.ShowMessage(no, 3f); else StartCoroutine(mm.Climb()); } break;
                 case "bed":
                 case "fire":
@@ -481,7 +489,12 @@ namespace Gladiator.Arena
                 case "refugee":
                 case "villager":
                     if (IsNicias(man) && NiciasTopic() != null) return NiciasAnswer(man);
-                    if (man.DisplayName == "Cleon" && Q != null && Q.Has("village_rebuilt") && Q.Has("main_met") && !Q.Has("way_cart")) { say = new[] { "¿PASAROS? LLEVO TRIGO A TEBAS CADA POCOS DIAS, Y LOS GUARDIAS YA NI MIRAN LA CARGA.", "OS ESCONDO BAJO LA PAJA AL ANOCHECER Y CRUZAMOS LAS PUERTAS COMO SI NADA. POR LA ALDEA, LO QUE SEA, ESPARTANO." }; Q.Set("way_cart"); break; }
+                    if (man.DisplayName == "Cleon" && Q != null && Q.Has("village_rebuilt") && !Q.Has("wall_crossed"))
+                    {
+                        if (!Q.Has("way_cart")) Q.Set("way_cart");
+                        Chapter1Main.Instance?.Offer("cart", "CLEON", "LLEVO TRIGO A TEBAS CADA POCOS DIAS, Y LOS GUARDIAS YA NI MIRAN LA CARGA. AL ANOCHECER TE ESCONDO BAJO LA PAJA Y CRUZAMOS LAS PUERTAS COMO SI NADA. TUS AMIGOS NO CABEN: QUE ESPEREN FUERA TU SOGA.");
+                        return null;
+                    }
                     if (Q == null) { say = new[] { Pick(man, RefugeeAsk) }; break; }
                     if (Q.Stage("bandits") == 2) { say = new[] { "¿LYKOS HA MUERTO? ¡LOS DIOSES TE BENDIGAN, ESPARTANO!", "PODREMOS VOLVER A NUESTRAS CASAS. CONTAREMOS A NUESTROS HIJOS LO QUE HICISTE." }; Q.Set("refugees_told"); }
                     else if (Q.Done("bandits")) say = Chat(man, RefugeeAfter);
@@ -507,7 +520,12 @@ namespace Gladiator.Arena
                     say = Chat(man, Q != null && Q.Done("artemis") ? PriestessAfter : AcolyteLines);
                     break;
                 case "fisher":
-                    if (man.DisplayName == "Teon" && Q != null && Q.Has("port_thanked") && Q.Has("main_met") && !Q.Has("way_boat")) { say = new[] { "¿UNA BARCA? LA MEJOR DEL PUERTO, ESPARTANO. Y TE LA DEBO: SIN TI, LOS PERSAS LA HABRIAN QUEMADO.", "LA MURALLA DE BEOCIA ACABA EN EL MAR. DE NOCHE, CON LOS REMOS ENVUELTOS EN TRAPOS, OS DEJO EN LA PLAYA DEL OTRO LADO. AVISA A TU MENSAJERO." }; Q.Set("way_boat"); break; }
+                    if (man.DisplayName == "Teon" && Q != null && Q.Has("trident_back") && !Q.Has("wall_crossed"))
+                    {
+                        if (!Q.Has("way_boat")) Q.Set("way_boat");
+                        Chapter1Main.Instance?.Offer("boat", "TEON", "LA MEJOR BARCA DEL PUERTO, ESPARTANO: TE LA DEBEMOS, TRAJISTE DE VUELTA EL TRIDENTE. LA MURALLA DE BEOCIA ACABA EN EL MAR: DE NOCHE, CON LOS REMOS ENVUELTOS EN TRAPOS, TE DEJO EN LA PLAYA DEL OTRO LADO.");
+                        return null;
+                    }
                     if (man == Elder && Q != null && Q.Has("port_free") && !Q.Has("port_thanked")) { if (!thanking) StartCoroutine(Thanks()); return null; }
                     if (man == Elder && Q != null && Q.Has("port_thanked"))
                     {
@@ -518,7 +536,7 @@ namespace Gladiator.Arena
                     say = Q != null && Q.Has("port_free") ? Chat(man, FisherAfter) : new[] { Pick(man, FisherAfter) };
                     break;
                 case "merc":
-                    if (man.DisplayName.StartsWith("Kleandros") && Q != null && !Q.Has("disguise")) return KleandrosAnswer(man);
+                    if (man.DisplayName.StartsWith("Kleandros") && Q != null && KleandrosTopic(Q) != null) return KleandrosAnswer(man);
                     say = new[] { Pick(man, MercLines) };
                     break;
                 case "messenger":
@@ -539,31 +557,115 @@ namespace Gladiator.Arena
         }
         Coroutine talking;
 
-        /// <summary>Kleandros, the mercenaries' chief: his clothes for a hand to his men fighting the Persians by the road.</summary>
+        /// <summary>What the Spartan can bring up with Kleandros now (null: nothing).</summary>
+        static string KleandrosTopic(Chapter1Quests Q)
+        {
+            if (Q.Has("naphtha") && !Q.Has("naphtha_taught")) return "TRAIGO LA NAFTA DE LOS PERSAS.";
+            if (Q.Has("mercs_paid")) return null;
+            if (!Q.Has("q_mercs")) return Q.Has("disguise") ? null : "¿VENDERIAS ROPA COMO LA VUESTRA?";
+            if (Q.Has("skirm0_mercs")) return "TUS HOMBRES ESTAN A SALVO, KLEANDROS.";
+            if (Q.Has("skirm0_persians")) return Q.Has("disguise") ? null : "¿Y SI TE LA PAGO?";
+            return "SOBRE TUS HOMBRES...";
+        }
+
+        /// <summary>Kleandros, the mercenaries' chief: his clothes, and where the Persians keep their naphtha, for a hand to
+        /// his men fighting them by the road; and how to use that naphtha, once it is brought to him.</summary>
         string[] KleandrosAnswer(Fighter man)
         {
             var Q = Chapter1Quests.Instance;
+            if (Q.Has("naphtha") && !Q.Has("naphtha_taught"))
+            {
+                Q.Set("naphtha_taught");
+                Debug.Log("[CH1] Kleandros taught how to use the naphtha");
+                return new[] { "¡NAFTA PERSA! LA HAS SACADO DE SU PROPIO CAMPAMENTO... ESCUCHA BIEN, ESPARTANO, QUE ESTO NO SE APRENDE DOS VECES.",
+                               "NO LA ENCIENDAS CON UNA ANTORCHA, QUE ARDES TU CON ELLA. PON LAS VASIJAS CONTRA LOS BARROTES DE LA REJA DEL RIO Y ROMPELAS DE UN GOLPE CON EL ARMA: LA CHISPA DEL HIERRO HACE EL RESTO. Y APARTATE: ESO DERRITE HASTA EL BRONCE." };
+            }
             if (!Q.Has("q_mercs"))
             {
                 Q.Set("q_mercs");
-                if (Q.Has("skirm0_mercs")) { Q.Set("disguise"); return new[] { "¿ROPA? ERES EL QUE AYUDO A MIS HOMBRES JUNTO AL CAMINO. TOMA: CAPA GRIS Y TUNICA REMENDADA. NADIE TE MIRARA DOS VECES." }; }
+                if (Q.Has("skirm0_mercs")) return Reward();
                 return new[] { "¿ROPA DE LOS NUESTROS? NO LA VENDEMOS A CUALQUIERA, ESPARTANO.", "PERO TE DIRE UNA COSA: TRES DE MIS HOMBRES ANDAN A GOLPES CON UNOS PERSAS JUNTO AL CAMINO DEL CENTRO, AL SUR. AYUDALOS, Y LA ROPA ES TUYA." };
             }
+            if (Q.Has("skirm0_mercs")) return Reward();
             if (Q.Has("skirm0_persians")) return new[] { "¿TE ATREVES A VOLVER? PELEASTE CON LOS PERSAS CONTRA MIS HOMBRES. SI QUIERES ROPA, LA PAGAS: OCHENTA DRACMAS. MIRA LO QUE VENDO." };
-            if (!Q.Has("skirm0_mercs")) return new[] { "MIS HOMBRES SIGUEN PELEANDO JUNTO AL CAMINO DEL CENTRO. VE, ESPARTANO." };
-            Q.Set("disguise");
-            Debug.Log("[CH1] Kleandros gave the mercenary's clothes");
-            return new[] { "ME HAN CONTADO COMO PELEASTE. UN ESPARTANO QUE AYUDA A UNOS MERCENARIOS... LOS DIOSES SE RIEN.", "TOMA: CAPA GRIS Y TUNICA REMENDADA, COMO LAS NUESTRAS. CON ESO, EN TEBAS NADIE TE MIRARA DOS VECES." };
+            return new[] { "MIS HOMBRES SIGUEN PELEANDO JUNTO AL CAMINO DEL CENTRO. VE, ESPARTANO." };
+
+            string[] Reward()
+            {
+                Q.Set("disguise"); Q.Set("mercs_paid");
+                bool had = Q.Has("q_naphtha");
+                Q.Set("q_naphtha");
+                Debug.Log("[CH1] Kleandros gave the mercenary's clothes and told of the naphtha");
+                return new[] { "ME HAN CONTADO COMO PELEASTE. UN ESPARTANO QUE AYUDA A UNOS MERCENARIOS... LOS DIOSES SE RIEN.",
+                               "TOMA: CAPAS GRISES Y TUNICAS REMENDADAS, PARA TI Y PARA ESOS CUATRO QUE TE ESPERAN. CON ESO, EN TEBAS NADIE OS MIRARA DOS VECES.",
+                               had ? "Y SI VAS A POR LA NAFTA DE LOS PERSAS, TRAEMELA ANTES DE USARLA: TE ENSEÑARE COMO, SIN QUE TE ABRASES."
+                                   : "Y OTRA COSA: ¿QUIERES PASAR LA MURALLA? LOS PERSAS GUARDAN NAFTA EN SU GRAN CAMPAMENTO DE LAS COLINAS DEL ESTE. TRAEMELA Y TE ENSEÑO A USARLA: CON ELLA SE DERRITE LA REJA DEL RIO, BAJO LA MURALLA." };
+            }
         }
 
-        /// <summary>The naphtha poured over the river's grate and fired: it burns white, the iron glows and gives; the way
-        /// under the wall is open.</summary>
+        /// <summary>Where the jars go: against the grate's bars, on the north side (where one stands to use it).</summary>
+        Vector3 JarSpot()
+        {
+            var t = Chapter1Places.Things.Find(x => x.Kind == "grate");
+            Vector3 g = Chapter1Places.Marks.TryGetValue("wall_grate0", out var g0) ? g0 : (t != null ? t.Pos : player.transform.position);
+            Vector3 p = t != null ? Vector3.Lerp(t.Pos, g, 0.55f) : g;
+            p.y = Chapter1Land.HeightAt(p.x, p.z);
+            return p;
+        }
+
+        readonly List<GameObject> jars = new List<GameObject>();
+        /// <summary>The jars of naphtha against the grate (here, or in a game where another put them).</summary>
+        void JarsShown()
+        {
+            var Q = Chapter1Quests.Instance;
+            bool want = Q != null && Q.Has("naphtha_placed") && !Q.Has("way_grate") && !busy;
+            if (want == jars.Count > 0) return;
+            foreach (var j in jars) if (j != null) Destroy(j);
+            jars.Clear();
+            if (!want) return;
+            Vector3 c = JarSpot();
+            for (int k = 0; k < 3; k++)
+            {
+                Vector3 at = c + new Vector3((k - 1) * 0.75f, 0f, (k % 2) * 0.3f);
+                at.y = Chapter1Land.HeightAt(at.x, at.z);
+                var go = ModelProps.Spawn(null, "greek_amphora", at, 0.85f, k * 70f, new Color(0.35f, 0.3f, 0.28f));
+                if (go != null) jars.Add(go);
+            }
+        }
+
+        /// <summary>E at the grate with Kleandros's lesson: the jars set against its bars.</summary>
+        void PlaceJars()
+        {
+            var Q = Chapter1Quests.Instance; if (Q == null) return;
+            Q.Set("naphtha_placed");
+            JarsShown();
+            hud?.ShowMessage("PONES LAS VASIJAS DE NAFTA CONTRA LOS BARROTES. AHORA, UN GOLPE CON EL ARMA: LA CHISPA DEL HIERRO LA ENCENDERA", 4.5f);
+            Debug.Log("[CH1] the naphtha against the grate");
+        }
+
+        /// <summary>The jars struck with a weapon, close to them: they break and the naphtha takes fire.</summary>
+        void StrikeJars()
+        {
+            var Q = Chapter1Quests.Instance;
+            if (Q == null || busy || jars.Count == 0 || !Q.Has("naphtha_placed") || Q.Has("way_grate")) return;
+            var st = player.State;
+            if (st != FighterState.Active || player.CurrentWeapon == null || player.Sheathed) return;
+            Vector3 d = JarSpot() - player.transform.position; d.y = 0f;
+            if (d.magnitude > 2.6f) return;
+            StartCoroutine(BurnGrate());
+        }
+        public int JarsCount => jars.Count;
+
+        /// <summary>The naphtha fired: it burns white, the iron glows and gives; the way under the wall is open.</summary>
         IEnumerator BurnGrate()
         {
             busy = true;
             var Q = Chapter1Quests.Instance;
             Vector3 at = Chapter1Places.Marks.TryGetValue("wall_grate0", out var g) ? g : player.transform.position;
-            hud?.ShowMessage("ROCIAS LA REJA CON NAFTA Y LE ACERCAS UNA ANTORCHA...", 3f);
+            foreach (var j in jars) if (j != null) Destroy(j);
+            jars.Clear();
+            Gladiator.Audio.AudioManager.At3D("guard_break", JarSpot(), 0.9f);
+            hud?.ShowMessage("¡LAS VASIJAS ESTALLAN! LA NAFTA PRENDE CON UN RESPLANDOR BLANCO Y TREPA POR LOS BARROTES...", 3.5f);
             var fires = new List<GameObject>();
             for (int k = -1; k <= 1; k++) fires.Add(Ch1Blaze.Make(null, at + new Vector3(k * 2.2f, 0.4f, 0.6f), 1.5f, k == 0).gameObject);
             Gladiator.Audio.AudioManager.At3D("gate_crash", at, 0.5f);
@@ -571,9 +673,11 @@ namespace Gladiator.Arena
             if (Chapter1Places.Grate != null) Chapter1Places.Grate.SetActive(false);
             foreach (var c in Chapter1Places.GrateCols) if (c != null) c.enabled = false;
             Gladiator.Audio.AudioManager.At3D("gate_crash", at, 0.9f);
-            hud?.ShowMessage("¡LA REJA CEDE Y CAE AL AGUA! EL RIO PASA AHORA BAJO LA MURALLA... Y VOSOTROS TAMBIEN PODREIS", 4f);
+            hud?.ShowMessage("¡LA REJA CEDE Y CAE AL AGUA! EL RIO PASA AHORA BAJO LA MURALLA... Y TU TAMBIEN PODRAS", 4f);
             Q?.Set("way_grate");
-            yield return new WaitForSeconds(5f);
+            yield return new WaitForSeconds(4.5f);
+            hud?.ShowMessage("PARA CRUZAR POR EL RIO, " + (GameInput.UsingGamepad ? "(A)" : "[E]") + " JUNTO A LA REJA", 3.5f);
+            yield return new WaitForSeconds(0.5f);
             foreach (var fgo in fires) if (fgo != null) Destroy(fgo);
             busy = false;
             Debug.Log("[CH1] the river's grate burnt open");
@@ -595,30 +699,39 @@ namespace Gladiator.Arena
             if (!Q.Has("main_met"))
             {
                 Q.Set("main_met"); Q.Set("rope");
-                if (!Q.Has("q_naphtha")) Q.Set("q_naphtha");
                 hud?.ShowMessage("PANTITES TE DA UNA SOGA LARGA, CON UN GANCHO DE BRONCE", 3.5f);
                 return new[]
                 {
                     "TEBAS SE HA PASADO A LOS PERSAS, ESPARTANO. SUS GUARDIAS VIGILAN LAS PUERTAS Y REGISTRAN A TODO EL QUE ENTRA O SALE. A UNOS ESPARTANOS LOS COLGARIAN DE LA MURALLA.",
-                    "TENEMOS QUE CAMBIARNOS DE ROPA: VESTIDOS DE ESPARTANOS NOS DESCUBRIRIAN AL PRIMER VISTAZO. Y NECESITAMOS UNA FORMA DE CRUZAR LA MURALLA SIN PASAR POR LAS PUERTAS: UNA BARCA POR EL MAR, UN CARRO QUE PASE SIN REGISTRO... O LA REJA DEL RIO: DICEN QUE LOS PERSAS GUARDAN NAFTA EN SU GRAN CAMPAMENTO, Y LA NAFTA QUEMA HASTA EL HIERRO.",
-                    "TOMA ESTA SOGA. UNA VEZ AL OTRO LADO, LA USAREMOS DE NOCHE PARA SUBIR LA MURALLA DE TEBAS.",
+                    "LO PRIMERO, ROPA: VESTIDOS DE ESPARTANOS NOS DESCUBRIRIAN AL PRIMER VISTAZO. ROPA DE MERCENARIO O DE ALDEANO, PARA LOS CINCO: KLEANDROS Y SUS MERCENARIOS ACAMPAN EN LAS COLINAS, Y LA GENTE DE LA ALDEA... SI ALGUIEN LES DEVOLVIERA SU ALDEA, TE DARIAN HASTA LA TUNICA. TRAEMELA AQUI.",
+                    "Y LUEGO, UNA FORMA DE CRUZAR LA MURALLA SIN PASAR POR LAS PUERTAS: LOS PESCADORES DEL PUERTO TIENEN BARCAS, LOS DE LA ALDEA LLEVAN CARROS A TEBAS, Y DICEN QUE LOS MERCENARIOS SABEN COMO QUEMAR LA REJA DEL RIO. TOMA ESTA SOGA: AL OTRO LADO LA NECESITARAS.",
                 };
             }
             if (Q.Has("wall_crossed")) return new[] { "A LA MURALLA, AL OESTE DE LA PUERTA. AGACHADO, Y DE NOCHE: LANZA LA SOGA Y SUBIMOS." };
-            if (!Q.Has("main_ready"))
+            if (!Q.Has("clothes_given"))
             {
-                var miss = new List<string>();
-                if (!Q.Has("disguise")) miss.Add("OTRA ROPA, QUE NO SEA ESPARTANA, PARA PASAR SIN QUE NOS DESCUBRAN");
-                if (!(Q.Has("way_boat") || Q.Has("way_cart") || Q.Has("way_grate"))) miss.Add("UNA FORMA DE CRUZAR: UNA BARCA (LOS PESCADORES DEL PUERTO), UN CARRO (LOS DE LA ALDEA) O LA REJA DEL RIO (CON LA NAFTA DE LOS PERSAS)");
-                return new[] { "NOS FALTA " + string.Join("; Y ", miss) + "." };
+                if (Q.Has("clothes_got"))
+                {
+                    Q.Set("clothes_given");
+                    bool merc = Q.Has("disguise");
+                    hud?.ShowMessage("LE DAS A PANTITES LA ROPA " + (merc ? "DE MERCENARIO" : "DE ALDEANO") + " PARA EL Y SUS TRES HOPLITAS", 3.5f);
+                    Debug.Log($"[CH1] the clothes given to Pantites ({(merc ? "mercenary" : "villager")})");
+                    var l = new List<string>
+                    {
+                        merc ? "¡CAPAS GRISES DE MERCENARIO! BIEN HECHO, ESPARTANO: NOS CAMBIAMOS AHORA MISMO." : "¡ROPA DE ALDEANO! BIEN HECHO, ESPARTANO: CON ESTO PARECEREMOS LABRADORES QUE VAN AL MERCADO.",
+                        "CINCO NO PASAMOS POR EL MISMO SITIO SIN QUE NOS VEAN: CRUZA TU SOLO. NOSOTROS IREMOS POR FUERA, AL PIE DE LA MURALLA, JUNTO A LA TORRE DE LA ESCALERA. DE NOCHE, SUBE AL ADARVE Y TIRANOS LA SOGA.",
+                    };
+                    l.Add(Q.Has("way_found") ? "Y YA SABES POR DONDE CRUZAR. CUANDO LO HAGAS, NO HABRA VUELTA ATRAS: PIENSALO BIEN ANTES." : "AHORA SOLO TE FALTA UNA FORMA DE CRUZAR: UNA BARCA, UN CARRO O LA REJA DEL RIO.");
+                    return l.ToArray();
+                }
+                return new[] { "SIN ROPA NO VAMOS A NINGUNA PARTE, ESPARTANO: DE MERCENARIO (KLEANDROS, EN LAS COLINAS) O DE ALDEANO (LA GENTE DE LA ALDEA QUEMADA). TRAEMELA AQUI." + (Q.Has("way_found") ? " POR DONDE CRUZAR YA LO TIENES." : "") };
             }
-            // ready: which way?
+            if (!Q.Has("way_found"))
+                return new[] { "YA TENEMOS ROPA. NOS FALTA UNA FORMA DE CRUZAR: UNA BARCA (DEVUELVELES A LOS PESCADORES LO QUE PERDIERON), UN CARRO (LOS DE LA ALDEA, SI TUVIERAN ALDEA) O LA REJA DEL RIO (LOS MERCENARIOS SABEN DE ESO)." };
             var ways = Chapter1Main.Ways();
-            var opts = new List<ChoiceMenu.Option>();
-            foreach (var w in ways) { var way = w; opts.Add(new ChoiceMenu.Option { Label = way.label.ToUpperInvariant(), OnChoose = () => { talkWith = null; ChoiceMenu.Instance?.Close(); if (Chapter1Main.Instance != null) StartCoroutine(Chapter1Main.Instance.Cross(way.id)); } }); }
-            opts.Add(new ChoiceMenu.Option { Label = "TODAVIA NO.", OnChoose = () => Converse(man, "CUANDO DIGAS, ESPARTANO.") });
-            ChoiceMenu.Ensure().Open(man.DisplayName.ToUpperInvariant(), opts, () => Converse(man, "CUANDO DIGAS."), "¿POR DONDE CRUZAMOS? SERA AL ANOCHECER.");
-            return null;
+            var names = new List<string>();
+            foreach (var w in ways) names.Add(w.label);
+            return new[] { "LO TIENES TODO, ESPARTANO. CRUZA CUANDO QUIERAS: " + string.Join("; O ", names) + ". NOSOTROS TE ESPERAREMOS AL PIE DE LA MURALLA, AL OTRO LADO. CUANDO CRUCES NO HABRA VUELTA ATRAS: TERMINA ANTES LO QUE TENGAS QUE HACER AQUI." };
         }
 
         /// <summary>What the mercenaries sell: their own clothes (to pass for one of them), and what a soldier needs.</summary>
@@ -632,7 +745,7 @@ namespace Gladiator.Arena
                 opts.Add(new ChoiceMenu.Option { Label = "ROPA DE MERCENARIO - 80 DRACMAS", OnChoose = () =>
                 {
                     if (Chapter1Loot.Drachmas < 80) { TradeMerc(man, "SIN DRACMAS NO HAY ROPA, ESPARTANO. TE FALTAN " + (80 - Chapter1Loot.Drachmas) + "."); return; }
-                    Chapter1Loot.Drachmas -= 80; Q.Set("disguise"); Bought++;
+                    Chapter1Loot.Drachmas -= 80; Q.Set("disguise"); Q.Set("mercs_paid"); Bought++;
                     Debug.Log("[CH1] bought the mercenary's clothes");
                     TradeMerc(man, "AHI LA TIENES: CAPA GRIS Y TUNICA REMENDADA. CON ESO, NADIE TE MIRARA DOS VECES.");
                 } });
@@ -715,7 +828,11 @@ namespace Gladiator.Arena
             {
                 "MIRA, ESPARTANO: EL HUMO SE HA IDO Y LAS CASAS VUELVEN A TENER TEJADO. NUNCA PODREMOS PAGARTE LO QUE HAS HECHO.",
                 "TOMA ESTAS " + Chapter1Village.Reward + " DRACMAS: ES LO QUE PUDIMOS SALVAR. Y DORCAS VUELVE A ABRIR SU PUESTO EN LA PLAZA: COMPRALE LO QUE NECESITES.",
+                "Y ESTA ROPA DE ALDEANO, PARA TI Y PARA LOS QUE VAN CONTIGO: EN TEBAS NADIE MIRA A UN LABRADOR. CLEON LLEVA TRIGO A LA CIUDAD: TE PUEDE PASAR POR LAS PUERTAS ESCONDIDO EN SU CARRO. HABLA CON EL.",
             });
+            var Qv = Chapter1Quests.Instance;
+            Qv?.Set("disguise_v");
+            Qv?.Set("way_cart");
             Debug.Log($"[CH1] the village: Nicias thanked the Spartan, {Chapter1Village.Reward} drachmas (now {Chapter1Loot.Drachmas})");
         }
 
@@ -934,7 +1051,7 @@ namespace Gladiator.Arena
                 case "hunter": return !Q.Has("q_hunter") ? "PARECES PREOCUPADO. ¿QUE OCURRE?" : Q.Stage("hunter") == 3 ? "HE ENCONTRADO A LISIAS..." : Q.Done("hunter") ? null : "SOBRE LISIAS...";
                 case "villager":
                 case "refugee":
-                    if (man.DisplayName == "Cleon" && Q.Has("village_rebuilt") && Q.Has("main_met") && !Q.Has("way_cart")) return "¿PODRIAS PASARNOS POR LAS PUERTAS, CLEON?";
+                    if (man.DisplayName == "Cleon" && Q.Has("village_rebuilt") && !Q.Has("wall_crossed")) return "LLEVAME AL OTRO LADO DE LAS PUERTAS, CLEON.";
                     if (IsNicias(man) && NiciasTopic() != null) return NiciasTopic();
                     return Q.Stage("bandits") == 2 ? "LYKOS HA MUERTO." : Q.Done("bandits") ? null : !Q.Has("q_bandits") ? "¿QUE OS HA PASADO?" : "SOBRE LOS BANDIDOS DE LYKOS...";
                 case "priestess":
@@ -942,7 +1059,7 @@ namespace Gladiator.Arena
                     switch (Q.Stage("artemis")) { case 0: return "SOBRE LA ESTATUA DE LA DIOSA..."; case 1: return "HE TRAIDO LA ESTATUA."; case 2: return "¿Y LA CABEZA DE LA DIOSA?"; case 3: return "HE ENCONTRADO SU CABEZA."; case 4: return "ESTOY LISTO PARA EL RITO."; }
                     return null;
                 case "fisher":
-                    if (man.DisplayName == "Teon" && Q.Has("port_thanked") && Q.Has("main_met") && !Q.Has("way_boat")) return "¿TIENES UNA BARCA, TEON?";
+                    if (man.DisplayName == "Teon" && Q.Has("trident_back") && !Q.Has("wall_crossed")) return "LLEVAME EN TU BARCA AL OTRO LADO DE LA MURALLA, TEON.";
                     if (man != Elder) return null;
                     if (Q.Has("port_free") && !Q.Has("port_thanked")) return "EL PUERTO ESTA LIBRE, ANCIANO.";
                     if (!Q.Has("port_thanked")) return null;
@@ -952,15 +1069,13 @@ namespace Gladiator.Arena
                     return null;
                 case "acolyte": return null;
                 case "merc":
-                    if (!man.DisplayName.StartsWith("Kleandros") || Q.Has("disguise")) return null;
-                    if (!Q.Has("q_mercs")) return "¿VENDERIAS ROPA COMO LA VUESTRA?";
-                    if (Q.Has("skirm0_persians")) return "¿Y SI TE LA PAGO?";
-                    return Q.Has("skirm0_mercs") ? "TUS HOMBRES ESTAN A SALVO, KLEANDROS." : "SOBRE TUS HOMBRES...";
+                    return man.DisplayName.StartsWith("Kleandros") ? KleandrosTopic(Q) : null;
                 case "messenger":
                     if (!Q.Has("main_met")) return "¿QUE NOTICIAS HAY DE TEBAS?";
                     if (Q.Has("thebes_in")) return null;
                     if (Q.Has("wall_crossed")) return "¿Y AHORA?";
-                    if (Q.Has("main_ready")) return "ESTOY LISTO. CRUCEMOS LA MURALLA.";
+                    if (Q.Has("clothes_got") && !Q.Has("clothes_given")) return "TRAIGO ROPA PARA LOS CINCO.";
+                    if (Q.Has("clothes_given") && Q.Has("way_found")) return "¿Y AHORA, PANTITES?";
                     return "¿QUE NOS FALTA PARA CRUZAR?";
                 case "escort": return null;
                 default:
@@ -1095,6 +1210,7 @@ namespace Gladiator.Arena
             if (Q.Has("q_ruins") && !Q.Has("crypt_collapsed")) l.Add("EN LA LADERA DE LA MONTAÑA, MAS ARRIBA DE LAS RUINAS, HAY UNA BOCA EN LA ROCA DE LA QUE SALE UN AIRE FRIO. NADIE SABE ADONDE LLEVA.");
             if (!Chapter1Loot.LootedAny("catacombs")) l.Add("LOS BANDIDOS DE LAS TORRES GUARDAN SU BOTIN BAJO TIERRA, EN UNA GUARIDA MAS ALLA DEL CALABOZO.");
             if (!Chapter1Loot.LootedAny("ruins_under") && !Q.Has("lord_down")) l.Add("BAJO LAS RUINAS DE MICENAS DUERME UN SEÑOR ANTIGUO CON SU ORO. LAS SOMBRAS LO GUARDAN.");
+            if (!Q.Has("mine_found") && Q.Has("main_met")) l.Add("MI ABUELO CAVABA PLATA EN UNA MINA AL OESTE, AL PIE DE LOS MONTES, CERCA DE LA MURALLA. LA CERRARON CUANDO SE DERRUMBO SOBRE LOS MINEROS... DICEN QUE SUS GALERIAS PASAN BAJO LA FRONTERA, Y QUE LOS MUERTOS AUN CAVAN EN ELLAS.");
             return l;
         }
 
@@ -1551,7 +1667,9 @@ namespace Gladiator.Arena
             {
                 "¡EL TRIDENTE! ¡HA VUELTO A CASA! MIRAD TODOS: EL ESPARTANO NOS LO HA DEVUELTO.",
                 "LO PONDREMOS EN SU SITIO, EN EL SANTUARIO DE LA PLAZA. MAÑANA LAS BARCAS SALDRAN BENDECIDAS. POSEIDON TE GUARDE EN EL MAR, HIJO DE ESPARTA.",
+                "Y ESCUCHA: SI QUIERES PASAR AL OTRO LADO DE LA MURALLA, TEON TE LLEVARA EN SU BARCA, DE NOCHE, BORDEANDO LA COSTA. HABLA CON EL CUANDO ESTES LISTO.",
             });
+            Q?.Set("way_boat");
             Debug.Log("[CH1] the trident of Poseidon is back in the port");
         }
 

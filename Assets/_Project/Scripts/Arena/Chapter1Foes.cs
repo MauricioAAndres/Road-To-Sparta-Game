@@ -26,7 +26,7 @@ namespace Gladiator.Arena
         public static Chapter1Foes Instance { get; private set; }
         /// <summary>"cave", "crypt", or null out in the open.</summary>
         public static string Inside;
-        public static string InsideName => Inside == "cave" ? "LA CUEVA DE LOS LOBOS" : Inside == "crypt" ? "EL FUERTE BAJO LAS RUINAS" : Inside == "cata" ? "LAS CATACUMBAS" : null;
+        public static string InsideName => Inside == "cave" ? "LA CUEVA DE LOS LOBOS" : Inside == "crypt" ? "EL FUERTE BAJO LAS RUINAS" : Inside == "cata" ? "LAS CATACUMBAS" : Inside == "mine" ? "LA MINA ABANDONADA" : null;
 
         public const float SpawnRange = 175f, HideRange = 245f, Leash = 100f, FallenHours = 24f;
 
@@ -136,6 +136,7 @@ namespace Gladiator.Arena
             Inside = null;
             var M = Chapter1Places.Marks;
             if (M.ContainsKey("cave_door")) c.doors.Add(new Door { Id = "cave", Name = "LA CUEVA DE LOS LOBOS", Out = M["cave_door"], OutStand = M["cave_out"], In = M["cave_exit"], InStand = M["cave_in"], Wide = 3f });
+            if (M.ContainsKey("mine_door")) c.doors.Add(new Door { Id = "mine", Name = "LA MINA ABANDONADA", Out = M["mine_door"], OutStand = M["mine_out"], In = M["mine_exit"], InStand = M["mine_in"], Wide = 1.5f });
             if (M.ContainsKey("cataA_door")) c.doors.Add(new Door { Id = "cata", Name = "LAS CATACUMBAS", Out = M["cataA_door"], OutStand = M["cataA_out"], In = M["cataA_exit"], InStand = M["cataA_in"] });
             if (M.ContainsKey("cataB_door")) c.doors.Add(new Door { Id = "cata", Name = "LAS CATACUMBAS", Out = M["cataB_door"], OutStand = M["cataB_out"], In = M["cataB_exit"], InStand = M["cataB_in"] });
             if (M.ContainsKey("crypt_door")) c.doors.Add(new Door { Id = "crypt", Name = "EL FUERTE BAJO LAS RUINAS", Out = M["crypt_door"], OutStand = M["crypt_out"], In = M["crypt_exit"], InStand = M["crypt_in"], Collapsible = true });
@@ -1026,6 +1027,25 @@ namespace Gladiator.Arena
             Debug.Log("[CH1] the deep fort: 5 ghosts of its garrison");
         }
 
+        /// <summary>The old mine's galleries: a miner's ghost in each of its far dead ends (each wakes when one comes close).</summary>
+        void MineSpectres()
+        {
+            var M = Chapter1Places.Marks;
+            int n = 0;
+            for (int k = 0; k < 12; k++)
+            {
+                if (!M.TryGetValue("mghost" + k, out var at)) continue;
+                var g = Add("mghost" + k, at, 8f, 5.5f);
+                g.Ghost = true;
+                var f = boot.SpawnGreekFoe(at, k + 31, 2);
+                f.DisplayName = "Espectro de minero";
+                Join(g, f, at, Vector3.back);
+                Ghost.Make(f, at, false);
+                n++;
+            }
+            Debug.Log($"[CH1] the old mine: {n} miners' ghosts in its galleries");
+        }
+
         IEnumerator BannerOff(float s) { yield return new WaitForSeconds(s); hud?.HideBanner(); }
 
         /// <summary>What a fallen one dropped (found once it lies still): it goes with the body.</summary>
@@ -1212,6 +1232,7 @@ namespace Gladiator.Arena
             Site("crypt_in", 90f, CryptGuards, false);
             Site("cata_in", 95f, CataBandits, false);
             Site("crypt_deep_in", 90f, DeepGhosts, false);
+            Site("mine_in", 95f, MineSpectres, false);
             WatchCollapse();
             // online: the others' copies of them, and the ground under them where the other players are
             if (fresh.Count > 0) { Gladiator.Net.NetArena.Instance?.AddBots(new List<Fighter>(fresh)); fresh.Clear(); }

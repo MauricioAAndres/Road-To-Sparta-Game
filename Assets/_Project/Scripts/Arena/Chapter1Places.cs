@@ -121,6 +121,7 @@ namespace Gladiator.Arena
                     case "msgcamp": MsgCamp(); break;
                     case "hunters": Hunters(); break;
                     case "altar": Altar(); break;
+                    case "mine": turn = 180f; MineMouth(); break; // (its mouth to the north, where one comes from)
                     default: continue;
                 }
                 // a horse or two about the land, where one would leave it
@@ -142,6 +143,17 @@ namespace Gladiator.Arena
                     where = "catacombs";
                     Catacombs();
                     Flush("catacombs");
+                }
+                if (p.Id == "mine")
+                {
+                    // its galleries, under the ground: a maze, and its far end past the wall
+                    stone = new MeshBuilder(); wood = new MeshBuilder(); plaster = new MeshBuilder(); roof = new MeshBuilder(); cloth = new MeshBuilder(); dark = new MeshBuilder(); rocks = new MeshBuilder();
+                    o = new Vector3(o.x, Under, o.z); turn = 0f;
+                    where = "mine_under";
+                    MineInside();
+                    Flush("mine_under");
+                    int gone = Chapter1Land.Instance != null ? Chapter1Land.Instance.ClearTrees(Marks["mine_out"], 12f) : 0;
+                    Debug.Log($"[CH1] the old mine: {MineGhosts} ghosts' places, {gone} trees taken from before its mouth");
                 }
                 if (p.Id == "caves" || p.Id == "ruins")
                 {
@@ -462,6 +474,174 @@ namespace Gladiator.Arena
             Mark("alpha", 3f, 0.2f, 56f);
             Mark("hunter_body", -3.2f, 0.15f, 51f);
             Things.Add(new Ch1Thing { Kind = "body", Where = where, Pos = W(-3.2f, 0f, 51f) });
+        }
+
+        // ------------------------------------------------------------------ the old silver mine
+        /// <summary>The mine's mouth at the foot of the western hills: a gallery shored with timber, boarded up and half
+        /// torn open, the rails coming out of it, an overturned cart. Built facing north (one comes to it from the north).</summary>
+        static void MineMouth()
+        {
+            float y = G(0f, 0f);
+            Color black = new Color(0.03f, 0.028f, 0.026f), rail = new Color(0.3f, 0.25f, 0.2f);
+            // the black of the gallery between two posts and a beam
+            Box(dark, 0f, y + 1.6f, 2f, 3.4f, 3.2f, 2.2f, black, 0f, false);
+            PS2Spawn.BoxCollider(cols, W(0f, y + 2f, 3.8f), new Vector3(4.6f, 4.4f, 1.2f), Q());
+            foreach (float s in new[] { -1f, 1f })
+            {
+                Box(wood, s * 1.85f, y + 1.65f, 0.9f, 0.34f, 3.5f, 0.34f, J(Timber * 0.8f));
+                Chapter1Land.RockInto(rocks, W(s * 4.1f, y - 0.8f, 2.6f), 2.4f, 6f, R(0f, 360f), rng.Next(), 0.8f);
+                Chapter1Land.RockInto(rocks, W(s * 8f, G(s * 8f, 5f) - 1f, 5f), 4.6f, 8.5f, R(0f, 360f), rng.Next(), 0.86f);
+                Chapter1Land.RockInto(rocks, W(s * 13f, G(s * 13f, 9f) - 1.2f, 9f), 5.5f, 7f, R(0f, 360f), rng.Next(), 0.9f);
+                PS2Spawn.BoxCollider(cols, W(s * 4.6f, y + 2.5f, 3f), new Vector3(4f, 5f, 4.4f), Q());
+                PS2Spawn.BoxCollider(cols, W(s * 9.5f, y + 3f, 7f), new Vector3(7f, 6f, 8f), Q());
+            }
+            Box(wood, 0f, y + 3.5f, 0.9f, 4.6f, 0.38f, 0.42f, J(Timber * 0.75f));
+            // the hill the gallery goes into: rock over the mouth and behind it
+            Chapter1Land.RockInto(rocks, W(0f, y + 2.2f, 7.5f), 4.6f, 7f, R(0f, 360f), rng.Next(), 0.82f);
+            Chapter1Land.RockInto(rocks, W(0f, y - 1f, 13f), 9f, 10f, R(0f, 360f), rng.Next(), 0.88f);
+            PS2Spawn.BoxCollider(cols, W(0f, y + 3f, 11f), new Vector3(14f, 6f, 10f), Q());
+            // rotten boards across it, half torn away
+            Box(wood, -0.7f, y + 1.1f, 0.72f, 1.7f, 0.24f, 0.07f, J(Timber * 0.6f), 0f, false, 0f, 24f);
+            Box(wood, 0.9f, y + 2.4f, 0.72f, 1.5f, 0.22f, 0.07f, J(Timber * 0.6f), 0f, false, 0f, -17f);
+            Box(wood, 1.4f, G(1.4f, -0.8f) + 0.05f, -0.8f, 1.6f, 0.07f, 0.24f, J(Timber * 0.6f), 30f, false);
+            // the rails coming out of it, their sleepers, an overturned cart, the spoil heap
+            foreach (float s in new[] { -1f, 1f }) Box(stone, s * 0.55f, G(s * 0.55f, -2.5f) + 0.06f, -2.5f, 0.09f, 0.09f, 7f, rail, 0f, false);
+            for (int k = 0; k < 7; k++) Box(wood, 0f, G(0f, 0.5f - k) + 0.03f, 0.5f - k, 1.5f, 0.07f, 0.2f, J(Timber * 0.7f), 0f, false);
+            Box(wood, 3.7f, G(3.7f, -3.4f) + 0.5f, -3.4f, 1.3f, 0.8f, 1.9f, J(Timber * 0.7f), 30f, true, 0f, 80f);
+            Chapter1Land.RockInto(rocks, W(-5.5f, G(-5.5f, -4f) - 0.4f, -4f), 2.4f, 1.6f, R(0f, 360f), rng.Next(), 0.7f);
+            Mark("mine", 0f, 0f, 0f);
+            Mark("mine_door", 0f, y, 1.6f);
+            Mark("mine_out", 0f, y + 0.2f, -3.4f);
+        }
+
+        public const int MineN = 7;
+        public const float MineCell = 6.5f;
+        /// <summary>How many ghosts' places the galleries have (the tests).</summary>
+        public static int MineGhosts { get; private set; }
+        /// <summary>The galleries' maze: open[i, j, 0] east of cell (i, j), open[i, j, 1] north of it.</summary>
+        public static bool[,,] MineOpen;
+        static float MineX(int i) => (i - (MineN - 1) * 0.5f) * MineCell;
+        static float MineZ(int j) => 6f + (j + 0.5f) * MineCell;
+        /// <summary>The middle of a gallery cell, in the world (the tests walk it).</summary>
+        public static Vector3 MineCellAt(int i, int j) => Marks.TryGetValue("mine_origin", out var m) ? m + new Vector3(MineX(i), 0.2f, MineZ(j)) : Vector3.zero;
+
+        /// <summary>The galleries under the ground: a maze of shored tunnels, seven by seven, from the way in (south west)
+        /// to a crack up to the open air at the far end (north east), past the wall; dead ends with the miners' ghosts,
+        /// their lost lamps, two chests.</summary>
+        static void MineInside()
+        {
+            int N = MineN; float S = MineCell, T = 1.2f, H = 4.2f;
+            Color rk = new Color(0.34f, 0.29f, 0.24f), fl = new Color(0.26f, 0.22f, 0.18f), bone = new Color(0.86f, 0.83f, 0.74f);
+            float X(int i) => MineX(i); float Z(int j) => MineZ(j);
+            // the maze: a walk that turns back on itself (always the same), and a few walls more knocked through
+            var mr = new System.Random(7101);
+            var open = new bool[N, N, 2];
+            var seen = new bool[N, N];
+            var stack = new Stack<(int, int)>();
+            stack.Push((0, 0)); seen[0, 0] = true;
+            while (stack.Count > 0)
+            {
+                var (ci, cj) = stack.Peek();
+                var next = new List<(int, int)>();
+                if (ci + 1 < N && !seen[ci + 1, cj]) next.Add((ci + 1, cj));
+                if (ci - 1 >= 0 && !seen[ci - 1, cj]) next.Add((ci - 1, cj));
+                if (cj + 1 < N && !seen[ci, cj + 1]) next.Add((ci, cj + 1));
+                if (cj - 1 >= 0 && !seen[ci, cj - 1]) next.Add((ci, cj - 1));
+                if (next.Count == 0) { stack.Pop(); continue; }
+                var (ni, nj) = next[mr.Next(next.Count)];
+                if (ni != ci) open[Mathf.Min(ci, ni), cj, 0] = true; else open[ci, Mathf.Min(cj, nj), 1] = true;
+                seen[ni, nj] = true;
+                stack.Push((ni, nj));
+            }
+            for (int k = 0; k < 5; k++) { int i = mr.Next(N - 1), j = mr.Next(N - 1); open[i, j, mr.Next(2)] = true; }
+            MineOpen = open;
+            // how far each cell is from the way in, by the galleries
+            var dist = new int[N, N];
+            for (int i = 0; i < N; i++) for (int j = 0; j < N; j++) dist[i, j] = -1;
+            var q = new Queue<(int, int)>(); q.Enqueue((0, 0)); dist[0, 0] = 0;
+            while (q.Count > 0)
+            {
+                var (ci, cj) = q.Dequeue();
+                void Try(int ni, int nj, bool ok) { if (ok && ni >= 0 && nj >= 0 && ni < N && nj < N && dist[ni, nj] < 0) { dist[ni, nj] = dist[ci, cj] + 1; q.Enqueue((ni, nj)); } }
+                Try(ci + 1, cj, ci + 1 < N && open[ci, cj, 0]); Try(ci - 1, cj, ci > 0 && open[ci - 1, cj, 0]);
+                Try(ci, cj + 1, cj + 1 < N && open[ci, cj, 1]); Try(ci, cj - 1, cj > 0 && open[ci, cj - 1, 1]);
+            }
+            int Ways(int i, int j) => (i + 1 < N && open[i, j, 0] ? 1 : 0) + (i > 0 && open[i - 1, j, 0] ? 1 : 0) + (j + 1 < N && open[i, j, 1] ? 1 : 0) + (j > 0 && open[i, j - 1, 1] ? 1 : 0);
+            // floor and roof over all of it (the way in and the way out too)
+            Box(dark, 0f, -0.5f, 31f, N * S + 6f, 1f, 70f, J(fl));
+            Box(dark, 0f, H + 0.5f, 31f, N * S + 6f, 1f, 70f, J(fl * 0.8f));
+            void Rock(float x, float z, float sx, float sz) { Box(rocks, x, H * 0.5f, z, sx, H, sz, J(rk, 0.14f)); if (sx * sz > 6f) for (int b = 0; b < 2; b++) Box(rocks, x + R(-sx * 0.4f, sx * 0.4f), R(0.6f, H - 0.6f), z + R(-sz * 0.4f, sz * 0.4f), Mathf.Min(sx, 1.6f) + 0.5f, R(0.8f, 1.6f), Mathf.Min(sz, 1.6f) + 0.5f, J(rk * 0.9f, 0.15f), R(0f, 90f), false, R(-15f, 15f), R(-15f, 15f)); }
+            // the walls between the cells, and round them all (the way in south of the first, the way out north of the last)
+            for (int i = 0; i < N; i++)
+                for (int j = 0; j < N; j++)
+                {
+                    if (i + 1 < N && !open[i, j, 0]) Rock(X(i) + S * 0.5f, Z(j), T, S + T);
+                    if (j + 1 < N && !open[i, j, 1]) Rock(X(i), Z(j) + S * 0.5f, S + T, T);
+                }
+            for (int j = 0; j < N; j++) { Rock(X(0) - S * 0.5f, Z(j), T, S + T); Rock(X(N - 1) + S * 0.5f, Z(j), T, S + T); }
+            for (int i = 0; i < N; i++) { if (i != 0) Rock(X(i), Z(0) - S * 0.5f, S + T, T); if (i != N - 1) Rock(X(i), Z(N - 1) + S * 0.5f, S + T, T); }
+            // the way in: a short gallery from the stair up to the light
+            float zi = Z(0) - S * 0.5f, xa = X(0);
+            Rock(xa - 2.4f, zi * 0.5f, T, zi + T); Rock(xa + 2.4f, zi * 0.5f, T, zi + T); Rock(xa, -0.6f, 6f, T);
+            for (int k = 0; k < 4; k++) { float h = (k + 1) * 0.25f; Box(stone, xa, h * 0.5f, 0.35f + k * 0.4f, 3.4f, h, 0.4f, J(rk * 1.1f)); }
+            Lamp(xa, 2.6f, 1.2f, new Color(0.65f, 0.72f, 0.9f), 8f, 1f); // the day at the top of the stair
+            Torch(xa - 1.75f, 2.2f, 4.2f, 90f);
+            // the way out: a gallery north from the last cell, and the crack up to the open air (the moon through it)
+            float zo = Z(N - 1) + S * 0.5f, xb = X(N - 1);
+            Rock(xb - 2.4f, zo + 4.5f, T, 9f + T); Rock(xb + 2.4f, zo + 4.5f, T, 9f + T); Rock(xb, zo + 9.6f, 6f, T);
+            for (int k = 0; k < 6; k++) Box(stone, xb + (k % 2 == 0 ? -0.8f : 0.7f), 0.3f + k * 0.55f, zo + 8.2f - k * 0.15f, 1.6f, 0.6f, 1.2f, J(rk * 1.25f), k * 23f, false, -10f, 0f);
+            Box(dark, xb, H + 0.2f, zo + 7.8f, 1.6f, 0.6f, 2.4f, new Color(0.55f, 0.62f, 0.8f), 0f, false); // the crack: night sky
+            Lamp(xb, H - 0.4f, zo + 7.4f, new Color(0.55f, 0.65f, 1f), 11f, 1.5f);
+            Mark("mine_end", xb, 0.2f, zo + 6f);
+            // the timber that shores it up: a frame at every opening between two cells
+            for (int i = 0; i < N; i++)
+                for (int j = 0; j < N; j++)
+                {
+                    if (i + 1 < N && open[i, j, 0] && (i + j) % 2 == 0)
+                    {
+                        float x = X(i) + S * 0.5f;
+                        foreach (float s in new[] { -1f, 1f }) Box(wood, x, H * 0.5f, Z(j) + s * (S - T) * 0.5f, 0.3f, H, 0.3f, J(Timber * 0.7f), 0f, false);
+                        Box(wood, x, H - 0.25f, Z(j), 0.32f, 0.32f, S - T + 0.4f, J(Timber * 0.65f), 0f, false);
+                    }
+                    if (j + 1 < N && open[i, j, 1] && (i + j) % 2 == 1)
+                    {
+                        float z = Z(j) + S * 0.5f;
+                        foreach (float s in new[] { -1f, 1f }) Box(wood, X(i) + s * (S - T) * 0.5f, H * 0.5f, z, 0.3f, H, 0.3f, J(Timber * 0.7f), 0f, false);
+                        Box(wood, X(i), H - 0.25f, z, S - T + 0.4f, 0.32f, 0.32f, J(Timber * 0.65f), 0f, false);
+                    }
+                }
+            // the dead ends and the far cells: who died there, and what they left
+            var ends = new List<(int i, int j)>();
+            for (int i = 0; i < N; i++) for (int j = 0; j < N; j++) if (dist[i, j] >= 3 && !(i == N - 1 && j == N - 1)) ends.Add((i, j));
+            ends.Sort((a, b) => { int ka = (Ways(a.i, a.j) == 1 ? 100 : 0) + dist[a.i, a.j], kb = (Ways(b.i, b.j) == 1 ? 100 : 0) + dist[b.i, b.j]; return kb.CompareTo(ka); });
+            var ghosts = new List<(int i, int j)>();
+            foreach (var c in ends)
+            {
+                bool near = false;
+                foreach (var g in ghosts) if (Mathf.Abs(g.i - c.i) + Mathf.Abs(g.j - c.j) < 2) near = true;
+                if (near) continue;
+                ghosts.Add(c);
+                if (ghosts.Count >= 9) break;
+            }
+            MineGhosts = ghosts.Count;
+            int chests = 0, lamps = 0;
+            for (int k = 0; k < ghosts.Count; k++)
+            {
+                var (gi, gj) = ghosts[k];
+                Mark("mghost" + k, X(gi), 0.2f, Z(gj));
+                bool deadEnd = Ways(gi, gj) == 1;
+                // the miners' bones, their picks, the rubble of the fall
+                for (int b = 0; b < 4; b++) Box(plaster, X(gi) + R(-2f, 2f), 0.06f, Z(gj) + R(-2f, 2f), R(0.3f, 0.7f), 0.09f, 0.09f, bone, R(0f, 180f), false);
+                Box(wood, X(gi) + R(-1.5f, 1.5f), 0.08f, Z(gj) + R(-1.5f, 1.5f), 0.08f, 0.08f, 1.1f, J(Timber), R(0f, 180f), false);
+                if (deadEnd && chests < 2 && k % 2 == 0) { Chest(X(gi) + 1.6f, 0f, Z(gj) + 1.6f, R(0f, 360f)); chests++; }
+                if (lamps < 6 && k % 3 != 2) { Lamp(X(gi), 2.4f, Z(gj), new Color(0.5f, 0.72f, 1f), 9f, 1.1f, true); Box(plaster, X(gi), 2.5f, Z(gj), 0.2f, 0.25f, 0.2f, new Color(0.6f, 0.8f, 1f), 0f, false); lamps++; }
+            }
+            for (int k = 0; k < 18; k++) { int i = mr.Next(N), j = mr.Next(N); float s = R(0.4f, 1.1f); Box(stone, X(i) + R(-2.2f, 2.2f), s * 0.3f, Z(j) + R(-2.2f, 2.2f), s * 1.2f, s * 0.6f, s, J(rk * 1.2f, 0.15f), R(0f, 360f), false, R(-12f, 12f), R(-12f, 12f)); }
+            // a broken cart on the rails of the first galleries
+            Box(wood, X(1), 0.45f, Z(0) + 0.6f, 1.2f, 0.75f, 1.7f, J(Timber * 0.7f), 90f, true, 0f, 12f);
+            Mark("mine_exit", xa, 0.9f, 0.9f);
+            Mark("mine_in", xa, 0.2f, 3.6f);
+            Mark("mine_origin", 0f, 0f, 0f);
         }
 
         /// <summary>The fort's crypt under the ruins: a first room (the stair), a passage, a second room with the tomb.</summary>

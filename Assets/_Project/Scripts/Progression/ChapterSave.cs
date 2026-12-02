@@ -44,6 +44,7 @@ namespace Gladiator.Progression
         public class Ch2
         {
             public string Way = "cart";
+            public bool Villager;
             public List<string> Facts = new List<string>();
             public List<string> Found = new List<string>();
             public int Day = 1;

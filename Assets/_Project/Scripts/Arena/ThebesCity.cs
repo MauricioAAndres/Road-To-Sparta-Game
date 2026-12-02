@@ -465,6 +465,13 @@ namespace Gladiator.Arena
             Vector3 bp = W(by - 8f, Mathf.Max(0.1f, G(by - 8f, 230f)) + 0.35f, 230f);
             Box(k.Wood, bp, new Vector3(1.7f, 0.7f, 5.6f), 20f, J(Timber * 0.9f));
             Box(k.Wood, bp + Vector3.up * 0.4f, new Vector3(1.9f, 0.15f, 5.8f), 20f, J(Timber * 1.1f));
+            // the old mine's way out: a crack between boulders in the fields west of the gate
+            const float mx = 330f, my = 112f;
+            float mg = G(mx, my);
+            foreach (var (dx, dy, s) in new[] { (-3.2f, 1.5f, 3.4f), (3f, 1.8f, 3f), (0f, 3.6f, 4.2f), (-1.5f, -1.2f, 1.6f) })
+                Box(k.Stone, W(mx + dx, G(mx + dx, my + dy) + s * 0.35f, my + dy), new Vector3(s * 1.3f, s * 0.9f, s), dx * 13f, J(new Color(0.5f, 0.47f, 0.42f), 0.1f));
+            Box(k.Dark, W(mx, mg + 0.5f, my + 1.6f), new Vector3(1.4f, 1.2f, 0.6f), 0f, new Color(0.03f, 0.03f, 0.03f));
+            Mark("arrive_mine", mx + 1f, my - 4f, 0.2f, Vector3.right);
         }
 
         static void Steps()

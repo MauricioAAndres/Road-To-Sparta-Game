@@ -29,16 +29,18 @@ namespace Gladiator.Arena
         public static readonly Quest[] All =
         {
             new Quest { Id = "main", Title = "EL CAMINO A TEBAS", Given = "q_main",
-                Steps = new[] { "REUNETE CON PANTITES EN SU CAMPAMENTO, ANTE LAS PUERTAS DE BEOCIA (LA X ROJA DEL MAPA)", "CONSIGUE ROPA QUE NO SEA ESPARTANA Y UNA FORMA DE CRUZAR LA MURALLA (UNA BARCA, UN CARRO O LA REJA DEL RIO)", "VUELVE CON PANTITES Y CRUZA LA MURALLA DE BEOCIA: ELLOS ESPERARAN FUERA TU SOGA" },
-                Facts = new[] { "main_met", "main_ready", "wall_crossed" }, Where = new[] { "msgcamp", null, "msgcamp" }, Ordered = true },
+                Steps = new[] { "REUNETE CON PANTITES EN SU CAMPAMENTO, ANTE LAS PUERTAS DE BEOCIA (LA X ROJA DEL MAPA)", "CONSIGUE ROPA DE MERCENARIO O DE ALDEANO PARA TI Y LOS CUATRO (KLEANDROS Y SUS MERCENARIOS, O LA GENTE DE LA ALDEA)", "LLEVALE LA ROPA A PANTITES Y SUS HOPLITAS", "BUSCA UNA FORMA DE CRUZAR LA MURALLA: LOS PESCADORES, LA ALDEA, LOS MERCENARIOS... O ALGO MAS ESCONDIDO", "CRUZA LA MURALLA DE BEOCIA: PANTITES Y LOS SUYOS ESPERARAN FUERA TU SOGA" },
+                Facts = new[] { "main_met", "clothes_got", "clothes_given", "way_found", "wall_crossed" }, Where = new[] { "msgcamp", null, "msgcamp", null, null }, Ordered = true },
             new Quest { Id = "friend", Title = "UN AMIGO EN EL PUERTO", Given = "q_friend",
                 Steps = new[] { "VE AL PUERTO PESQUERO A VER A EUMEO, EL VIEJO AMIGO DE AGIS" }, Facts = new[] { "q_port" }, Where = new[] { "port" } },
             new Quest { Id = "mercs", Title = "LA DEUDA DE LOS MERCENARIOS", Given = "q_mercs",
                 Steps = new[] { "AYUDA A LOS MERCENARIOS QUE PELEAN CON LOS PERSAS JUNTO AL CAMINO DEL CENTRO", "VUELVE CON KLEANDROS, EN SU CAMPAMENTO DE LAS COLINAS" },
-                Facts = new[] { "skirm0_mercs", "disguise" }, Where = new[] { "skirm0", "mcamp2" }, Ordered = true, Kill = new[] { 30f, 0f } },
+                Facts = new[] { "skirm0_mercs", "mercs_paid" }, Where = new[] { "skirm0", "mcamp2" }, Kill = new[] { 30f, 0f } },
             new Quest { Id = "naphtha", Title = "FUEGO PERSA", Given = "q_naphtha",
-                Steps = new[] { "ROBA LAS VASIJAS DE NAFTA DEL GRAN CAMPAMENTO PERSA, EN LAS COLINAS DEL ESTE", "QUEMA CON LA NAFTA LA REJA DEL RIO, BAJO LA MURALLA" },
-                Facts = new[] { "naphtha", "way_grate" }, Where = new[] { "naphtha", "wall_grate0" }, Ordered = true, Kill = new[] { 60f, 0f } },
+                Steps = new[] { "ROBA LAS VASIJAS DE NAFTA DEL GRAN CAMPAMENTO PERSA, EN LAS COLINAS DEL ESTE", "LLEVALE LA NAFTA A KLEANDROS: EL SABE COMO USARLA", "PON LAS VASIJAS DE NAFTA EN LA REJA DEL RIO, BAJO LA MURALLA", "GOLPEA LAS VASIJAS CON TU ARMA PARA PRENDER LA NAFTA" },
+                Facts = new[] { "naphtha", "naphtha_taught", "naphtha_placed", "way_grate" }, Where = new[] { "naphtha", "mcamp2", "wall_grate0", "wall_grate0" }, Ordered = true, Kill = new[] { 60f, 0f, 0f, 0f } },
+            new Quest { Id = "mine", Title = "LA MINA ABANDONADA", Given = "mine_found",
+                Steps = new[] { "ATRAVIESA LAS GALERIAS DE LA MINA HASTA SU SALIDA, AL OTRO LADO DE LA MURALLA" }, Facts = new[] { "way_mine" }, Where = new[] { "mine" } },
             new Quest { Id = "ruins", Title = "LA ESPADA PERDIDA DE MICENAS", Given = "q_ruins",
                 Steps = new[] { "VE A LAS RUINAS DE LA FORTALEZA MICENICA, AL OESTE", "BUSCA ENTRE LAS RUINAS LA ENTRADA AL FUERTE" },
                 Facts = new[] { "ruins_seen", "crypt_found" }, Where = new[] { "ruins", "crypt_door" } },
@@ -89,7 +91,8 @@ namespace Gladiator.Arena
             Gladiator.Combat.Pack.QuestSource = () =>
             {
                 var l = new List<KeyValuePair<string, string>>();
-                if (c.Has("naphtha") && !c.Has("way_grate")) l.Add(new KeyValuePair<string, string>("Vasijas de nafta", "Fuego persa robado del gran campamento. Con esto se quema la reja del rio."));
+                if (c.Has("naphtha") && !c.Has("naphtha_placed") && !c.Has("way_grate")) l.Add(new KeyValuePair<string, string>("Vasijas de nafta", c.Has("naphtha_taught") ? "Fuego persa. Kleandros te enseno: contra los barrotes de la reja del rio, y un golpe con el arma." : "Fuego persa robado del gran campamento. Kleandros sabe como usarla."));
+                if (c.Has("clothes_got") && !c.Has("clothes_given")) l.Add(new KeyValuePair<string, string>("Fardo de ropa", "Ropa " + (c.Has("disguise") ? "de mercenario" : "de aldeano") + " para Pantites y sus tres hoplitas. Llevasela a su campamento, ante las puertas."));
                 return l;
             };
             return c;
@@ -111,6 +114,9 @@ namespace Gladiator.Arena
         {
             if (saved == null) return;
             foreach (var f in saved) if (!string.IsNullOrEmpty(f)) facts.Add(f);
+            // (a game saved before these facts existed)
+            if (facts.Contains("disguise") || facts.Contains("disguise_v")) facts.Add("clothes_got");
+            foreach (var w in new[] { "way_boat", "way_cart", "way_grate", "way_mine" }) if (facts.Contains(w)) facts.Add("way_found");
             Completed = 0;
             foreach (var q in All) { stage[q.Id] = Compute(q, facts); if (stage[q.Id] >= q.Steps.Length) Completed++; }
             Tracked = FirstActive();
@@ -140,8 +146,18 @@ namespace Gladiator.Arena
             // Kleandros's clothes: into the backpack (to put on with I, before the wall)
             if (fact == "disguise" && Gladiator.Combat.Pack.Wearing != "ropa_mercenario" && !Gladiator.Combat.Pack.Items.Contains("c:ropa_mercenario"))
                 Gladiator.Combat.Pack.Items.Add("c:ropa_mercenario"); // it is given whatever the weight: the quest needs it
+            if (fact == "disguise_v" && Gladiator.Combat.Pack.Wearing != "ropa_aldeano" && !Gladiator.Combat.Pack.Items.Contains("c:ropa_aldeano"))
+                Gladiator.Combat.Pack.Items.Add("c:ropa_aldeano");
             if (tell) Net?.Send("C1Q", fact);
             Refresh();
+            Follows(fact);
+        }
+
+        /// <summary>What a fact brings with it: clothes got (of either kind), a way over the wall found (of any kind).</summary>
+        void Follows(string fact)
+        {
+            if (fact == "disguise" || fact == "disguise_v") Set("clothes_got");
+            if (fact.StartsWith("way_") && fact != "way_found") Set("way_found");
         }
 
         /// <summary>The quests again after the facts changed: new ones, steps done, quests finished.</summary>
@@ -293,7 +309,7 @@ namespace Gladiator.Arena
         string TargetName()
         {
             var q = ById(Tracked); int s = Stage(Tracked);
-            switch (q.Where[s]) { case "ruins": return "RUINAS"; case "crypt_door": return "FUERTE"; case "tomb": case "lord": return "TUMBA"; case "altar": return "ALTAR"; case "hunter_body": return "LISIAS"; case "bandits": return "BANDIDOS"; case "refugees": return "REFUGIADOS"; case "nicias": return "NICIAS"; case "msgcamp": return "PANTITES"; case "skirm0": return "MERCENARIOS"; case "mcamp2": return "KLEANDROS"; case "rope_spot": return "LA SOGA"; case "naphtha": return "NAFTA"; case "wall_grate0": return "LA REJA"; case "village": return "ALDEA"; case "hunters": return "CAZADORES"; case "port": return "PUERTO"; case "port_elder": return "EUMEO"; case "statue_loot": return "ESTATUA"; case "artemis_pedestal": return "SANTUARIO"; case "priestess": return "SACERDOTISA"; }
+            switch (q.Where[s]) { case "ruins": return "RUINAS"; case "crypt_door": return "FUERTE"; case "tomb": case "lord": return "TUMBA"; case "altar": return "ALTAR"; case "hunter_body": return "LISIAS"; case "bandits": return "BANDIDOS"; case "refugees": return "REFUGIADOS"; case "nicias": return "NICIAS"; case "msgcamp": return "PANTITES"; case "skirm0": return "MERCENARIOS"; case "mcamp2": return "KLEANDROS"; case "rope_spot": return "LA SOGA"; case "naphtha": return "NAFTA"; case "wall_grate0": return "LA REJA"; case "mine": return "LA MINA"; case "village": return "ALDEA"; case "hunters": return "CAZADORES"; case "port": return "PUERTO"; case "port_elder": return "EUMEO"; case "statue_loot": return "ESTATUA"; case "artemis_pedestal": return "SANTUARIO"; case "priestess": return "SACERDOTISA"; }
             return "";
         }
 
@@ -337,13 +353,20 @@ namespace Gladiator.Arena
                     Set("q_port");
                 }
             }
+            // the old mine by the wall (a secret: nobody sends one there)
+            if (above && !Has("mine_found") && M.TryGetValue("mine", out var mn) && Flat(p, mn) < 16f)
+            {
+                hud?.Dialogue?.Say("UNA MINA ABANDONADA", "TABLAS PODRIDAS TAPAN LA BOCA DE UNA GALERIA. SALE UN AIRE FRIO, Y DESDE MUY ADENTRO LLEGA UN LAMENTO. LAS GALERIAS VAN HACIA EL SUR... HACIA EL OTRO LADO DE LA MURALLA.", 6f);
+                Set("mine_found");
+            }
             if (Chapter1Foes.Inside == "crypt") Set("crypt_in");
             if (Chapter1Foes.Inside == "cave") Set("cave_in");
+            if (Chapter1Foes.Inside == "mine") Set("mine_found");
         }
 
         void OnNet(int from, string type, string payload)
         {
-            if (type == "C1Q") { if (facts.Add(payload)) { Debug.Log($"[CH1] quest fact (from {from}): {payload}"); Refresh(); } }
+            if (type == "C1Q") { if (facts.Add(payload)) { Debug.Log($"[CH1] quest fact (from {from}): {payload}"); Refresh(); Follows(payload); } }
             else if (type == "C1QS")
             {
                 bool any = false;

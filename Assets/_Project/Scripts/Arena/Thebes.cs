@@ -20,9 +20,11 @@ namespace Gladiator.Arena
     public static class Thebes
     {
         public static bool Active;
-        /// <summary>How they came over the wall: "cart", "grate" or "boat".</summary>
+        /// <summary>How they came over the wall: "cart", "grate", "boat" or "mine".</summary>
         public static string Way = "cart";
-        public static readonly string[] Ways = { "cart", "grate", "boat" };
+        public static readonly string[] Ways = { "cart", "grate", "boat", "mine" };
+        /// <summary>In villagers' clothes (the village's), not in the mercenaries'.</summary>
+        public static bool Villager;
         public static int Day = 1;
         public static float Hour = ArriveHour;
         public const float ArriveHour = 22f;
@@ -35,7 +37,9 @@ namespace Gladiator.Arena
         public static ThebesDirector Director => ThebesDirector.Instance;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { Active = false; Day = 1; Hour = ArriveHour; Way = "cart"; Resume = false; }
+        static void ResetStatics() { Active = false; Day = 1; Hour = ArriveHour; Way = "cart"; Resume = false; Villager = false; }
+        /// <summary>The clothes over the wall, as the inventory calls them.</summary>
+        public static string Cloth => Villager ? "ropa_aldeano" : "ropa_mercenario";
 
         public static void Advance(float hours) { Hour += hours; while (Hour >= 24f) { Hour -= 24f; Day++; } }
         public static void SetClock(double c) { Day = (int)(c / 24.0); Hour = (float)(c - Day * 24.0); }
@@ -55,6 +59,7 @@ namespace Gladiator.Arena
         public static void Continue()
         {
             var s = ChapterSave.LoadChapter2();
+            if (s != null) Villager = s.Villager;
             StartOffline(s != null ? s.Way : "cart", s != null);
         }
 
@@ -76,13 +81,17 @@ namespace Gladiator.Arena
             Physics.SyncTransforms();
         }
 
-        /// <summary>The clothes over the wall: a grey cloak and a patched tunic, bare-headed (a sellsword, not a Spartan).</summary>
-        public static Gladiator.Character.CharacterAppearance Disguise(Gladiator.Character.CharacterAppearance own, Color? tint = null)
+        /// <summary>The clothes over the wall: a grey cloak and a patched tunic, bare-headed (a sellsword, not a Spartan); or
+        /// the village's undyed wool (a farmer going to market).</summary>
+        public static Gladiator.Character.CharacterAppearance Disguise(Gladiator.Character.CharacterAppearance own, Color? tint = null) => DisguiseAs(own, Villager, tint);
+
+        public static Gladiator.Character.CharacterAppearance DisguiseAs(Gladiator.Character.CharacterAppearance own, bool villager, Color? tint = null)
         {
             var a = JsonUtility.FromJson<Gladiator.Character.CharacterAppearance>(JsonUtility.ToJson(own));
             a.Name = own.Name;
-            a.Outfit = 1; a.Shirt = 2; a.Pants = 0;
-            a.ClothOverride = tint.HasValue ? Color.Lerp(new Color(0.4f, 0.38f, 0.35f), tint.Value, 0.25f) : new Color(0.4f, 0.38f, 0.35f);
+            a.Outfit = 1; a.Shirt = villager ? 1 : 2; a.Pants = 0;
+            Color c = villager ? new Color(0.66f, 0.58f, 0.44f) : new Color(0.4f, 0.38f, 0.35f);
+            a.ClothOverride = tint.HasValue ? Color.Lerp(c, tint.Value, 0.25f) : c;
             a.Helmet = false; a.NoCrest = true;
             return a;
         }
@@ -150,7 +159,7 @@ namespace Gladiator.Arena
                     if (s.Pack != null && s.Pack.Count > 0)
                     {
                         Gladiator.Combat.Pack.Restore(s.Pack);
-                        if (Gladiator.Combat.Pack.Wearing != "ropa_mercenario") Gladiator.Combat.Pack.WearClothes(p, Gladiator.Combat.Pack.Wearing);
+                        if (Gladiator.Combat.Pack.Wearing != Thebes.Cloth) Gladiator.Combat.Pack.WearClothes(p, Gladiator.Combat.Pack.Wearing);
                     }
                     Debug.Log($"[TEB] on from the save: {facts.Count} facts, day {s.Day} {Journey.Clock(s.Hour)}");
                 }
@@ -184,10 +193,12 @@ namespace Gladiator.Arena
                 bannerOff = Time.time + 5f;
                 yield break;
             }
-            string sub = Thebes.Way == "boat" ? "TEON OS HA DEJADO EN LA PLAYA, AL SUR DE LA MURALLA"
+            // not chapter II yet: that begins once the four are over the wall too (the rope)
+            string sub = Thebes.Way == "boat" ? "TEON TE HA DEJADO EN LA PLAYA, AL SUR DE LA MURALLA"
                        : Thebes.Way == "grate" ? "HAS PASADO BAJO LA REJA QUEMADA, CON EL AGUA AL PECHO"
+                       : Thebes.Way == "mine" ? "SALES DE LA MINA POR UNA GRIETA ENTRE LAS ROCAS, YA AL SUR DE LA MURALLA"
                        : "BAJAS DEL CARRO DE CLEON, YA AL SUR DE LAS PUERTAS";
-            hud?.ShowBanner("CAPITULO II:  TEBAS", sub, new Color(1f, 0.8f, 0.25f));
+            hud?.ShowBanner("AL OTRO LADO DE LA MURALLA", sub, new Color(0.75f, 0.8f, 1f));
             bannerOff = Time.time + 5.5f;
             yield return new WaitForSeconds(6f);
             if (!Hold) hud?.ShowMessage("PANTITES Y SUS HOPLITAS ESPERAN FUERA DE LA MURALLA", 4f);
@@ -440,11 +451,19 @@ namespace Gladiator.Arena
             yield return new WaitForSeconds(2.4f);
             hud?.HideBanner();
             yield return Fade(0f, 0.8f);
+            // over the wall, the five together: the contact in the city, and chapter II begins
+            yield return Talk("PANTITES", "BIEN HECHO, ESPARTANO. ESCUCHA: EN TEBAS TENEMOS UN CONTACTO, ISMENIAS, EL TABERNERO. EL NOS SACARA DE LA CIUDAD CUANDO LLEGUE EL MOMENTO.");
+            yield return Talk("PANTITES", "NOS ESPERA EN SU TABERNA: NOS HA DEJADO ABIERTA LA POTERNA DEL NORESTE. AGACHADOS, Y LEJOS DE LAS ANTORCHAS.");
+            hud?.ShowBanner("CAPITULO II:  TEBAS", "LLEGAD A LA TABERNA DE ISMENIAS SIN QUE OS VEA LA GUARDIA", new Color(1f, 0.8f, 0.25f));
+            bannerOff = Time.time + 5f;
+            Gladiator.Audio.AudioManager.Flat2D("horn_start", 0.25f);
+            ChapterTwoShown = true;
             if (pc != null) pc.enabled = true;
             InScene = false;
-            Debug.Log("[TEB] the rope: the group is over the wall, following");
-            yield return Talk("PANTITES", "AHORA, A LA CIUDAD. ISMENIAS, EL TABERNERO, NOS HA DEJADO ABIERTA LA POTERNA DEL NORESTE. AGACHADOS, Y LEJOS DE LAS ANTORCHAS.");
+            Debug.Log("[TEB] the rope: the group is over the wall, following; chapter II begins");
         }
+        /// <summary>The "CAPITULO II: TEBAS" title has been shown (the tests).</summary>
+        public bool ChapterTwoShown { get; private set; }
 
         IEnumerator TavernScene()
         {
@@ -543,7 +562,7 @@ namespace Gladiator.Arena
         public void Save()
         {
             if (Net != null && !Net.IsHost) return;
-            var s = new ChapterSave.Ch2 { Way = Thebes.Way, Day = Thebes.Day, Hour = Thebes.Hour };
+            var s = new ChapterSave.Ch2 { Way = Thebes.Way, Villager = Thebes.Villager, Day = Thebes.Day, Hour = Thebes.Hour };
             s.Facts.AddRange(facts);
             s.Found.AddRange(Found);
             s.Pack = Gladiator.Combat.Pack.Save();
