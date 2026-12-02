@@ -41,9 +41,11 @@ namespace Gladiator.Arena
             var c = ChapterSave.LoadChapter1();
             Chapter1Loot.Clear();
             if (c != null && c.HasKit) Supplies.Set(c.Potions, c.Bandages); else Supplies.Reset();
+            Gladiator.Combat.Pack.Restore(c != null ? c.Pack : null); // the backpack (and the clothes on)
             if (c == null) { Debug.Log("[SAVE] chapter I: nothing saved, it starts at the camp"); return; }
             if (c.Artemis) Blessings.GrantArtemis(player);
             if (c.Armor != null && c.Armor.Count > 0) Chapter1Loot.Dress(player, c.Armor);
+            if (Gladiator.Combat.Pack.Wearing != "tunica_espartana") Gladiator.Combat.Pack.WearClothes(player, Gladiator.Combat.Pack.Wearing);
             Chapter1Loot.Restore(Guest ? null : c.Looted, c.Drachmas);
             if (Guest) { Debug.Log($"[SAVE] chapter I: joined another's game: only his own is his (the blessing, {c.Drachmas} drachmas, {c.Armor?.Count ?? 0} pieces of armour)"); return; }
             var Q = Chapter1Quests.Instance;
@@ -92,6 +94,7 @@ namespace Gladiator.Arena
             c.Drachmas = Chapter1Loot.Drachmas;
             c.HasKit = true; c.Potions = Supplies.Potions; c.Bandages = Supplies.Bandages;
             c.Armor = Chapter1Loot.Worn(player);
+            c.Pack = Gladiator.Combat.Pack.Save();
             if (!Guest)
             {
                 var Q = Chapter1Quests.Instance;

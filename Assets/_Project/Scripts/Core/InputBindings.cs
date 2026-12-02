@@ -156,19 +156,22 @@ namespace Gladiator.Core
             return ctl;
         }
 
+        /// <summary>Keys taken by an open panel that does not stop the game (the inventory): the actions do not see them.</summary>
+        public static readonly HashSet<string> Reserved = new HashSet<string>();
+
         public static bool Held(GameAction a)
         {
             Ensure();
-            foreach (var p in kb[(int)a]) { var c = Resolve(p); if (c != null && c.isPressed) return true; }
-            foreach (var p in pad[(int)a]) { var c = Resolve(p); if (c != null && c.isPressed) return true; }
+            foreach (var p in kb[(int)a]) { if (Reserved.Contains(p)) continue; var c = Resolve(p); if (c != null && c.isPressed) return true; }
+            foreach (var p in pad[(int)a]) { if (Reserved.Contains(p)) continue; var c = Resolve(p); if (c != null && c.isPressed) return true; }
             return false;
         }
 
         public static bool Pressed(GameAction a)
         {
             Ensure();
-            foreach (var p in kb[(int)a]) { var c = Resolve(p); if (c != null && c.wasPressedThisFrame) return true; }
-            foreach (var p in pad[(int)a]) { var c = Resolve(p); if (c != null && c.wasPressedThisFrame) return true; }
+            foreach (var p in kb[(int)a]) { if (Reserved.Contains(p)) continue; var c = Resolve(p); if (c != null && c.wasPressedThisFrame) return true; }
+            foreach (var p in pad[(int)a]) { if (Reserved.Contains(p)) continue; var c = Resolve(p); if (c != null && c.wasPressedThisFrame) return true; }
             return false;
         }
 

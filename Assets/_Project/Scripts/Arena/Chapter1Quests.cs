@@ -85,6 +85,13 @@ namespace Gladiator.Arena
             foreach (var q in All) c.stage[q.Id] = -1;
             c.MakeLine();
             if (h != null) { h.InfoExtra = c.Journal; h.InfoAction = c.Next; }
+            // the quest objects carried (the inventory's MISION)
+            Gladiator.Combat.Pack.QuestSource = () =>
+            {
+                var l = new List<KeyValuePair<string, string>>();
+                if (c.Has("naphtha") && !c.Has("way_grate")) l.Add(new KeyValuePair<string, string>("Vasijas de nafta", "Fuego persa robado del gran campamento. Con esto se quema la reja del rio."));
+                return l;
+            };
             return c;
         }
 
@@ -130,6 +137,9 @@ namespace Gladiator.Arena
         {
             if (string.IsNullOrEmpty(fact) || !facts.Add(fact)) return;
             Debug.Log($"[CH1] quest fact: {fact}");
+            // Kleandros's clothes: into the backpack (to put on with I, before the wall)
+            if (fact == "disguise" && Gladiator.Combat.Pack.Wearing != "ropa_mercenario" && !Gladiator.Combat.Pack.Items.Contains("c:ropa_mercenario"))
+                Gladiator.Combat.Pack.Items.Add("c:ropa_mercenario"); // it is given whatever the weight: the quest needs it
             if (tell) Net?.Send("C1Q", fact);
             Refresh();
         }

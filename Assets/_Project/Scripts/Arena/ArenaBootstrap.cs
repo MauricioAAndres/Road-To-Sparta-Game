@@ -213,6 +213,10 @@ namespace Gladiator.Arena
             else Player.Equip(WeaponFactory.Create(WeaponLibrary.Gladius)); // all equal: a gladius, base stats
             var pc = Player.gameObject.AddComponent<PlayerController>();
             pc.AimCamera = cam;
+            // the clothes he starts in (the inventory's ROPA); over the wall of Boeotia, Kleandros's are on him
+            Gladiator.Combat.Pack.Wearing = Thebes.Active ? "ropa_mercenario" : hoplite ? "tunica_espartana" : "propia";
+            if (Thebes.Active) Gladiator.Combat.Pack.Items.Remove("c:ropa_mercenario");
+            if (!Open) Gladiator.Combat.Pack.QuestSource = null;
 
             day0 = day;
             switch (Online ? (EncounterType)(-1) : Open ? (EncounterType)(-3) : Road ? (EncounterType)(-2) : Encounter)

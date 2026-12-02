@@ -68,6 +68,7 @@ namespace Gladiator.UI
             itemsText = MakeText(irt, "", 12, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(10, -206), new Vector2(520, 70), new Color(1f, 0.9f, 0.65f));
             itemsText.verticalOverflow = VerticalWrapMode.Overflow;
             infoRoot.SetActive(false);
+            Inventory = InventoryView.Create(root, this, player); // the I panel: the inventory in words (the game goes on)
             chargeText = MakeText(root, "", 14, TextAnchor.MiddleCenter, new Vector2(0.5f, 0), new Vector2(0, 96), new Vector2(500, 20), new Color(1f, 0.8f, 0.35f));
             // the stamina, a thin yellow bar under the health
             var sFrame = Rect(root, "StaminaFrame", new Color(0.05f, 0.03f, 0.02f));
@@ -194,7 +195,9 @@ namespace Gladiator.UI
         GameObject infoRoot;
         Text itemsText, chargeText, infoHint;
         /// <summary>The Tab panel is open (state, stats, things carried).</summary>
-        public bool InfoShown => infoRoot != null && infoRoot.activeSelf;
+        public bool InfoShown => Inventory != null && Inventory.gameObject.activeSelf;
+        /// <summary>The I panel (the inventory).</summary>
+        public InventoryView Inventory { get; private set; }
 
         /// <summary>Rebuilds the opponents' health bars (waves bring new ones); tighter spacing when there are many.</summary>
         public void ResetEnemies(IList<Fighter> enemies)
@@ -319,12 +322,13 @@ namespace Gladiator.UI
             bool info = (infoOpen || ForceInfo) && !GameInput.Paused;
             // an extra line in the panel and what E does there (the road: camp)
             if (info && InfoAction != null && GameInput.InteractPressed) InfoAction();
-            if (infoRoot != null && infoRoot.activeSelf != info) infoRoot.SetActive(info);
+            if (infoRoot != null && infoRoot.activeSelf) infoRoot.SetActive(false);
+            if (Inventory != null) Inventory.Show(info && !MapOpen);
             if (infoHint != null)
             {
                 string key = InputBindings.Short(GameAction.Info);
                 string mk = InputBindings.Short(GameAction.Map);
-                infoHint.text = info || MapOpen || key == "-" ? "" : "(" + key + ") ESTADO E INVENTARIO" + (MapAvailable && mk != "-" ? "   (" + mk + ") MAPA" : "");
+                infoHint.text = info || MapOpen || key == "-" ? "" : "(" + key + ") INVENTARIO" + (MapAvailable && mk != "-" ? "   (" + mk + ") MAPA" : "");
             }
             if (player != null)
             {

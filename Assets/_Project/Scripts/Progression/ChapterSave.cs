@@ -26,6 +26,8 @@ namespace Gladiator.Progression
             /// <summary>The healing kit carried (HasKit false in older saves: the kit one starts with).</summary>
             public bool HasKit;
             public int Potions, Bandages;
+            /// <summary>The backpack and the clothes on (Gladiator.Combat.Pack.Save).</summary>
+            public List<string> Pack = new List<string>();
             public List<string> Armor = new List<string>();
             public List<string> Looted = new List<string>();
             /// <summary>Where he saved (Esc > GUARDAR PARTIDA, or the bed / the fire he rested at): where he goes on from.</summary>
@@ -47,6 +49,7 @@ namespace Gladiator.Progression
             public int Day = 1;
             public float Hour = 22f;
             public int Saves;
+            public List<string> Pack = new List<string>();
         }
 
         public static bool HasChapter2 => PlayerPrefs.HasKey(Key2);

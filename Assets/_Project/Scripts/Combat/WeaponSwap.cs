@@ -47,6 +47,13 @@ namespace Gladiator.Combat
             return true;
         }
 
+        /// <summary>The spare taken off (to the backpack or the ground): it is gone from him.</summary>
+        public void Clear()
+        {
+            if (Spare != null) Destroy(Spare.gameObject);
+            Spare = null;
+        }
+
         void OnDestroy()
         {
             if (Spare != null && Spare.Holder == fighter) Destroy(Spare.gameObject);

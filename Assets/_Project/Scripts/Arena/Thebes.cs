@@ -131,6 +131,13 @@ namespace Gladiator.Arena
             watch = ThebesWatch.Attach(gameObject, p, GetComponent<ArenaBootstrap>());
             watch.OnFound = (g, who) => { if (!InScene && !Leaving) { Net?.Send("TBSEEN", g.F.DisplayName); StartCoroutine(Reset("¡OS HAN DESCUBIERTO!", g.F.DisplayName.ToUpperInvariant() + " DA LA VOZ DE ALARMA", false)); } };
             ThebesMap.Attach(gameObject, h);
+            // the inventory's MISION: the rope until it is thrown over the wall
+            Gladiator.Combat.Pack.QuestSource = () =>
+            {
+                var l = new List<KeyValuePair<string, string>>();
+                if (!Has("rope")) l.Add(new KeyValuePair<string, string>("Soga", "Una soga larga y fuerte. Desde el adarve, junto a la torre de la escalera, tirasela a Pantites."));
+                return l;
+            };
             // from the save: the facts, the clock; in the tavern with the four at their tables
             if (Thebes.Resume)
             {
@@ -140,6 +147,11 @@ namespace Gladiator.Arena
                     foreach (var f in s.Facts) facts.Add(f);
                     Thebes.Day = s.Day; Thebes.Hour = s.Hour;
                     foreach (var f in s.Found) Found.Add(f);
+                    if (s.Pack != null && s.Pack.Count > 0)
+                    {
+                        Gladiator.Combat.Pack.Restore(s.Pack);
+                        if (Gladiator.Combat.Pack.Wearing != "ropa_mercenario") Gladiator.Combat.Pack.WearClothes(p, Gladiator.Combat.Pack.Wearing);
+                    }
                     Debug.Log($"[TEB] on from the save: {facts.Count} facts, day {s.Day} {Journey.Clock(s.Hour)}");
                 }
             }
@@ -534,6 +546,7 @@ namespace Gladiator.Arena
             var s = new ChapterSave.Ch2 { Way = Thebes.Way, Day = Thebes.Day, Hour = Thebes.Hour };
             s.Facts.AddRange(facts);
             s.Found.AddRange(Found);
+            s.Pack = Gladiator.Combat.Pack.Save();
             ChapterSave.StoreChapter2(s);
             Debug.Log($"[TEB] saved: {facts.Count} facts, day {Thebes.Day} {Journey.Clock(Thebes.Hour)}");
         }

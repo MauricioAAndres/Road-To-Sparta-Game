@@ -157,15 +157,24 @@ namespace Gladiator.Arena
             var cur = p.Armor != null ? p.Armor[a.Slot] : null;
             if (cur != null && Worth(cur) >= Worth(a))
             {
+                // not better than what is on: into the backpack if it fits (I), else sold for half
+                if (Pack.Receive(Pack.KeyOf(a))) return a.Name.ToUpperInvariant() + " (A LA MOCHILA)";
                 int v = Mathf.Max(5, a.Price / 2);
                 coins += v;
-                return a.Name.ToUpperInvariant() + " (YA LLEVAS ALGO MEJOR: " + v + " DRACMAS)";
+                return a.Name.ToUpperInvariant() + " (NO CABE EN LA MOCHILA: " + v + " DRACMAS)";
             }
             var ids = new List<string>();
             if (p.Armor != null) foreach (var x in p.Armor.Pieces) if (x != null && x.Slot != a.Slot) ids.Add(x.Id);
             ids.Add(a.Id);
             Dress(p, ids);
-            return a.Name.ToUpperInvariant() + " (TE LA PONES)";
+            if (Pack.Wearing != "tunica_espartana" && Pack.Wearing != "propia") Pack.WearClothes(p, Pack.Wearing);
+            string off = "";
+            if (cur != null)
+            {
+                if (Pack.Receive(Pack.KeyOf(cur))) off = ", " + cur.Name.ToUpperInvariant() + " A LA MOCHILA";
+                else { int v = Mathf.Max(5, cur.Price / 2); coins += v; off = ", " + cur.Name.ToUpperInvariant() + " VENDIDA: " + v + " DRACMAS"; }
+            }
+            return a.Name.ToUpperInvariant() + " (TE LA PONES" + off + ")";
         }
 
         /// <summary>The body rebuilt with these pieces on.</summary>
