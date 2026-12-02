@@ -174,17 +174,23 @@ namespace Gladiator.Arena
         // beaches: between these lines the land comes down to the water, elsewhere it ends in a cliff
         static readonly float[] Beach = { 190, 268, 638, 668, 722, 742, 150, 168 };
 
-        public class Stream { public float[] Pts; public float[] Level; public List<float[]> Line; }
+        public class Stream { public float[] Pts; public float[] Level; public List<float[]> Line; public bool Upper; } // Upper: the river above the falls (cut after them)
         // from the mountains to the sea, through the side valleys
         public static readonly Stream[] Streams =
         {
             new Stream { Pts = new float[] { FallsX,FallsY, 404,317, 418,323, 432,330, 458,346, 474,366, 500,380, 530,390, 556,388, 585,372, 606,350, 640,340, 668,346, 704,352, 740,348, 772,342, 806,330, 840,322, 870,318, 900,322, 930,318, 960,308, 990,300, 1030,296 } },
             new Stream { Pts = new float[] { 388,470, 404,488, 424,506, 446,516, 470,522, 500,524, 528,528, 556,536, 590,536, 620,534, 652,540, 690,556, 724,556, 760,546, 800,560, 840,580, 880,604, 920,630, 950,648, 980,660, 1010,664 } },
+            // the river above the falls: out of the mountains past the western edge, down its valley to the lip of the fall
+            new Stream { Upper = true, Pts = new float[] { 9,278, 40,280, 70,283, 100,286, 130,289, 160,293, 190,299, 215,304, 240,301, 262,293, 282,282, 300,279, 318,282, 336,290, 352,298, 366,303, 378,308, FallsX + FallsUX0 * LipPx, FallsY + FallsUY0 * LipPx } },
         };
 
         /// <summary>The waterfall the north stream is born from: the pool at its foot (pixels), how far the water falls (metres).
         /// The cliff stands behind it, up the stream (to the west-north-west), a horseshoe of rock round the pool.</summary>
         public const float FallsX = 392f, FallsY = 313f, FallsDrop = 17f;
+        /// <summary>The way up the stream from the pool, as drawn (before it is normalised), and how far up it the lip is (pixels).</summary>
+        const float FallsUX0 = -0.95f, FallsUY0 = -0.31f, LipPx = 2.875f;
+        /// <summary>The grotto behind the fall: its floor (set when the land is made).</summary>
+        public static float GrottoFloor;
         public static float FallsUX = -0.95f, FallsUY = -0.31f;
         /// <summary>The pool's water level (set when the stream is cut).</summary>
         public static float FallsLevel;
@@ -407,8 +413,11 @@ namespace Gladiator.Arena
             for (int k = 0; k < L.RoadDist.Length; k++) { L.RoadDist[k] = 400f; L.TrailDist[k] = 400f; L.StreamDist[k] = 400f; L.HiddenDist[k] = 400f; }
 
             // the streams: their valleys first, their beds
-            foreach (var s in Streams) CutStream(L, s);
+            foreach (var s in Streams) if (!s.Upper) CutStream(L, s);
             Falls(L);
+            // the river above the falls: down its valley to the lip (the cliff and the pool below left as the falls made them)
+            foreach (var s in Streams) if (s.Upper) CutStream(L, s, k => { float px = PX0 + k % W, py = PY0 + k / W, dx = px - FallsX, dy = py - FallsY; return dx * dx + dy * dy < 30f * 30f && dx * FallsUX + dy * FallsUY < 2.5f; });
+            Grotto(L);
             // the level places
             foreach (var p in Places) Flatten(L, p);
             // the caves' mountain over them
@@ -454,6 +463,24 @@ namespace Gladiator.Arena
                     if (across < 2.2f && along > 1f) lip = top - 0.6f + Math.Max(0f, along - 3f) * 0.5f; // the notch, rising gently upstream
                     float want = Lerp(b + 0.6f, lip, rise);
                     L.Height[k] = Math.Max(y, want);
+                }
+        }
+
+        /// <summary>The grotto behind the fall: a ledge from the pool round behind the falling water, and a floor some metres
+        /// into the cliff (the rock over it is built by the places).</summary>
+        static void Grotto(Land L)
+        {
+            float F = FallsLevel + 0.3f;
+            GrottoFloor = F;
+            for (int j = -8; j <= 8; j++)
+                for (int i = -8; i <= 8; i++)
+                {
+                    int gi = (int)(FallsX + i - PX0), gj = (int)(FallsY + j - PY0);
+                    if (gi < 0 || gj < 0 || gi >= W || gj >= H) continue;
+                    float along = i * FallsUX + j * FallsUY, across = Math.Abs(-i * FallsUY + j * FallsUX);
+                    if (across > 1.6f || along < 1.5f || along > 4.8f) continue;
+                    int k = gj * W + gi;
+                    L.Height[k] = Math.Min(L.Height[k], along < 2.85f ? F : F - 0.5f);
                 }
         }
 
@@ -586,7 +613,7 @@ namespace Gladiator.Arena
         }
         static float Step(List<float[]> l, int i) => (float)Math.Sqrt(Sq(l[i][0] - l[i - 1][0]) + Sq(l[i][1] - l[i - 1][1]));
 
-        static void CutStream(Land L, Stream s)
+        static void CutStream(Land L, Stream s, Func<int, bool> skip = null)
         {
             var line = s.Line = Line(s.Pts);
             int n = line.Count;
@@ -597,6 +624,7 @@ namespace Gladiator.Arena
             for (int i = 0; i < n; i++) y[i] = Math.Max(y[i], 0.05f - i * 0.0001f);
             Splat(line, 18f, (k, d, who) =>
             {
+                if (skip != null && skip(k)) return;
                 if (L.Height[k] < 0f) return;
                 float bed = y[who] - 0.7f;
                 float w = d < 1.2f ? 0f : Smooth(1.2f, 15f, d);
@@ -646,7 +674,7 @@ namespace Gladiator.Arena
                     if (clear < w + 8f) { float s = Math.Max(0f, clear - 8f) / w; if (s < 0.35f) continue; t *= s; w *= s; }
                     bool camp = false;
                     foreach (var p in Places) if (!p.Id.StartsWith("look") && !p.Id.StartsWith("mesa") && Math.Sqrt(Sq(px - p.X) + Sq(py - p.Y)) * Cell < p.R * Cell * (p.Id == "thebes" ? 1f : 0.86f) + w) camp = true;
-                    if (camp || WallDist(px, py) < w / Cell + 3f) continue;
+                    if (camp || WallDist(px, py) < w / Cell + 3f || L.Sample(L.StreamDist, px, py) < w + 4f) continue; // (none in a stream)
                     L.Rocks.Add(new Rock { X = WorldX(px), Z = WorldZ(py), Y = L.At(px, py), R = w, Tall = t, Yaw = R(0f, 360f), Seed = rng.Next() });
                 }
             }
@@ -655,7 +683,7 @@ namespace Gladiator.Arena
             {
                 float px = R(PX0 + 6, PX0 + W - 6), py = R(PY0 + 6, PY0 + H - 6);
                 if (R(0f, 1f) > 0.15f + Wild(px, py)) continue;
-                if (CoastX(py) - px < 4f || L.At(px, py) < 1f || NearPlace(px, py, 1f) || WallDist(px, py) < 4f) continue;
+                if (CoastX(py) - px < 4f || L.At(px, py) < 1f || NearPlace(px, py, 1f) || WallDist(px, py) < 4f || L.Sample(L.StreamDist, px, py) < 6f) continue;
                 float t = R(1.2f, 4f), w = t * R(0.6f, 0.9f);
                 if (Math.Min(L.Sample(L.RoadDist, px, py), L.Sample(L.TrailDist, px, py)) < w + 5f || L.Sample(L.HiddenDist, px, py) < w + 2f) continue;
                 L.Rocks.Add(new Rock { X = WorldX(px), Z = WorldZ(py), Y = L.At(px, py), R = w, Tall = t, Yaw = R(0f, 360f), Seed = rng.Next() });

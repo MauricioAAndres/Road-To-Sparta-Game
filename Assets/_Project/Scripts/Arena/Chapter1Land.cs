@@ -542,6 +542,8 @@ namespace Gladiator.Arena
 
         /// <summary>The pool's water: down in the basin the fall has dug (its rim stands over it all round but where the stream runs out).</summary>
         static float PoolY => Chapter1Gen.FallsLevel - 1.25f;
+        /// <summary>The lip of the fall (flat, world x and z).</summary>
+        static Vector2 LipFlat => new Vector2(Chapter1Gen.WorldX(Chapter1Gen.FallsX + Chapter1Gen.FallsUX * 2.875f), Chapter1Gen.WorldZ(Chapter1Gen.FallsY + Chapter1Gen.FallsUY * 2.875f));
 
         /// <summary>The waterfall's parts (the tests).</summary>
         public static Vector3 FallsTop, FallsFoot;
@@ -597,13 +599,16 @@ namespace Gladiator.Arena
                     Vector3 dir = new Vector3(n[0] - o[0], 0f, -(n[1] - o[1])).normalized, sideU = Vector3.Cross(Vector3.up, dir);
                     // each edge just under the bank: out to where the ground stands above the water, and a little into it
                     float wl = Shore(L, p, -sideU), wr = Shore(L, p, sideU);
+                    // the river above, over the grotto by the lip: a plain run of its own width (the rock over the cave carries it)
+                    bool overCave = s.Upper && Vector2.Distance(new Vector2(p.x, p.z), LipFlat) < 26f;
+                    if (overCave) { wl = wr = 3.4f; }
                     float foam = si == 0 ? (1f - Mathf.InverseLerp(7f, 50f, run)) * 0.8f : 0f;
                     // where it meets the sea it fades into it
                     float alpha = Mathf.InverseLerp(0.05f, 0.5f, s.Level[i]) * 0.7f + 0.3f;
                     var col = new Color(foam, 1f, 0f, alpha);
                     Vector3 el = p - sideU * wl, er = p + sideU * wr;
                     // where the land never rises over it (a low bank), the edge dips into the ground instead of hanging in the air
-                    el.y = Mathf.Min(el.y, L.AtWorld(el.x, el.z) - 0.1f); er.y = Mathf.Min(er.y, L.AtWorld(er.x, er.z) - 0.1f);
+                    if (!overCave) { el.y = Mathf.Min(el.y, L.AtWorld(el.x, el.z) - 0.1f); er.y = Mathf.Min(er.y, L.AtWorld(er.x, er.z) - 0.1f); }
                     int l = m.Add(el, Vector3.up, new Vector2(run, 0f), col), r = m.Add(er, Vector3.up, new Vector2(run, 1f), col);
                     if (pl >= 0) m.Quad(pl, l, r, pr);
                     pl = l; pr = r;
@@ -625,7 +630,9 @@ namespace Gladiator.Arena
             Vector3 pool = new Vector3(Chapter1Gen.WorldX(Chapter1Gen.FallsX), PoolY, Chapter1Gen.WorldZ(Chapter1Gen.FallsY));
             // the lip: where the notch's ground stands, just behind the pool
             Vector3 lipXZ = pool + back * 11.5f;
+            // the river above comes to the lip at its own level (the grotto under it: the ground there is the cave's floor)
             float lipY = L.AtWorld(lipXZ.x, lipXZ.z) + 0.25f;
+            foreach (var us in Chapter1Gen.Streams) if (us.Upper && us.Level != null) lipY = us.Level[us.Level.Length - 1] - 0.22f;
             FallsTop = new Vector3(lipXZ.x, lipY, lipXZ.z); FallsFoot = pool;
             var m = new MeshBuilder();
             const int Rows = 14; const float Wd = 6.2f; // a broad, full sheet: the rock behind it hidden
@@ -680,22 +687,7 @@ namespace Gladiator.Arena
             }
             var pg = PS2Spawn.Mesh(root, "FallsPool", p.Build("ch1_falls_pool"), Vector3.zero, mat);
             pg.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
-            // the water on the lip, coming over the notch
-            var u = new MeshBuilder();
-            int ul = -1, ur = -1;
-            for (int r = 0; r <= 6; r++)
-            {
-                float d = 2f + r * 3f;
-                Vector3 c = lipXZ + back * (d - 2f);
-                float y = Mathf.Max(lipY, L.AtWorld(c.x, c.z) + 0.15f);
-                c.y = y;
-                var col = new Color(r == 0 ? 0.5f : 0.1f, 1f, 0f, r == 6 ? 0f : 0.9f);
-                int a = u.Add(c - across * 5f, Vector3.up, new Vector2(30f - d, 0f), col), bb = u.Add(c + across * 5f, Vector3.up, new Vector2(30f - d, 1f), col);
-                if (ul >= 0) u.Quad(ul, a, bb, ur);
-                ul = a; ur = bb;
-            }
-            var ug = PS2Spawn.Mesh(root, "FallsLip", u.Build("ch1_falls_lip"), Vector3.zero, mat);
-            ug.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+            // (the water on the lip is the river above, come down its valley from the mountains)
             Debug.Log($"[CH1] the waterfall: from {FallsTop.y:0.0} m to {pool.y:0.0} m ({FallsTop.y - pool.y:0.0} m), at {pool}");
         }
         /// <summary>The mountains and plains past the edge of the map, so the land never ends in the air.</summary>

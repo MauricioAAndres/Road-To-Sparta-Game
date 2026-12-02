@@ -169,6 +169,9 @@ namespace Gladiator.Arena
             Flush("signs");
             stone = new MeshBuilder(); wood = new MeshBuilder(); plaster = new MeshBuilder(); roof = new MeshBuilder(); cloth = new MeshBuilder(); dark = new MeshBuilder(); rocks = new MeshBuilder();
             Wall();
+            stone = new MeshBuilder(); wood = new MeshBuilder(); plaster = new MeshBuilder(); roof = new MeshBuilder(); cloth = new MeshBuilder(); dark = new MeshBuilder(); rocks = new MeshBuilder();
+            FallsCave();
+            Flush("falls_cave");
             BloodTrail();
             Debug.Log($"[CH1] places built: {n}, {cols.childCount} colliders, {models.childCount} models; {Things.Count} things to use, {Folk.Count} men in the camp; a tent of 3.4 m is {ModelProps.SizeOf("canvas_tent", 3.4f)}");
         }
@@ -1705,6 +1708,46 @@ B(cloth, px + pw * 0.5f, top + ph * 0.5f, fz + pd + 0.12f, 0.12f, ph * 0.95f, 0.
         }
 
 
+
+        // ------------------------------------------------------------------ the grotto behind the waterfall
+        /// <summary>A few metres of cave behind the falling water: one walks round the pool along a ledge, through the spray,
+        /// into the rock; a chest at the back, the light green and blue through the water. The rock over it carries the
+        /// river to the lip.</summary>
+        static void FallsCave()
+        {
+            float F = Chapter1Gen.GrottoFloor;
+            Vector3 back = new Vector3(Chapter1Gen.FallsUX, 0f, -Chapter1Gen.FallsUY).normalized;
+            o = new Vector3(Chapter1Gen.WorldX(Chapter1Gen.FallsX), F, Chapter1Gen.WorldZ(Chapter1Gen.FallsY));
+            turn = Mathf.Atan2(back.x, back.z) * Mathf.Rad2Deg; // local +z: into the cliff
+            where = "falls_cave";
+            float river = F + 14f;
+            foreach (var s in Chapter1Gen.Streams) if (s.Upper && s.Level != null) river = s.Level[s.Level.Length - 1] - 0.22f;
+            float top = river - 0.4f - F; // the rock's top, under the river's last run
+            Color rk = new Color(0.4f, 0.39f, 0.37f), wet = new Color(0.3f, 0.33f, 0.34f);
+            const float Front = 11.6f, Deep = 7f, Half = 2.9f, Tall = 3.3f;
+            float zc = Front + Deep * 0.5f;
+            // the floor, the walls, the back, the roof
+            Box(rocks, 0f, -0.3f, zc + 0.3f, Half * 2f + 1f, 0.6f, Deep + 1.2f, J(wet, 0.05f));
+            foreach (float s in new[] { -1f, 1f }) Box(rocks, s * (Half + 2.1f), Tall * 0.5f + 0.2f, zc + 0.4f, 4.2f, Tall + 1.6f, Deep + 1.4f, J(rk, 0.06f));
+            Box(rocks, 0f, Tall * 0.5f + 0.2f, Front + Deep + 0.6f, Half * 2f + 8.4f, Tall + 1.6f, 1.2f, J(rk, 0.06f));
+            Box(rocks, 0f, Tall + 0.4f, zc + 0.4f, Half * 2f + 8.4f, 0.8f, Deep + 1.4f, J(wet, 0.05f));
+            // the rock over it, up to the river (from the lip back over the slope of the cut)
+            if (top > Tall + 0.9f) Box(rocks, 0f, (Tall + 0.8f + top) * 0.5f, 18.5f, 14.4f, top - Tall - 0.8f, 13.6f, J(rk, 0.05f)); // (its face just behind the top of the falling water)
+            // jagged edges round the mouth, drips hanging from the roof, stones on the floor
+            foreach (float s in new[] { -1f, 1f }) for (int k = 0; k < 3; k++) Box(rocks, s * (Half - 0.2f + R(-0.2f, 0.2f)), 0.6f + k * 1f, Front + 0.2f, R(0.5f, 0.9f), R(0.8f, 1.3f), 0.7f, J(rk, 0.1f), R(-20f, 20f), false, R(-10f, 10f), R(-10f, 10f));
+            for (int k = 0; k < 7; k++) Box(rocks, R(-Half + 0.5f, Half - 0.5f), Tall - R(0.2f, 0.45f), Front + R(0.8f, Deep - 0.6f), R(0.12f, 0.25f), R(0.3f, 0.8f), R(0.12f, 0.25f), J(wet, 0.1f), R(0f, 90f), false);
+            for (int k = 0; k < 6; k++) Box(rocks, R(-Half + 0.4f, Half - 0.4f) * (k % 2 == 0 ? 1f : 0.6f), 0.15f, Front + R(0.6f, Deep - 1.5f), R(0.3f, 0.6f), R(0.2f, 0.4f), R(0.3f, 0.6f), J(rk, 0.12f), R(0f, 90f), false);
+            // a ramp of rock from the ledge up onto the floor (the ground before the mouth is lower)
+            Box(rocks, 0f, -0.5f, Front - 1.4f, Half * 2f + 0.6f, 0.6f, 3.2f, J(wet, 0.05f), 0f, true, -16f);
+            // the light through the water, and the chest at the back
+            Lamp(0f, Tall - 0.6f, Front + 1.6f, new Color(0.45f, 0.75f, 0.85f), 9f, 1.4f, true);
+            Lamp(0f, 1.4f, Front + Deep - 1.4f, new Color(0.95f, 0.75f, 0.45f), 4f, 0.6f);
+            Chest(0f, 0f, Front + Deep - 1.1f, 180f);
+            Model("greek_amphora", -1.9f, Front + Deep - 1.2f, 0.85f, R(0f, 360f), null, 0f);
+            Model("greek_amphora", 1.8f, Front + Deep - 0.9f, 0.7f, R(0f, 360f), null, 0f);
+            Mark("falls_cave", 0f, 0f, Front + Deep * 0.5f);
+            Mark("falls_cave_way", 0f, 0f, Front - 2.5f);
+        }
         // ------------------------------------------------------------------ the frontier wall of Boeotia
         static readonly Color WallStone = new Color(0.66f, 0.6f, 0.5f), Iron = new Color(0.2f, 0.19f, 0.18f);
         /// <summary>The stretches of wall built (for the tests) and where the river goes through it.</summary>

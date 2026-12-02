@@ -49,6 +49,7 @@ namespace Gladiator.Arena
             // the towers
             ["tower1"] = new Table { First = new[] { Item.Weapon("arco"), Item.Coins(10, 10) } },
             ["tower2"] = new Table { First = new[] { Item.Coins(25, 25), Item.Armor("botas_hierro") } },
+            ["falls_cave"] = new Table { First = new[] { Item.Coins(55, 55, "MONEDAS ANTIGUAS"), Item.Jewel("UNA COPA DE PLATA", 40), Item.Weapon("kopis") }, Again = new[] { Item.Coins(4, 9) } },
             // the bandits' den in the catacombs
             ["catacombs"] = new Table { First = new[] { Item.Coins(80, 80), Item.Jewel("UN COLLAR DE ORO", 50), Item.Weapon("kopis") } },
         };
