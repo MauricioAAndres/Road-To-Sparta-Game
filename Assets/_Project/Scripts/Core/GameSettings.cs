@@ -24,6 +24,8 @@ namespace Gladiator.Core
         public static readonly int[] FpsCaps = { 30, 60, 120, 0 }; // 0 = no limit
         public static int FpsCapIndex = 1;
         public static bool VSync = true;
+        /// <summary>The frames a second, small in a corner of the screen.</summary>
+        public static bool ShowFps = true;
         public static bool PostProcessing;
         public static bool VertexSnapping;
         /// <summary>Internal render height: 448 (PS2), 720, or 0 = the window's own height.</summary>
@@ -89,6 +91,7 @@ namespace Gladiator.Core
             ResolutionIndex = PlayerPrefs.GetInt(Prefix + "Resolution", -1);
             FpsCapIndex = PlayerPrefs.GetInt(Prefix + "FpsCap", 1);
             VSync = PlayerPrefs.GetInt(Prefix + "VSync", 1) == 1;
+            ShowFps = PlayerPrefs.GetInt(Prefix + "ShowFps", 1) == 1;
             PostProcessing = PlayerPrefs.GetInt(Prefix + "Post", 0) == 1;
             VertexSnapping = PlayerPrefs.GetInt(Prefix + "Snap", 0) == 1;
             RenderHeightIndex = PlayerPrefs.GetInt(Prefix + "RenderHeight", 2); // native
@@ -107,6 +110,7 @@ namespace Gladiator.Core
             PlayerPrefs.SetInt(Prefix + "Resolution", ResolutionIndex);
             PlayerPrefs.SetInt(Prefix + "FpsCap", FpsCapIndex);
             PlayerPrefs.SetInt(Prefix + "VSync", VSync ? 1 : 0);
+            PlayerPrefs.SetInt(Prefix + "ShowFps", ShowFps ? 1 : 0);
             PlayerPrefs.SetInt(Prefix + "Post", PostProcessing ? 1 : 0);
             PlayerPrefs.SetInt(Prefix + "Snap", VertexSnapping ? 1 : 0);
             PlayerPrefs.SetInt(Prefix + "RenderHeight", RenderHeightIndex);

@@ -386,7 +386,7 @@ namespace Gladiator.Arena
             foreach (var hit in Physics.RaycastAll(new Vector3(p.x, h + 6f, p.z), Vector3.down, 9f, Ragdoll.WorldMask, QueryTriggerInteraction.Ignore))
             {
                 if (hit.point.y >= h + 4f || hit.normal.y <= 0.6f) continue;
-                if (hit.collider.transform.root.name.StartsWith("Cart_") || hit.collider.GetComponentInParent<Fighter>() != null) continue;
+                if (hit.collider.transform.root.name.StartsWith("Cart_") || hit.collider.GetComponentInParent<Fighter>() != null || hit.collider.GetComponentInParent<HorseRide>() != null) continue; // (never up onto a horse standing in the road)
                 best = Mathf.Max(best, hit.point.y);
             }
             return best;
@@ -425,6 +425,7 @@ namespace Gladiator.Arena
                     if (!c.DriverDown) { c.Driver.SetFacing(c.Root.forward); c.Driver.Health.Heal(3f * dt); }
                 }
                 if (far < 30f) PushAside(c);
+                if (far < 60f) HorsesAside(c, dt);
                 if (far < 45f) Hooves(c, dt);
                 if (host && c.Raid == null && !c.DriverDown) WatchCamps(c);
             }
@@ -466,6 +467,27 @@ namespace Gladiator.Arena
             }
             return false;
         }
+
+        /// <summary>A horse left standing in the road before the team (nobody on it): it walks out of the way, to the side.</summary>
+        void HorsesAside(Cart c, float dt)
+        {
+            if (c.Speed < 0.2f) return;
+            Vector3 fw = c.Root.forward; fw.y = 0f; if (fw.sqrMagnitude < 1e-4f) return; fw.Normalize();
+            Vector3 side = Vector3.Cross(Vector3.up, fw), o = c.Root.position;
+            foreach (var h in HorseRide.All)
+            {
+                if (h == null || h.Rider != null || h.Passenger != null || h.Wagon || !h.isActiveAndEnabled || h.transform.IsChildOf(c.Root)) continue;
+                Vector3 to = h.transform.position - o; to.y = 0f;
+                float along = Vector3.Dot(to, fw), across = Vector3.Dot(to, side);
+                if (along < -3f || along > 9f || Mathf.Abs(across) > 3.4f) continue;
+                float s = across >= 0f ? 1f : -1f;
+                Vector3 p = h.transform.position + side * s * Mathf.Min(3.4f - Mathf.Abs(across), 2.6f * dt);
+                p.y = Chapter1Land.HeightAt(p.x, p.z);
+                h.transform.position = p;
+                HorsesMoved++;
+            }
+        }
+        public int HorsesMoved { get; private set; }
 
         /// <summary>Men beside the wheels step aside (before the horses the cart stops instead).</summary>
         void PushAside(Cart c)

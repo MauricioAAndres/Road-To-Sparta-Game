@@ -344,13 +344,7 @@ namespace Gladiator.Arena
             Mark("artemis_pedestal", 0f, 1.2f + 1.43f, 3.9f);
             Things.Add(new Ch1Thing { Kind = "pedestal", Where = where, Pos = W(0f, 1.2f, 5.1f), Stand = W(0f, 1.3f, 5.6f) });
             Model("greek_altar", 0f, 14f, 1.3f, 0f);
-            // the altar's offerings: a stag's antlers, cakes, little lamps; what the Persians left of the rest
-            for (int s2 = -1; s2 <= 1; s2 += 2)
-            {
-                Box(dark, s2 * 0.25f, 1.42f, 14f, 0.06f, 0.6f, 0.06f, new Color(0.72f, 0.64f, 0.5f), 0f, false, 0f, s2 * 18f);
-                for (int k = 0; k < 3; k++) Box(dark, s2 * (0.38f + k * 0.1f), 1.55f + k * 0.13f, 14f, 0.04f, 0.28f, 0.04f, new Color(0.72f, 0.64f, 0.5f), 0f, false, 0f, s2 * (50f - k * 12f));
-            }
-            for (int k = 0; k < 5; k++) Box(plaster, R(-1f, 1f), 1.34f, 14f + R(-0.4f, 0.4f), 0.16f, 0.07f, 0.16f, J(new Color(0.85f, 0.7f, 0.45f), 0.1f), R(0f, 90f), false);
+            // (the altar keeps its own offerings: the bowl and the fruit)
             for (int k = 0; k < 8; k++) { float lx = -7f + k * 2f; Box(plaster, lx, 0.44f, 7.1f, 0.18f, 0.08f, 0.12f, J(new Color(0.7f, 0.4f, 0.24f)), 0f, false); }
             for (int k = 0; k < 9; k++) { float x = R(-10f, 10f), z = R(8f, 18f); Box(plaster, x, G(x, z) + 0.07f, z, R(0.2f, 0.45f), 0.09f, R(0.18f, 0.35f), J(new Color(0.72f, 0.42f, 0.26f), 0.1f), R(0f, 180f), false, R(-20f, 20f)); }
             Box(wood, 6.5f, G(6.5f, 17f) + 0.2f, 17f, 1.4f, 0.1f, 0.8f, J(Timber), 30f, false, 0f, 75f); // an offering table thrown down
@@ -1721,7 +1715,7 @@ B(cloth, px + pw * 0.5f, top + ph * 0.5f, fz + pd + 0.12f, 0.12f, ph * 0.95f, 0.
             {
                 Box(stone, s * 11f, 5f, 0f, 7f, 11f, 9f, J(Grey * 1.12f, 0.03f)); Box(stone, s * 11f, 10.9f, 0f, 8f, 0.9f, 10f, J(Grey * 1.2f, 0.03f), 0f, false);
                 foreach (float z in new[] { -4.2f, 4.2f }) Column(s * 5.6f, 0f, z, 0.75f, 9f, Marble);
-                Model("hoplite_statue", s * 17.5f, 8f, 5f, 0f, null, G(s * 17.5f, 8f));
+                Model("hoplite_statue", s * 17.5f, 8f, 5f, -90f, null, G(s * 17.5f, 8f)); // (looking north, at whoever comes down the roads)
                 Model("bronze_brazier", s * 7.8f, 9f, 1.6f, 0f, null, G(s * 7.8f, 9f));
                 Box(cloth, s * 11f, 6.2f, 4.6f, 2.4f, 5f, 0.06f, new Color(0.16f, 0.22f, 0.5f), 0f, false);
             }
@@ -1884,8 +1878,7 @@ B(cloth, px + pw * 0.5f, top + ph * 0.5f, fz + pd + 0.12f, 0.12f, ph * 0.95f, 0.
                     Vector3 p = c + Quaternion.Euler(0f, s * 90f, 0f) * new Vector3(k * 2.8f, 0f, 4.1f);
                     Box(stone, p.x, top + 1.25f, p.z, 1.2f, 1.3f, 0.6f, J(WallStone, 0.05f), s * 90f, false);
                 }
-            // a door of timber at its foot (on the side of the land), slits up its faces, a brazier on top
-            Box(wood, c.x, G(c.x, c.z + 3.85f) + 1.1f, c.z + 3.85f, 1.5f, 2.4f, 0.12f, J(Timber * 0.7f), 0f, false);
+            // slits up its faces, a brazier on top (no door on the side of the land: it opens on the far side)
             for (int s = 0; s < 4; s++) for (int k = 0; k < 2; k++) { Vector3 p = c + Quaternion.Euler(0f, s * 90f, 0f) * new Vector3(0f, 0f, 3.83f); Box(dark, p.x, g + 7f + k * 4.5f, p.z, 0.3f, 1.2f, 0.06f, new Color(0.08f, 0.07f, 0.06f), s * 90f, false); }
             Model("bronze_brazier", c.x, c.z, 1.3f, 0f, null, top + 0.6f);
             // its guards: two at its foot, looking north

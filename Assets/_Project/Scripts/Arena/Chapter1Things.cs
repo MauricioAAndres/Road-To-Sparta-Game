@@ -518,6 +518,7 @@ namespace Gladiator.Arena
                     say = Q != null && Q.Has("port_free") ? Chat(man, FisherAfter) : new[] { Pick(man, FisherAfter) };
                     break;
                 case "merc":
+                    if (man.DisplayName.StartsWith("Kleandros") && Q != null && !Q.Has("disguise")) return KleandrosAnswer(man);
                     say = new[] { Pick(man, MercLines) };
                     break;
                 case "messenger":
@@ -537,6 +538,23 @@ namespace Gladiator.Arena
             return say;
         }
         Coroutine talking;
+
+        /// <summary>Kleandros, the mercenaries' chief: his clothes for a hand to his men fighting the Persians by the road.</summary>
+        string[] KleandrosAnswer(Fighter man)
+        {
+            var Q = Chapter1Quests.Instance;
+            if (!Q.Has("q_mercs"))
+            {
+                Q.Set("q_mercs");
+                if (Q.Has("skirm0_mercs")) { Q.Set("disguise"); return new[] { "¿ROPA? ERES EL QUE AYUDO A MIS HOMBRES JUNTO AL CAMINO. TOMA: CAPA GRIS Y TUNICA REMENDADA. NADIE TE MIRARA DOS VECES." }; }
+                return new[] { "¿ROPA DE LOS NUESTROS? NO LA VENDEMOS A CUALQUIERA, ESPARTANO.", "PERO TE DIRE UNA COSA: TRES DE MIS HOMBRES ANDAN A GOLPES CON UNOS PERSAS JUNTO AL CAMINO DEL CENTRO, AL SUR. AYUDALOS, Y LA ROPA ES TUYA." };
+            }
+            if (Q.Has("skirm0_persians")) return new[] { "¿TE ATREVES A VOLVER? PELEASTE CON LOS PERSAS CONTRA MIS HOMBRES. SI QUIERES ROPA, LA PAGAS: OCHENTA DRACMAS. MIRA LO QUE VENDO." };
+            if (!Q.Has("skirm0_mercs")) return new[] { "MIS HOMBRES SIGUEN PELEANDO JUNTO AL CAMINO DEL CENTRO. VE, ESPARTANO." };
+            Q.Set("disguise");
+            Debug.Log("[CH1] Kleandros gave the mercenary's clothes");
+            return new[] { "ME HAN CONTADO COMO PELEASTE. UN ESPARTANO QUE AYUDA A UNOS MERCENARIOS... LOS DIOSES SE RIEN.", "TOMA: CAPA GRIS Y TUNICA REMENDADA, COMO LAS NUESTRAS. CON ESO, EN TEBAS NADIE TE MIRARA DOS VECES." };
+        }
 
         /// <summary>The naphtha poured over the river's grate and fired: it burns white, the iron glows and gives; the way
         /// under the wall is open.</summary>
@@ -582,7 +600,7 @@ namespace Gladiator.Arena
                 return new[]
                 {
                     "TEBAS SE HA PASADO A LOS PERSAS, ESPARTANO. SUS GUARDIAS VIGILAN LAS PUERTAS Y REGISTRAN A TODO EL QUE ENTRA O SALE. A UNOS ESPARTANOS LOS COLGARIAN DE LA MURALLA.",
-                    "NECESITAMOS ROPA DE MERCENARIO (LOS MERCENARIOS DE LAS COLINAS VENDEN LA SUYA) Y UNA FORMA DE CRUZAR LA MURALLA SIN PASAR POR LAS PUERTAS: UNA BARCA POR EL MAR, UN CARRO QUE PASE SIN REGISTRO... O LA REJA DEL RIO: DICEN QUE LOS PERSAS GUARDAN NAFTA EN SU GRAN CAMPAMENTO, Y LA NAFTA QUEMA HASTA EL HIERRO.",
+                    "TENEMOS QUE CAMBIARNOS DE ROPA: VESTIDOS DE ESPARTANOS NOS DESCUBRIRIAN AL PRIMER VISTAZO. Y NECESITAMOS UNA FORMA DE CRUZAR LA MURALLA SIN PASAR POR LAS PUERTAS: UNA BARCA POR EL MAR, UN CARRO QUE PASE SIN REGISTRO... O LA REJA DEL RIO: DICEN QUE LOS PERSAS GUARDAN NAFTA EN SU GRAN CAMPAMENTO, Y LA NAFTA QUEMA HASTA EL HIERRO.",
                     "TOMA ESTA SOGA. UNA VEZ AL OTRO LADO, LA USAREMOS DE NOCHE PARA SUBIR LA MURALLA DE TEBAS.",
                 };
             }
@@ -590,7 +608,7 @@ namespace Gladiator.Arena
             if (!Q.Has("main_ready"))
             {
                 var miss = new List<string>();
-                if (!Q.Has("disguise")) miss.Add("LA ROPA DE MERCENARIO (COMPRALA A LOS MERCENARIOS DE LAS COLINAS)");
+                if (!Q.Has("disguise")) miss.Add("OTRA ROPA, QUE NO SEA ESPARTANA, PARA PASAR SIN QUE NOS DESCUBRAN");
                 if (!(Q.Has("way_boat") || Q.Has("way_cart") || Q.Has("way_grate"))) miss.Add("UNA FORMA DE CRUZAR: UNA BARCA (LOS PESCADORES DEL PUERTO), UN CARRO (LOS DE LA ALDEA) O LA REJA DEL RIO (CON LA NAFTA DE LOS PERSAS)");
                 return new[] { "NOS FALTA " + string.Join("; Y ", miss) + "." };
             }
@@ -609,11 +627,12 @@ namespace Gladiator.Arena
             talkWith = man;
             var Q = Chapter1Quests.Instance;
             var opts = new List<ChoiceMenu.Option>();
-            if (Q != null && !Q.Has("disguise"))
-                opts.Add(new ChoiceMenu.Option { Label = "ROPA DE MERCENARIO - 30 DRACMAS", OnChoose = () =>
+            // the clothes: only Kleandros, and only for money when the Spartan sided against his men
+            if (Q != null && !Q.Has("disguise") && man.DisplayName.StartsWith("Kleandros") && Q.Has("skirm0_persians"))
+                opts.Add(new ChoiceMenu.Option { Label = "ROPA DE MERCENARIO - 80 DRACMAS", OnChoose = () =>
                 {
-                    if (Chapter1Loot.Drachmas < 30) { TradeMerc(man, "SIN DRACMAS NO HAY ROPA, ESPARTANO. TE FALTAN " + (30 - Chapter1Loot.Drachmas) + "."); return; }
-                    Chapter1Loot.Drachmas -= 30; Q.Set("disguise"); Bought++;
+                    if (Chapter1Loot.Drachmas < 80) { TradeMerc(man, "SIN DRACMAS NO HAY ROPA, ESPARTANO. TE FALTAN " + (80 - Chapter1Loot.Drachmas) + "."); return; }
+                    Chapter1Loot.Drachmas -= 80; Q.Set("disguise"); Bought++;
                     Debug.Log("[CH1] bought the mercenary's clothes");
                     TradeMerc(man, "AHI LA TIENES: CAPA GRIS Y TUNICA REMENDADA. CON ESO, NADIE TE MIRARA DOS VECES.");
                 } });
@@ -932,7 +951,11 @@ namespace Gladiator.Arena
                     if (Q.Stage("trident") == 1) return "TRAIGO EL TRIDENTE DE POSEIDON.";
                     return null;
                 case "acolyte": return null;
-                case "merc": return null;
+                case "merc":
+                    if (!man.DisplayName.StartsWith("Kleandros") || Q.Has("disguise")) return null;
+                    if (!Q.Has("q_mercs")) return "¿VENDERIAS ROPA COMO LA VUESTRA?";
+                    if (Q.Has("skirm0_persians")) return "¿Y SI TE LA PAGO?";
+                    return Q.Has("skirm0_mercs") ? "TUS HOMBRES ESTAN A SALVO, KLEANDROS." : "SOBRE TUS HOMBRES...";
                 case "messenger":
                     if (!Q.Has("main_met")) return "¿QUE NOTICIAS HAY DE TEBAS?";
                     if (Q.Has("thebes_in")) return null;
@@ -961,6 +984,7 @@ namespace Gladiator.Arena
             if (!Q.Has("q_village")) l.Add("LOS PERSAS HAN QUEMADO LA ALDEA. SU GENTE ESTA EN EL CAMPO DE REFUGIADOS: HABLA CON NICIAS, SU ANCIANO. " + Way(man, "EL CAMPO", Chapter1Places.Spot("refugees")));
             if (Q.Stage("village") == 1 || Q.Stage("village") == 2) l.Add("NICIAS QUERIA VOLVER A LA ALDEA CONTIGO. ESTA EN EL CAMPO DE REFUGIADOS.");
             if (Q.Has("port_thanked") && !Q.Has("q_trident")) l.Add("EUMEO, EL ANCIANO DEL PUERTO, QUERIA HABLAR CONTIGO OTRA VEZ.");
+            if (Q.Has("main_met") && !Q.Has("q_mercs") && !Q.Has("disguise")) l.Add("¿ROPA QUE NO SEA ESPARTANA? KLEANDROS, EL JEFE DE LOS MERCENARIOS, ACAMPA EN LAS COLINAS, AL NORTE DE LAS ALDEAS. " + Way(man, "SU CAMPAMENTO", Chapter1Places.Spot("mcamp2")));
             if (l.Count == 0) return "NO, NADA. YA HAS HECHO MUCHO POR ESTA TIERRA. TU CAMINO LLEVA A TEBAS, ESPARTANO.";
             return l[Random.Range(0, l.Count)];
         }

@@ -433,6 +433,7 @@ namespace Gladiator.Arena
                 float a = (k + 0.5f) / n * Mathf.PI * 2f + 0.7f;
                 Vector3 at = OnGround(c.x + Mathf.Cos(a) * 2.6f, c.z + Mathf.Sin(a) * 2.6f);
                 var f = boot.SpawnMercenary(at, k + id.Length * 3, 2);
+                if (id == "mcamp2" && k == 0) f.DisplayName = "Kleandros, jefe de mercenarios";
                 Join(g, f, at, c - at);
                 if (k < n - 1) sitters.Add(f); // one stands watch
             }
@@ -651,7 +652,7 @@ namespace Gladiator.Arena
                 if (!g.Neutral || g.Awake) continue;
                 foreach (var f in g.Foes)
                 {
-                    if (f == null || !f.IsAlive || !f.isActiveAndEnabled || f.GetComponent<BeastBody>() != null || !f.DisplayName.StartsWith("Mercenario")) continue;
+                    if (f == null || !f.IsAlive || !f.isActiveAndEnabled || f.GetComponent<BeastBody>() != null || !(f.DisplayName.StartsWith("Mercenario") || f.DisplayName.StartsWith("Kleandros"))) continue;
                     float d = Vector3.Distance(f.transform.position, p);
                     if (d < bd) { bd = d; best = f; }
                 }

@@ -1710,19 +1710,19 @@ namespace Gladiator.Arena
             Chapter1Loot.Drachmas = 60;
             Chapter1Director.Put(pl, M["mcamp2"] + new Vector3(20f, 0.4f, 20f));
             yield return Wait(2.5f);
-            var merc = F.TalkableMerc(M["mcamp2"], 8f);
+            var kg = G("mcamp2"); var merc = kg != null ? kg.Foes.Find(x => x != null && x.DisplayName.StartsWith("Kleandros")) : null;
             if (merc != null)
             {
                 Chapter1Director.Put(pl, merc.transform.position + new Vector3(1.6f, 0.3f, 0f)); yield return Wait(0.6f);
                 var (_, m2, label) = T.Near();
-                Log($"main: by a mercenary E says '{label}'");
-                T.OpenTalk(m2 ?? merc); yield return Wait(0.3f);
-                Log($"main: the mercenary offers: {Chapter1Things.MenuText}");
-                Pick("VENDES"); yield return Wait(0.3f); Pick("ROPA"); yield return Wait(0.3f);
-                Log($"main: disguise={Q.Has("disguise")} drachmas {Chapter1Loot.Drachmas}: {Chapter1Things.MenuText}");
+                Log($"main: by Kleandros E says '{label}'");
+                T.OpenTalk(merc); yield return Wait(0.3f);
+                Log($"main: Kleandros offers: {Chapter1Things.MenuText}");
+                Pick("ROPA"); yield return Wait(0.3f);
+                Log($"main: q_mercs={Q.Has("q_mercs")} disguise={Q.Has("disguise")}: {Chapter1Things.MenuText}");
                 Gladiator.UI.ChoiceMenu.Instance?.Close();
             }
-            else Log("main: FAIL no mercenary to talk with");
+            else Log("main: FAIL no Kleandros");
             // a skirmish: all show till the player strikes
             Chapter1Director.Put(pl, M["skirm0"] + new Vector3(30f, 0.4f, 0f));
             yield return Wait(2.5f);
@@ -1743,6 +1743,7 @@ namespace Gladiator.Arena
                 Log($"main: a real fight now: their life {h1:0} -> {h2:0}");
                 Down(sk.Persians); yield return Wait(1.5f);
                 Log($"main: the Persians down: fact skirm0_mercs={Q.Has("skirm0_mercs")}");
+                if (merc != null) { yield return TalkTo(merc); Pick("KLEANDROS"); yield return Wait(0.3f); Log($"main: back with Kleandros: disguise={Q.Has("disguise")} the quest done={Q.Done("mercs")}: {Chapter1Things.MenuText}"); Gladiator.UI.ChoiceMenu.Instance?.Close(); }
             }
             else Log("main: FAIL no skirmish");
             // the naphtha and the river's grate
@@ -1886,6 +1887,24 @@ namespace Gladiator.Arena
             if (CR != null)
             {
                 Log($"carters: {CR.Carts.FindAll(c => c.Driver != null && c.Driver.OnBench).Count} on the benches of {CR.Carts.Count} carts ({string.Join(", ", CR.Carts.ConvertAll(c => c.Road))})");
+                // a horse left in the road before a cart: it steps aside, the cart keeps to the ground
+                {
+                    var sc = CR.Carts.Find(c => c.Road == "camino-central");
+                    var hr = HorseRide.All.Find(h => h != null && !h.Wagon && h.Rider == null);
+                    if (sc != null && hr != null)
+                    {
+                        Vector3 w0 = Chapter1Carts.Where(sc, Chapter1.Clock);
+                        Chapter1Director.Put(pl, new Vector3(w0.x + 25f, Chapter1Land.HeightAt(w0.x + 25f, w0.z) + 0.4f, w0.z));
+                        yield return Wait(1.5f);
+                        Vector3 fw = sc.Root.forward; fw.y = 0f; fw.Normalize();
+                        Vector3 hp = sc.Root.position + fw * 7f; hp.y = Chapter1Land.HeightAt(hp.x, hp.z);
+                        hr.transform.position = hp;
+                        float top = 0f; int m0 = CR.HorsesMoved;
+                        for (float t = 0f; t < 6f; t += Time.deltaTime) { float g = Chapter1Land.HeightAt(sc.Root.position.x, sc.Root.position.z); top = Mathf.Max(top, sc.Root.position.y - g); yield return null; }
+                        Vector3 rel = hr.transform.position - sc.Root.position; rel.y = 0f;
+                        Log($"cart and a horse in the road: the horse moved {(hr.transform.position - hp).magnitude:0.0} m aside (steps {CR.HorsesMoved - m0}), the cart rose at most {top:0.00} m over the ground (expected about 0), now {Mathf.Abs(Vector3.Dot(rel, Vector3.Cross(Vector3.up, fw))):0.0} m off its line");
+                    }
+                }
                 // someone before the horses: the cart stops, and goes on once the way is clear
                 {
                     var sc = CR.Carts.Find(c => c.Road == "camino-central");
@@ -2659,6 +2678,8 @@ namespace Gladiator.Arena
                 Chapter1Director.Put(pl, fp + new Vector3(25f, 3f, 0f));
                 { Vector3 bk = new Vector3(Chapter1Gen.FallsUX, 0f, -Chapter1Gen.FallsUY).normalized; yield return View("f_cascada", fp - bk * 22f + Vector3.up * 3.5f, fp + bk * 8f + Vector3.up * 6f); }
                 yield return View("f_cascada_b", fp + new Vector3(-6f, 3f, -16f), fp + new Vector3(4f, 0f, 6f));
+                { Vector3 gt = Chapter1Places.Spot("gates"); Chapter1Director.Put(pl, gt + new Vector3(0f, 0.5f, 40f)); yield return Wait(1.5f); yield return View("f_puertas_estatuas", gt + new Vector3(0f, 6f, 34f), gt + new Vector3(0f, 3f, 0f)); }
+                { var sa = Chapter1Places.Spot("sanctuary"); Chapter1Director.Put(pl, sa + new Vector3(0f, 0.5f, -25f)); yield return Wait(1.5f); yield return View("f_altar_santuario", sa + new Vector3(2.5f, 2.6f, -11f), sa + new Vector3(0f, 1.2f, -14f)); }
                 if (M.TryGetValue("falls_cave", out var gc)) { Vector3 bk2 = new Vector3(Chapter1Gen.FallsUX, 0f, -Chapter1Gen.FallsUY).normalized; Chapter1Director.Put(pl, M["falls_cave_way"] + Vector3.up * 0.5f); yield return Wait(1f); yield return Walk(gc + bk2 * 2f, 6f); Log($"grotto: walked in={walked} the player {Vector3.Distance(pl.transform.position, gc):0.0} m from its middle, {pl.transform.position.y - gc.y:0.0} m over its floor"); yield return View("f_gruta", gc - bk2 * 2.5f + Vector3.up * 1.6f, gc + bk2 * 3f + Vector3.up * 0.5f); yield return View("f_gruta_cofre", gc + bk2 * 1.2f + Vector3.Cross(Vector3.up, bk2) * 1.5f + Vector3.up * 0.9f, gc + bk2 * 3.4f + Vector3.up * 0.3f); yield return View("f_gruta_entrada", M["falls_cave_way"] - bk2 * 3f + Vector3.Cross(Vector3.up, bk2) * 5f + Vector3.up * 2f, gc); var ch = Chapter1Places.Things.Find(t => t.Kind == "chest" && t.Where == "falls_cave"); if (ch != null) Log($"grotto: the chest: {Chapter1Loot.Open(ch, pl)}"); }
                 { var us = System.Array.Find(Chapter1Gen.Streams, x => x.Upper); var s0 = us.Line[0]; Vector3 src = new Vector3(Chapter1Gen.WorldX(s0[0]), us.Level[0], Chapter1Gen.WorldZ(s0[1])); Log($"the river above: {us.Line.Count} points from {src} (level {us.Level[0]:0.0}) to the lip (level {us.Level[us.Level.Length - 1]:0.0})"); var mid = us.Line[us.Line.Count / 2]; Vector3 mp = new Vector3(Chapter1Gen.WorldX(mid[0]), us.Level[us.Line.Count / 2], Chapter1Gen.WorldZ(mid[1])); yield return View("f_rio_alto", mp + new Vector3(18f, 10f, 14f), mp); Vector3 e = src + new Vector3(60f, 0f, 0f); yield return View("f_rio_nace", new Vector3(e.x, Chapter1Land.HeightAt(e.x, e.z) + 8f, e.z), src + Vector3.up * 4f); }
                 var h = M["hunters"]; Chapter1Director.Put(pl, h + new Vector3(10f, 0.5f, -10f));

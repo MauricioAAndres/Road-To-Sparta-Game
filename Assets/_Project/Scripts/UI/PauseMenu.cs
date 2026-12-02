@@ -207,6 +207,7 @@ namespace Gladiator.UI
                     AddValue("LIMITE DE FPS", () => { int c = GameSettings.FpsCaps[GameSettings.FpsCapIndex]; return c > 0 ? c.ToString() : "SIN LIMITE"; },
                         d => { GameSettings.FpsCapIndex = Wrap(GameSettings.FpsCapIndex + d, GameSettings.FpsCaps.Length); Changed(false); });
                     AddValue("VSYNC", () => GameSettings.VSync ? "SI" : "NO", d => { GameSettings.VSync = !GameSettings.VSync; Changed(false); });
+                    AddValue("CONTADOR DE FPS", () => GameSettings.ShowFps ? "SI" : "NO", d => { GameSettings.ShowFps = !GameSettings.ShowFps; Changed(false); });
                     AddValue("CALIDAD INTERNA", () => { int h = GameSettings.RenderHeight; return h == 448 ? "448 (PS2)" : h > 0 ? h.ToString() : "NATIVA"; },
                         d => { GameSettings.RenderHeightIndex = Wrap(GameSettings.RenderHeightIndex + d, GameSettings.RenderHeights.Length); Changed(false); });
                     AddValue("FILTRO PS2 (F1)", () => GameSettings.PostProcessing ? "SI" : "NO", d => { GameSettings.PostProcessing = !GameSettings.PostProcessing; Changed(false); });
