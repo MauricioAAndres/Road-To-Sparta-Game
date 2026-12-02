@@ -240,7 +240,7 @@ namespace Gladiator.Net
             if (!coop || session == null || !session.IsHost || !botIds.TryGetValue(f, out int id)) return;
             switch (kind)
             {
-                case "jump": case "vault": case "climb": case "dodge": case "dodge_back": case "taunt": case "cheer": case "gesture":
+                case "jump": case "vault": case "climb": case "dodge": case "dodge_back": case "taunt": case "cheer": case "gesture": case "knockdown":
                     session.Send("BMV", id + "|" + kind + "|" + f.TauntKind + "|" + PosYaw(f));
                     break;
             }
@@ -465,6 +465,9 @@ namespace Gladiator.Net
                     UpdateCoopStatus();
                     break;
                 }
+                case "CRY": // a player lifts, puts down or throws a fallen body
+                    OnCarry(from, a);
+                    break;
                 case "BRM": // a rival gone for good (its place filled again)
                     if (int.TryParse(payload, out int gone) && copies.TryGetValue(gone, out var rc)) { copies.Remove(gone); if (rc != null) Destroy(rc.gameObject); RefreshBars(); }
                     break;
@@ -478,6 +481,75 @@ namespace Gladiator.Net
                     BotHitsApplied++;
                     break;
                 }
+            }
+        }
+
+        // ------------------------------------------------------------------ the fallen carried on a shoulder (BodyCarry)
+        /// <summary>The id every game knows this body by (a rival or a companion the host runs), or -1.</summary>
+        public int CarryId(Fighter f)
+        {
+            if (f == null || session == null || !coop) return -1;
+            if (session.IsHost) return botIds.TryGetValue(f, out int id) ? id : -1;
+            var rf = f.GetComponent<RemoteFighter>();
+            return rf != null && copies.TryGetValue(rf.PlayerId, out var c) && c == rf ? rf.PlayerId : -1;
+        }
+
+        Fighter BodyById(int id) =>
+            session.IsHost ? (bots.TryGetValue(id, out var b) ? b : null) : (copies.TryGetValue(id, out var r) && r != null ? r.Fighter : null);
+
+        /// <summary>This player lifts ("pick"), puts down ("drop") or throws ("throw") a body: the other games do the same with their copy.</summary>
+        public void SendCarry(string kind, Fighter body, Vector3 v)
+        {
+            int id = CarryId(body);
+            if (id < 0 || session == null) return;
+            // and where the body is as it leaves (the others start it from there: their copy of this player may lag)
+            Vector3 at = body.Rag != null && body.Rag.Hips != null ? body.Rag.Hips.position : body.transform.position;
+            session.Send("CRY", kind + "|" + id + "|" + NetSession.F(v.x) + "|" + NetSession.F(v.y) + "|" + NetSession.F(v.z) + "|" +
+                                NetSession.F(at.x) + "|" + NetSession.F(at.y) + "|" + NetSession.F(at.z));
+            CarrySent++;
+        }
+
+        public int CarrySent { get; private set; }
+        public int CarryReceived { get; private set; }
+
+        void OnCarry(int from, string[] a)
+        {
+            if (a.Length < 5 || !int.TryParse(a[1], out int id)) return;
+            var rf = avatars != null ? avatars.Remote(from) : null;
+            var by = rf != null ? rf.Fighter : null;
+            var body = BodyById(id);
+            if (by == null || body == null) { Debug.Log($"[NETARENA] carry {a[0]} from {from}: no {(by == null ? "player" : "body " + id)} here"); return; }
+            CarryReceived++;
+            Vector3 v = new Vector3(NetSession.PF(a[2]), NetSession.PF(a[3]), NetSession.PF(a[4]));
+            switch (a[0])
+            {
+                case "pick":
+                {
+                    var holder = body.HauledBy;
+                    if (holder != null && holder != by)
+                    {
+                        // two took it at once: the lower player id keeps it, in every game alike
+                        var hr = holder.GetComponent<RemoteFighter>();
+                        int holderId = hr != null ? hr.PlayerId : session.LocalId;
+                        if (holderId < from) return;
+                        if (holder == local) hud?.ShowMessage(by.DisplayName.ToUpperInvariant() + " LO HA LEVANTADO ANTES", 2f);
+                        BodyCarry.Lose(holder, false);
+                    }
+                    BodyCarry.Attach(by, body);
+                    break;
+                }
+                case "drop":
+                case "throw":
+                    if (by.Hauling != body) break;
+                    if (a.Length >= 8 && body.Rag != null && body.Rag.Hips != null)
+                    {
+                        Vector3 at = new Vector3(NetSession.PF(a[5]), NetSession.PF(a[6]), NetSession.PF(a[7]));
+                        Vector3 d = at - body.Rag.Hips.position;
+                        BodyCarry.Release(by, v, a[0] == "throw");
+                        if (d.magnitude < 4f) body.Rag.Shift(d);
+                    }
+                    else BodyCarry.Release(by, v, a[0] == "throw");
+                    break;
             }
         }
 

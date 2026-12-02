@@ -652,7 +652,8 @@ namespace Gladiator.Arena
                     Transform h = f.HauledBy.transform;
                     Vector3 hf = h.forward; hf.y = 0f; hf = hf.sqrMagnitude > 1e-4f ? hf.normalized : Vector3.forward;
                     Vector3 side = Vector3.Cross(Vector3.up, hf);
-                    body.transform.SetPositionAndRotation(h.position + Vector3.up * (1.5f - 0.45f * Height * Size) - hf * 0.16f,
+                    float top = f.Rag != null && f.Rag.Hips != null ? f.Rag.Hips.position.y + 0.08f : h.position.y + 1.5f; // the shoulders (the root of another player's copy may be off his feet)
+                    body.transform.SetPositionAndRotation(new Vector3(h.position.x, top - 0.45f * Height * Size, h.position.z) - hf * 0.16f,
                         Quaternion.LookRotation(side) * Quaternion.Inverse(Quaternion.LookRotation(fwd)));
                     return;
                 }

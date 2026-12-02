@@ -152,7 +152,8 @@ namespace Gladiator.Arena
                     // carried (a boar): across the shoulders, the belly on them, the legs hanging
                     Transform h = f.HauledBy.transform;
                     Vector3 hf = h.forward; hf.y = 0f; hf = hf.sqrMagnitude > 1e-4f ? hf.normalized : Vector3.forward;
-                    body.SetPositionAndRotation(h.position + Vector3.up * 0.98f - hf * 0.32f, Quaternion.LookRotation(Vector3.Cross(Vector3.up, hf)));
+                    float top = f.Rag != null && f.Rag.Hips != null ? f.Rag.Hips.position.y + 0.08f : h.position.y + 1.5f;
+                    body.SetPositionAndRotation(new Vector3(h.position.x, top - 0.52f, h.position.z) - hf * 0.32f, Quaternion.LookRotation(Vector3.Cross(Vector3.up, hf)));
                     foreach (var lg in legs) lg.localRotation = Quaternion.identity;
                     return;
                 }

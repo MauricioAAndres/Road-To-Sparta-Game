@@ -42,7 +42,7 @@ namespace Gladiator.Combat
         public Transform Chest => chest;
         /// <summary>Carried on someone's shoulder (<see cref="BodyCarry"/>): the pelvis pinned there, the rest hanging.</summary>
         public bool Held => holder != null;
-        Transform holder;
+        Transform holder, shoulder;
         Part pinned;
         Vector3 pinFrom, spineLocal;
         float holdT;
@@ -318,6 +318,9 @@ namespace Gladiator.Combat
         {
             if (!Active || by == null) return;
             holder = by;
+            // the carrier's own right shoulder (another player's copy may stand its root off its feet)
+            var hr = by.GetComponentInChildren<HumanoidRig>();
+            shoulder = hr != null && hr.Bones != null && hr.Bones.Length > SK.RightArm ? hr.Bones[SK.RightArm] : null;
             Settled = false;
             since = Time.time;
             pinned = null;
@@ -356,6 +359,13 @@ namespace Gladiator.Combat
             since = Time.time;
         }
 
+        /// <summary>The whole body moved by <paramref name="d"/> (where another game says it left the hands).</summary>
+        public void Shift(Vector3 d)
+        {
+            if (!Active || d.sqrMagnitude < 1e-6f) return;
+            foreach (var p in parts) { p.Body.position += d; p.T.position += d; }
+        }
+
         void FixedUpdate()
         {
             if (holder == null || pinned == null || !Active) return;
@@ -364,7 +374,8 @@ namespace Gladiator.Combat
             fw.Normalize();
             Vector3 rt = Vector3.Cross(Vector3.up, fw);
             // the pelvis on the right shoulder, the back and the head hanging down behind, the legs in front
-            Vector3 at = holder.position + Vector3.up * 1.42f + rt * 0.14f - fw * 0.04f;
+            Vector3 at = shoulder != null ? shoulder.position + Vector3.up * 0.04f - rt * 0.02f - fw * 0.04f
+                                          : holder.position + Vector3.up * 1.42f + rt * 0.14f - fw * 0.04f;
             holdT = Mathf.Min(1f, holdT + Time.fixedDeltaTime / 0.35f);
             float k = holdT * holdT * (3f - 2f * holdT);
             Vector3 want = (-fw * 0.7f - Vector3.up * 0.7f).normalized;
