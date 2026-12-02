@@ -144,6 +144,7 @@ namespace Gladiator.Arena
             Weapon.SafetyY = Chapter1Places.Under - 60f; // the weapons dropped under the ground stay there
             MarkPatrols();
             MarkWolves();
+            MarkBeasts();
             Fighter.HitScale = (a, t) => t.GetComponent<Ghost>() != null && a.CurrentWeapon != null && a.CurrentWeapon.Stats == WeaponLibrary.PoseidonTrident ? GhostBane : 1f;
             if (Net != null) { c.hooked = Net; c.hooked.GameMessage += c.OnNet; }
             return c;
@@ -466,6 +467,28 @@ namespace Gladiator.Arena
             }
         }
         public static int WolfPackCount => Chapter1Gen.WolfPacks.Length / 2;
+
+        /// <summary>The bears' dens and the boars' woods (marks "bear{i}", "boar{i}").</summary>
+        static void MarkBeasts()
+        {
+            for (int i = 0; i < Chapter1Gen.BearDens.Length / 2; i++) Chapter1Places.Marks["bear" + i] = OnGround(Chapter1Gen.WorldX(Chapter1Gen.BearDens[i * 2]), Chapter1Gen.WorldZ(Chapter1Gen.BearDens[i * 2 + 1]), 0f);
+            for (int i = 0; i < Chapter1Gen.BoarSpots.Length / 2; i++) Chapter1Places.Marks["boar" + i] = OnGround(Chapter1Gen.WorldX(Chapter1Gen.BoarSpots[i * 2]), Chapter1Gen.WorldZ(Chapter1Gen.BoarSpots[i * 2 + 1]), 0f);
+        }
+
+        /// <summary>A bear alone in its wood, or one or two boars rooting.</summary>
+        void Beast(string id, BeastBody.Kind kind, int n)
+        {
+            Vector3 c = Chapter1Places.Marks[id];
+            var g = Add(id, c, kind == BeastBody.Kind.Bear ? 20f : 17f, 10f);
+            for (int k = 0; k < n; k++)
+            {
+                Vector3 at = OnGround(c.x + k * 2.5f, c.z + k * 1.5f);
+                var f = BeastBody.Spawn(boot, at, kind, id.Length * 7 + (int)id[id.Length - 1] + k);
+                Join(g, f, at, new Vector3(Mathf.Sin(k + id.Length), 0f, Mathf.Cos(k + id.Length)));
+            }
+            if (kind == BeastBody.Kind.Bear) g.OnCleared = () => Say("EL OSO HA CAIDO");
+            Debug.Log($"[CH1] {(kind == BeastBody.Kind.Bear ? "a bear" : n + " boars")} ({id})");
+        }
 
         /// <summary>Theban guards on the frontier wall: four before the shut gates, two at the foot of each watchtower.
         /// Hostile: whoever comes near the wall is driven off.</summary>
@@ -1060,6 +1083,8 @@ namespace Gladiator.Arena
                 else if (id.StartsWith("mcamp")) Site(id, SpawnRange - 15f, () => Mercs(id, M[id], id == "mcamp2" || id == "mcamp4" ? 4 : 3));
             }
             for (int i = 0; i < WolfPackCount; i++) { int w = i; Site("wolves" + w, SpawnRange - 15f, () => WolfPack(w)); }
+            for (int i = 0; i < Chapter1Gen.BearDens.Length / 2; i++) { string b = "bear" + i; Site(b, SpawnRange - 25f, () => Beast(b, BeastBody.Kind.Bear, 1)); }
+            for (int i = 0; i < Chapter1Gen.BoarSpots.Length / 2; i++) { string b = "boar" + i; int n = i % 3 == 0 ? 2 : 1; Site(b, SpawnRange - 25f, () => Beast(b, BeastBody.Kind.Boar, n)); }
             Site("tgate", SpawnRange, () => Thebans("tgate"));
             for (int i = 0; i < Chapter1Gen.WallTowers.Length / 2; i++) { string t = "wtower" + i; Site(t, SpawnRange - 25f, () => Thebans(t)); }
             if (Chapter1Quests.Instance == null || !Chapter1Quests.Instance.Has("village_free")) Site("village", SpawnRange, VillageRaid);

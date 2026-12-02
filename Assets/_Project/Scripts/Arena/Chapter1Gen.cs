@@ -89,6 +89,9 @@ namespace Gladiator.Arena
         /// <summary>The watchtowers on it: two west, two by the gates, two east.</summary>
         public static readonly float[] WallTowers = { 231,628, 431,628, 559,617, 609,617, 738,619, 1052,610 };
         /// <summary>Wolves about the land, two or three in a pack (pixels).</summary>
+        /// <summary>Bears (one each) in the high woods of the west, boars (one or two) in the woods about the land (pixels).</summary>
+        public static readonly float[] BearDens = { 165,345, 240,392, 150,520 };
+        public static readonly float[] BoarSpots = { 420,282, 470,330, 625,468, 760,520, 545,598, 905,560, 330,462 };
         public static readonly float[] WolfPacks =
         {
             264,187, 326,200, 190,225, 404,237, 499,214, 681,209, 763,195, 852,197, 217,314, 263,354, 513,324, 814,282, 196,409,

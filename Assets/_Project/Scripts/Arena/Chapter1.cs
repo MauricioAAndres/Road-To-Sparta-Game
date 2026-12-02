@@ -94,6 +94,7 @@ namespace Gladiator.Arena
             Chapter1Carts.Attach(gameObject, p);
             Chapter1Things.Attach(gameObject, p, h, Net != null);
             Chapter1Village.Attach(gameObject, p, h);
+            Chapter1Critters.Attach(gameObject, p);
             Chapter1Quests.Attach(gameObject, p, h);
             Chapter1Map.Attach(gameObject, h);
             // a fallen hoplite lies there: E to come back at his last resting place (together: a companion can raise him)
@@ -526,6 +527,7 @@ namespace Gladiator.Arena
                 pl.StopActivity();
                 yield return Wait(1.2f);
                 pl.Health.Heal(pl.Health.Max);
+                for (float t = 0f; t < 6f && pl.KnockedOut; t += 0.2f) yield return Wait(0.2f); // (thrown down by it: up again first)
             }
             // beaten: down, then E to come back at the last resting place (that fire)
             {
@@ -870,6 +872,7 @@ namespace Gladiator.Arena
                 yield return Wait(1f);
                 Log($"quests: told the hunters: done={Q.Done("hunter")} (expected True) hp {h0:0} -> {pl.Health.Current:0} (their meat)");
                 pl.Health.Heal(pl.Health.Max);
+                for (float t = 0f; t < 6f && pl.KnockedOut; t += 0.2f) yield return Wait(0.2f); // (thrown down by it: up again first)
             }
             // the refugees: whoever one asks, the same task
             {
@@ -1571,6 +1574,65 @@ namespace Gladiator.Arena
             var cart = Chapter1Carts.Instance != null ? Chapter1Carts.Instance.Carts.Find(c => c.Road == "puerto-tebas") : null;
             if (cart != null) Log($"carts: puerto-tebas turns back {cart.Path[cart.Path.Count - 1].z - gate.z:0} m north of the gates (expected > 0)");
             Log($"village: all quests done {Q.Completed}, the hour {Journey.Clock(Chapter1.Hour)}");
+        }
+
+        /// <summary>"-ch1beasts": bears and boars (they wake, they fight, they fall), and the small life of the land:
+        /// birds, hares (they bolt), fish (they leap), the flocks.</summary>
+        IEnumerator BeastsRun()
+        {
+            var F = Chapter1Foes.Instance; var C = Chapter1Critters.Instance; var M = Chapter1Places.Marks;
+            if (F == null || C == null) { Log("beasts: FAIL nothing to test"); yield break; }
+            Log($"critters: birds {C.Birds}, hares {C.Hares}, fish {C.Fishes}, sheep and goats {C.Grazers}");
+            Chapter1.Hour = 10f;
+            foreach (var id in new[] { "bear0", "boar0", "boar1" })
+            {
+                { Vector3 s0 = M[id] + new Vector3(35f, 0f, 0f); s0.y = Chapter1Land.HeightAt(s0.x, s0.z) + 0.4f; Chapter1Director.Put(pl, s0); }
+                yield return Wait(2.5f);
+                var g = G(id);
+                if (g == null) Log($"{id}: nothing yet; mark {M[id]} player {pl.transform.position} ground there {Chapter1Land.HeightAt(M[id].x, M[id].z):0.0}");
+                Log($"{id}: {(g != null ? g.Foes.Count : 0)} ({(g != null && g.Foes.Count > 0 ? g.Foes[0].DisplayName + " hp " + g.Foes[0].Health.Max.ToString("0") + " dmg x" + g.Foes[0].DamageMultiplier.ToString("0.0") + " speed " + g.Foes[0].MoveSpeed.ToString("0.0") : "-")}), awake at 35 m={g?.Awake}");
+                if (g == null || g.Foes.Count == 0) continue;
+                var b = g.Foes[0];
+                yield return View("b_" + id + "_quieto", b.transform.position + b.transform.right * 4f + Vector3.up * 1.6f + b.transform.forward * 2f, b.transform.position + Vector3.up * 0.6f);
+                { Vector3 s1 = b.transform.position + new Vector3(9f, 0f, 0f); s1.y = Chapter1Land.HeightAt(s1.x, s1.z) + 0.4f; Chapter1Director.Put(pl, s1); }
+                float hp0 = pl.Health.Current;
+                yield return Wait(4f);
+                Log($"{id}: at 9 m awake={g.Awake} (expected True); it came to {(b.transform.position - pl.transform.position).magnitude:0.0} m, the player's life {hp0:0} -> {pl.Health.Current:0}");
+                cam.enabled = false;
+                cam.transform.position = pl.transform.position + new Vector3(-5f, 2.5f, -5f); cam.transform.rotation = Quaternion.LookRotation(b.transform.position - cam.transform.position);
+                yield return Wait(0.3f);
+                yield return Shot("b_" + id + "_ataca");
+                cam.enabled = true;
+                Down(g);
+                yield return Wait(2f);
+                Log($"{id}: down={!b.IsAlive} cleared={g.Cleared}");
+                yield return View("b_" + id + "_caido", b.transform.position + new Vector3(3f, 2f, 3f), b.transform.position);
+                if (Chapter1Director.Instance != null && Chapter1Director.Instance.Down) { Log($"{id}: it beat the player down"); Chapter1Director.Instance.DebugRaised(); }
+                pl.Health.Heal(pl.Health.Max);
+                for (float t = 0f; t < 6f && pl.KnockedOut; t += 0.2f) yield return Wait(0.2f); // (thrown down by it: up again first)
+            }
+            // a hare bolts
+            int b0 = C.Bolted;
+            var hare = GameObject.Find("Critters").transform.Find("Hare");
+            if (hare != null)
+            {
+                Chapter1Director.Put(pl, hare.position + new Vector3(30f, 0.3f, 0f));
+                yield return Wait(1f);
+                Vector3 h0 = hare.position;
+                yield return View("b_liebre", hare.position + new Vector3(2.5f, 1f, 2.5f), hare.position);
+                Chapter1Director.Put(pl, hare.position + new Vector3(6f, 0.3f, 0f));
+                yield return Wait(2.5f);
+                Log($"hare: bolted {C.Bolted - b0} (expected >= 1), ran {(hare.position - h0).magnitude:0} m");
+            }
+            // birds over a Persian camp, gulls by the port, a flock of goats, the fish in a stream
+            yield return View("b_buitres", M["pcamp1"] + new Vector3(30f, 8f, 30f), M["pcamp1"] + new Vector3(0f, 16f, 0f));
+            yield return View("b_gaviotas", Chapter1Places.Spot("port") + new Vector3(-10f, 8f, -30f), Chapter1Places.Spot("port") + new Vector3(40f, 20f, 0f));
+            { var g = Chapter1Land.HeightAt(Chapter1Gen.WorldX(300f), Chapter1Gen.WorldZ(290f)); var c = new Vector3(Chapter1Gen.WorldX(300f), g, Chapter1Gen.WorldZ(290f)); yield return View("b_cabras", c + new Vector3(10f, 4f, 10f), c); }
+            var s = Chapter1Gen.Streams[1]; var q = s.Line[40]; var sp = new Vector3(Chapter1Gen.WorldX(q[0]), s.Level[40], Chapter1Gen.WorldZ(q[1]));
+            Chapter1Director.Put(pl, sp + new Vector3(8f, 1f, 0f));
+            int j0 = C.Jumps; yield return Wait(30f);
+            Log($"fish: leaps in 30 s near the stream {C.Jumps - j0} (somewhere in sight)");
+            yield return View("b_rio_peces", sp + new Vector3(4f, 2.5f, 4f), sp);
         }
 
         IEnumerator RoadsRun()
@@ -2408,6 +2470,7 @@ namespace Gladiator.Arena
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1duo") >= 0) { yield return DuoRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1roads") >= 0) { yield return RoadsRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1village") >= 0) { yield return VillageRun(); Log("DONE"); Application.Quit(0); yield break; }
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1beasts") >= 0) { yield return BeastsRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1mapshot") >= 0)
             {
                 // the map as the players see it, then with the plan drawn over it

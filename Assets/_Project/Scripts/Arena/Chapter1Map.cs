@@ -222,6 +222,8 @@ namespace Gladiator.Arena
             }
             // the wolves (green), the village (burning or rebuilt)
             for (int k = 0; k < Chapter1Gen.WolfPacks.Length; k += 2) { Dot(Chapter1Gen.WolfPacks[k] - Chapter1Gen.PX0, Chapter1Gen.WolfPacks[k + 1] - Chapter1Gen.PY0, 4f, new Color32(30, 160, 60, 255), 0.95f); Ring(Chapter1Gen.WolfPacks[k] - Chapter1Gen.PX0, Chapter1Gen.WolfPacks[k + 1] - Chapter1Gen.PY0, 4f, 1.2f, white, 0.9f); }
+            for (int k = 0; k < Chapter1Gen.BearDens.Length; k += 2) { Dot(Chapter1Gen.BearDens[k] - Chapter1Gen.PX0, Chapter1Gen.BearDens[k + 1] - Chapter1Gen.PY0, 5.5f, new Color32(110, 64, 30, 255), 0.95f); Ring(Chapter1Gen.BearDens[k] - Chapter1Gen.PX0, Chapter1Gen.BearDens[k + 1] - Chapter1Gen.PY0, 5.5f, 1.4f, white, 0.9f); }
+            for (int k = 0; k < Chapter1Gen.BoarSpots.Length; k += 2) { Dot(Chapter1Gen.BoarSpots[k] - Chapter1Gen.PX0, Chapter1Gen.BoarSpots[k + 1] - Chapter1Gen.PY0, 4f, new Color32(150, 110, 200, 255), 0.95f); Ring(Chapter1Gen.BoarSpots[k] - Chapter1Gen.PX0, Chapter1Gen.BoarSpots[k + 1] - Chapter1Gen.PY0, 4f, 1.2f, white, 0.9f); }
             // the bridges
             var roads = Chapter1Roads.Instance;
             if (roads != null)
