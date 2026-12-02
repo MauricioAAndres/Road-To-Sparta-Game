@@ -1,0 +1,305 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Gladiator.Arena
+{
+    /// <summary>
+    /// Chapter II's land, as drawn on the plan: the strip south of the frontier wall of Boeotia, the fields and the
+    /// Persian posts, and Thebes in its ring of walls between the spring of Dirce (west) and the Ismenos (east), the
+    /// Cadmea on its hill to the south. The plan's metres: X to the east (0..1600), Y to the south (0..1400). The world:
+    /// x = X - 800, z = 700 - Y (north is +z).
+    /// </summary>
+    public static class ThebesGen
+    {
+        public const float MapW = 1600f, MapH = 1400f;
+        public static float WX(float X) => X - 800f;
+        public static float WZ(float Y) => 700f - Y;
+        public static float PX(float x) => x + 800f;
+        public static float PY(float z) => 700f - z;
+        public static Vector3 Flat(float X, float Y) => new Vector3(X - 800f, 0f, 700f - Y);
+        /// <summary>On the ground at the plan's point (+ up).</summary>
+        public static Vector3 At(float X, float Y, float up = 0f) { var p = Flat(X, Y); p.y = HeightAt(p.x, p.z) + up; return p; }
+
+        // ------------------------------------------------------------------ the shapes on the plan
+        /// <summary>The frontier wall's line (Y) and its ends; its gate and the culvert over the river.</summary>
+        public const float BoeotiaY = 80f, BoeotiaX0 = -160f, BoeotiaX1 = 1452f, BoeotiaGateX = 700f, CulvertX = 1250f;
+        public static readonly float[] BoeotiaTowers = { 120f, 420f, 676f, 724f, 1020f, 1360f };
+        /// <summary>The wall's walk: up at <see cref="StairTopX"/> (the steps rise from <see cref="StairFootX"/>), the rope at <see cref="RopeX"/>.</summary>
+        public const float StairFootX = 976f, StairTopX = 1004f, RopeX = 888f, BoeotiaTop = 8f;
+
+        /// <summary>The ring of Thebes' walls (plan points, clockwise from the north-west).</summary>
+        public static readonly Vector2[] CityWall =
+        {
+            new Vector2(360, 600), new Vector2(560, 545), new Vector2(960, 555), new Vector2(1120, 620), new Vector2(1150, 820),
+            new Vector2(1130, 1050), new Vector2(1000, 1170), new Vector2(500, 1170), new Vector2(370, 1060), new Vector2(345, 840),
+        };
+        public class Gate { public string Id, Name; public Vector2 At; public float Width; public bool Postern; }
+        public static readonly Gate[] Gates =
+        {
+            new Gate { Id = "proitide", Name = "PUERTA PROITIDE", At = new Vector2(745, 549.6f), Width = 6f },
+            new Gate { Id = "electra", Name = "PUERTA ELECTRA", At = new Vector2(745, 1170f), Width = 6f },
+            new Gate { Id = "neita", Name = "PUERTA NEITA", At = new Vector2(347.3f, 860f), Width = 6f },
+            new Gate { Id = "homoloide", Name = "PUERTA HOMOLOIDE", At = new Vector2(1148.1f, 842f), Width = 6f },
+            new Gate { Id = "poterna", Name = "LA POTERNA", At = new Vector2(1030f, 583.4f), Width = 2.4f, Postern = true },
+        };
+        public static Gate GateOf(string id) { foreach (var g in Gates) if (g.Id == id) return g; return null; }
+
+        public class Line { public string Id; public float Width; public Vector2[] Pts; public bool Paved; }
+        static Vector2[] V(params float[] a) { var r = new Vector2[a.Length / 2]; for (int i = 0; i < r.Length; i++) r[i] = new Vector2(a[i * 2], a[i * 2 + 1]); return r; }
+
+        /// <summary>The waters: the river through the frontier wall's grate to the sea, the Ismenos joining it, Dirce's stream.</summary>
+        public static readonly Line[] Rivers =
+        {
+            new Line { Id = "grate", Width = 14f, Pts = V(1250,-260, 1250,-80, 1250,40, 1252,130, 1268,250, 1300,320, 1340,380, 1400,440, 1460,470, 1530,470, 1620,468) },
+            new Line { Id = "ismenos", Width = 11f, Pts = V(1205,1720, 1200,1520, 1196,1400, 1192,1250, 1188,1050, 1186,900, 1188,760, 1210,640, 1250,540, 1300,450, 1340,392) },
+            new Line { Id = "dirce", Width = 9f, Pts = V(292,1720, 290,1520, 292,1400, 300,1200, 278,1000, 290,800, 296,650, 268,500, 236,392, 222,350) },
+        };
+
+        /// <summary>The roads (dirt) and the streets of the city (paved).</summary>
+        public static readonly Line[] Roads =
+        {
+            new Line { Id = "north", Width = 7f, Pts = V(700,88, 704,200, 692,320, 712,420, 734,500, 745,546) },
+            new Line { Id = "south", Width = 7f, Pts = V(745,1176, 722,1240, 700,1300, 692,1420, 690,1700) },
+            new Line { Id = "west", Width = 6f, Pts = V(350,860, 300,860, 250,860, 200,858, 120,858) },
+            new Line { Id = "east", Width = 6f, Pts = V(1146,842, 1190,843, 1250,852, 1290,900, 1295,1000, 1288,1110) },
+            new Line { Id = "farm", Width = 4f, Pts = V(703,205, 600,222, 470,238, 345,240) },
+            new Line { Id = "hermes", Width = 3.5f, Pts = V(694,318, 600,330, 505,336) },
+            new Line { Id = "coast", Width = 4f, Pts = V(704,170, 860,168, 1000,175, 1060,240, 1130,320, 1195,392) },
+            // the city
+            new Line { Id = "s_main", Width = 9f, Paved = true, Pts = V(745,552, 742,640, 738,700, 732,740) },
+            new Line { Id = "s_cadmea", Width = 7f, Paved = true, Pts = V(700,872, 692,930, 672,985) },
+            new Line { Id = "s_electra", Width = 7f, Paved = true, Pts = V(800,872, 838,940, 845,1020, 820,1110, 790,1150, 748,1166) },
+            new Line { Id = "s_west", Width = 7f, Paved = true, Pts = V(352,860, 450,856, 540,840, 630,812) },
+            new Line { Id = "s_east", Width = 7f, Paved = true, Pts = V(830,808, 920,820, 1040,834, 1144,842) },
+            new Line { Id = "s_tavern", Width = 4f, Paved = true, Pts = V(1028,590, 1000,606, 970,612, 953,614) },
+            new Line { Id = "s_north", Width = 5f, Paved = true, Pts = V(745,566, 830,572, 900,575, 1000,585, 1030,590) },
+            new Line { Id = "s_temple", Width = 4.5f, Paved = true, Pts = V(742,600, 640,604, 560,616, 505,640) },
+            new Line { Id = "s_barracks", Width = 5f, Paved = true, Pts = V(540,840, 520,780, 470,770) },
+            new Line { Id = "s_noble", Width = 5f, Paved = true, Pts = V(900,822, 940,900, 980,980, 1010,1060) },
+            new Line { Id = "s_popular", Width = 4.5f, Paved = true, Pts = V(1000,585, 1010,660, 1040,740, 1050,834) },
+        };
+
+        /// <summary>The ground the houses keep off: name, centre, half size (a box on the plan).</summary>
+        public class Lot { public string Id, Name; public Vector2 C, Half; public bool Round; }
+        public static readonly Lot[] Lots =
+        {
+            new Lot { Id = "agora", Name = "EL AGORA", C = new Vector2(730, 805), Half = new Vector2(98, 70) },
+            new Lot { Id = "market", Name = "EL MERCADO", C = new Vector2(872, 800), Half = new Vector2(38, 62) },
+            new Lot { Id = "tavern", Name = "LA TABERNA DE ISMENIAS", C = new Vector2(915, 612), Half = new Vector2(40, 28) },
+            new Lot { Id = "armorer", Name = "EL ARMERO", C = new Vector2(605, 707), Half = new Vector2(30, 22) },
+            new Lot { Id = "carpenter", Name = "EL CARPINTERO", C = new Vector2(605, 908), Half = new Vector2(30, 22) },
+            new Lot { Id = "baths", Name = "LOS BAÑOS", C = new Vector2(895, 922), Half = new Vector2(44, 30) },
+            new Lot { Id = "artemis", Name = "EL TEMPLO DE ARTEMIS EUCLEIA", C = new Vector2(505, 618), Half = new Vector2(46, 32) },
+            new Lot { Id = "barracks", Name = "EL CUARTEL", C = new Vector2(455, 730), Half = new Vector2(62, 46) },
+            new Lot { Id = "jail", Name = "LA CARCEL", C = new Vector2(450, 835), Half = new Vector2(54, 38) },
+            new Lot { Id = "cadmea", Name = "LA CADMEA", C = new Vector2(640, 1065), Half = new Vector2(190, 92), Round = true },
+            new Lot { Id = "atagino", Name = "LA CASA DE ATAGINO", C = new Vector2(1045, 1088), Half = new Vector2(38, 30) },
+        };
+        public static Lot LotOf(string id) { foreach (var l in Lots) if (l.Id == id) return l; return null; }
+
+        /// <summary>The quarters (their houses' kind): the people's (packed and small), the nobles' (big, with gardens).</summary>
+        public static readonly Vector2[] Popular = V(930,640, 1100,650, 1125,820, 990,830, 960,720);
+        public static readonly Vector2[] Noble = V(900,975, 1112,958, 1105,1060, 990,1152, 880,1132);
+
+        /// <summary>Out in the fields: the places named when first reached.</summary>
+        public class Place { public string Id, Name; public float X, Y, R; }
+        public static readonly Place[] Places =
+        {
+            new Place { Id = "farm", Name = "LA GRANJA DE OLIVOS", X = 335, Y = 240, R = 80 },
+            new Place { Id = "hermes", Name = "EL SANTUARIO DE HERMES", X = 490, Y = 336, R = 34 },
+            new Place { Id = "ruins", Name = "LAS RUINAS QUEMADAS", X = 175, Y = 435, R = 70 },
+            new Place { Id = "vines", Name = "LOS VIÑEDOS", X = 865, Y = 265, R = 90 },
+            new Place { Id = "post1", Name = "PUESTO PERSA", X = 1090, Y = 245, R = 40 },
+            new Place { Id = "post2", Name = "PUESTO PERSA DEL RIO", X = 1210, Y = 405, R = 40 },
+            new Place { Id = "pcamp", Name = "EL CAMPAMENTO PERSA", X = 150, Y = 850, R = 90 },
+            new Place { Id = "apollo", Name = "EL TEMPLO DE APOLO ISMENIO", X = 1285, Y = 1135, R = 40 },
+            new Place { Id = "city", Name = "TEBAS", X = 745, Y = 860, R = 0 },
+        };
+
+        // ------------------------------------------------------------------ the ground
+        public const float Cell = 5f, GX0 = -300f, GY0 = -260f;
+        public const int NX = 441, NY = 393; // X -300..1900, Y -260..1700
+        static float[] grid;
+        public static float[] Grid { get { if (grid == null) Make(); return grid; } }
+
+        static void Make()
+        {
+            float t0 = Time.realtimeSinceStartup;
+            grid = new float[NX * NY];
+            for (int j = 0; j < NY; j++)
+                for (int i = 0; i < NX; i++)
+                    grid[j * NX + i] = Raw(GX0 + i * Cell, GY0 + j * Cell);
+            Debug.Log($"[TEB] the ground: {NX}x{NY} points in {(Time.realtimeSinceStartup - t0) * 1000f:0} ms");
+        }
+
+        /// <summary>The ground's height under a world point (as the ground's own triangles have it).</summary>
+        public static float HeightAt(float x, float z)
+        {
+            var g = Grid;
+            float fx = (PX(x) - GX0) / Cell, fy = (PY(z) - GY0) / Cell;
+            int i = Mathf.Clamp(Mathf.FloorToInt(fx), 0, NX - 2), j = Mathf.Clamp(Mathf.FloorToInt(fy), 0, NY - 2);
+            fx = Mathf.Clamp01(fx - i); fy = Mathf.Clamp01(fy - j);
+            float h00 = g[j * NX + i], h10 = g[j * NX + i + 1], h01 = g[(j + 1) * NX + i], h11 = g[(j + 1) * NX + i + 1];
+            return fy >= fx ? h00 + fy * (h01 - h00) + fx * (h11 - h01) : h00 + fx * (h10 - h00) + fy * (h11 - h10);
+        }
+
+        public static float CoastX(float Y)
+        {
+            float[] c = { -300, 1430, 0, 1440, 200, 1458, 330, 1470, 480, 1520, 620, 1548, 900, 1560, 1100, 1600, 1700, 1640 };
+            for (int k = 0; k + 3 < c.Length; k += 2) if (Y <= c[k + 2]) return Mathf.Lerp(c[k + 1], c[k + 3], Mathf.InverseLerp(c[k], c[k + 2], Y));
+            return c[c.Length - 1];
+        }
+
+        static float N(float x, float y, float s, int seed) => Mathf.PerlinNoise(x / s + seed * 13.17f, y / s + seed * 7.31f);
+
+        /// <summary>The plain's height before the rivers (they run at this less their banks).</summary>
+        public static float Base(float X, float Y)
+        {
+            float n = (N(X, Y, 330f, 1) - 0.5f) * 9f + (N(X, Y, 95f, 2) - 0.5f) * 2.6f;
+            float h = 9f + n;
+            // the edges rise into hills: west, south, and beyond the frontier the land of the first chapter
+            float west = Mathf.InverseLerp(10f, -280f, X), south = Mathf.InverseLerp(1390f, 1690f, Y), north = Mathf.InverseLerp(-40f, -250f, Y);
+            float hills = Mathf.SmoothStep(0f, 1f, Mathf.Max(west, Mathf.Max(south, north * 0.55f)));
+            h += hills * (55f + 45f * N(X, Y, 160f, 3));
+            // inside the walls: calm ground
+            float inCity = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-40f, 10f, CityDepth(X, Y)));
+            h = Mathf.Lerp(h, 9f + n * 0.18f, inCity);
+            // the Cadmea's hill
+            float dx = (X - 640f) / 260f, dy = (Y - 1065f) / 150f, d = Mathf.Sqrt(dx * dx + dy * dy);
+            h += 12f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1f, 0.62f, d));
+            // the shore, down into the sea
+            float s = X - CoastX(Y);
+            if (s > -110f) h = Mathf.Lerp(h, -5f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-110f, 35f, s)));
+            return h;
+        }
+
+        static float Raw(float X, float Y)
+        {
+            float h = Base(X, Y);
+            foreach (var r in Rivers)
+            {
+                float d = DistTo(r.Pts, X, Y, out _);
+                float half = r.Width * 0.5f;
+                if (d < half + 9f) h -= 3.4f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(half + 9f, half * 0.45f, d));
+            }
+            return h;
+        }
+
+        /// <summary>A river's water at a point of its line: under the plain's height there, never under the sea.</summary>
+        public static float WaterAt(float X, float Y) => Mathf.Max(0.05f, Base(X, Y) - 1.75f);
+
+        // ------------------------------------------------------------------ geometry on the plan
+        public static float DistTo(Vector2[] pts, float X, float Y, out float along)
+        {
+            float best = 1e9f; along = 0f; float run = 0f;
+            var p = new Vector2(X, Y);
+            for (int k = 0; k + 1 < pts.Length; k++)
+            {
+                Vector2 a = pts[k], b = pts[k + 1], ab = b - a;
+                float len = ab.magnitude, t = len > 0f ? Mathf.Clamp01(Vector2.Dot(p - a, ab) / (len * len)) : 0f;
+                float d = Vector2.Distance(p, a + ab * t);
+                if (d < best) { best = d; along = run + t * len; }
+                run += len;
+            }
+            return best;
+        }
+
+        public static bool Inside(Vector2[] poly, float X, float Y)
+        {
+            bool c = false;
+            for (int i = 0, j = poly.Length - 1; i < poly.Length; j = i++)
+                if (((poly[i].y > Y) != (poly[j].y > Y)) && (X < (poly[j].x - poly[i].x) * (Y - poly[i].y) / (poly[j].y - poly[i].y) + poly[i].x)) c = !c;
+            return c;
+        }
+
+        static float EdgeDist(Vector2[] poly, float X, float Y)
+        {
+            float best = 1e9f; var p = new Vector2(X, Y);
+            for (int i = 0, j = poly.Length - 1; i < poly.Length; j = i++)
+            {
+                Vector2 a = poly[j], b = poly[i], ab = b - a;
+                float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / ab.sqrMagnitude);
+                best = Mathf.Min(best, Vector2.Distance(p, a + ab * t));
+            }
+            return best;
+        }
+
+        /// <summary>How deep inside the city's walls a point is (metres; less than 0 outside).</summary>
+        public static float CityDepth(float X, float Y) { float d = EdgeDist(CityWall, X, Y); return Inside(CityWall, X, Y) ? d : -d; }
+        public static bool InCity(Vector3 w) => CityDepth(PX(w.x), PY(w.z)) > 0f;
+
+        public static bool InLot(float X, float Y, float pad, out Lot hit)
+        {
+            foreach (var l in Lots)
+            {
+                if (l.Round)
+                {
+                    float dx = (X - l.C.x) / (l.Half.x + pad), dy = (Y - l.C.y) / (l.Half.y + pad);
+                    if (dx * dx + dy * dy < 1f) { hit = l; return true; }
+                }
+                else if (Mathf.Abs(X - l.C.x) < l.Half.x + pad && Mathf.Abs(Y - l.C.y) < l.Half.y + pad) { hit = l; return true; }
+            }
+            hit = null; return false;
+        }
+
+        public static float RoadDist(float X, float Y, out Line nearest, bool pavedOnly = false)
+        {
+            float best = 1e9f; nearest = null;
+            foreach (var r in Roads)
+            {
+                if (pavedOnly && !r.Paved) continue;
+                float d = DistTo(r.Pts, X, Y, out _) - r.Width * 0.5f;
+                if (d < best) { best = d; nearest = r; }
+            }
+            return best;
+        }
+
+        public static float RiverDist(float X, float Y)
+        {
+            float best = 1e9f;
+            foreach (var r in Rivers) best = Mathf.Min(best, DistTo(r.Pts, X, Y, out _) - r.Width * 0.5f);
+            return best;
+        }
+
+        /// <summary>The colour of the bare ground at a plan point (the roads are drawn over it).</summary>
+        public static Color GroundColor(float X, float Y, float h)
+        {
+            float n = N(X, Y, 60f, 5), n2 = N(X, Y, 14f, 6);
+            // the dry Boeotian plain in late summer: straw and dull green
+            Color grass = Color.Lerp(new Color(0.55f, 0.52f, 0.3f), new Color(0.42f, 0.46f, 0.26f), n);
+            grass *= 0.9f + 0.2f * n2;
+            Color c = grass;
+            // the hills: stony
+            float rock = Mathf.InverseLerp(30f, 60f, h);
+            c = Color.Lerp(c, new Color(0.52f, 0.48f, 0.42f) * (0.85f + 0.2f * n2), rock);
+            // fields round the farm: wheat stubble, ploughed earth
+            if (X > 180f && X < 520f && Y > 150f && Y < 330f) c = Color.Lerp(c, (Mathf.Repeat(X * 0.021f + Y * 0.013f, 1f) < 0.5f ? new Color(0.72f, 0.62f, 0.36f) : new Color(0.5f, 0.38f, 0.24f)), 0.65f);
+            // the vineyards' earth
+            if (X > 790f && X < 940f && Y > 150f && Y < 380f) c = Color.Lerp(c, new Color(0.5f, 0.4f, 0.27f), 0.7f);
+            // the burnt ruins
+            float burnt = 1f - Mathf.InverseLerp(40f, 95f, Vector2.Distance(new Vector2(X, Y), new Vector2(175f, 435f)));
+            c = Color.Lerp(c, new Color(0.2f, 0.18f, 0.16f), burnt * 0.85f);
+            // the river banks: damp and green
+            float rb = RiverDist(X, Y);
+            c = Color.Lerp(c, new Color(0.3f, 0.36f, 0.22f), 1f - Mathf.InverseLerp(2f, 14f, rb));
+            // the beach
+            float sea = X - CoastX(Y);
+            c = Color.Lerp(c, new Color(0.78f, 0.72f, 0.56f), Mathf.InverseLerp(-60f, -20f, sea));
+            // in the city: beaten earth between the houses
+            float cd = CityDepth(X, Y);
+            if (cd > -6f) c = Color.Lerp(c, new Color(0.6f, 0.53f, 0.42f) * (0.92f + 0.12f * n2), Mathf.InverseLerp(-6f, 4f, cd));
+            // the Persians' camp: trampled
+            float pc = 1f - Mathf.InverseLerp(50f, 95f, Vector2.Distance(new Vector2(X, Y), new Vector2(150f, 850f)));
+            c = Color.Lerp(c, new Color(0.55f, 0.47f, 0.36f), pc * 0.7f);
+            return c;
+        }
+
+        /// <summary>A plain's random number for a plan cell (the same every game).</summary>
+        public static float Hash(float X, float Y, int seed)
+        {
+            uint h = (uint)(Mathf.RoundToInt(X * 7.1f) * 73856093) ^ (uint)(Mathf.RoundToInt(Y * 5.3f) * 19349663) ^ (uint)(seed * 83492791);
+            h ^= h >> 13; h *= 0x5bd1e995; h ^= h >> 15;
+            return (h & 0xFFFFFF) / (float)0x1000000;
+        }
+    }
+}

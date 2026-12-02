@@ -29,8 +29,8 @@ namespace Gladiator.Arena
         public static readonly Quest[] All =
         {
             new Quest { Id = "main", Title = "EL CAMINO A TEBAS", Given = "q_main",
-                Steps = new[] { "REUNETE CON PANTITES EN SU CAMPAMENTO, ANTE LAS PUERTAS DE BEOCIA (LA X ROJA DEL MAPA)", "CONSIGUE ROPA QUE NO SEA ESPARTANA Y UNA FORMA DE CRUZAR LA MURALLA (UNA BARCA, UN CARRO O LA REJA DEL RIO)", "VUELVE CON PANTITES: CRUZAREIS LA MURALLA JUNTOS", "DE NOCHE Y AGACHADO, SUBE LA MURALLA DE TEBAS CON LA SOGA" },
-                Facts = new[] { "main_met", "main_ready", "wall_crossed", "thebes_in" }, Where = new[] { "msgcamp", null, "msgcamp", "rope_spot" }, Ordered = true },
+                Steps = new[] { "REUNETE CON PANTITES EN SU CAMPAMENTO, ANTE LAS PUERTAS DE BEOCIA (LA X ROJA DEL MAPA)", "CONSIGUE ROPA QUE NO SEA ESPARTANA Y UNA FORMA DE CRUZAR LA MURALLA (UNA BARCA, UN CARRO O LA REJA DEL RIO)", "VUELVE CON PANTITES Y CRUZA LA MURALLA DE BEOCIA: ELLOS ESPERARAN FUERA TU SOGA" },
+                Facts = new[] { "main_met", "main_ready", "wall_crossed" }, Where = new[] { "msgcamp", null, "msgcamp" }, Ordered = true },
             new Quest { Id = "friend", Title = "UN AMIGO EN EL PUERTO", Given = "q_friend",
                 Steps = new[] { "VE AL PUERTO PESQUERO A VER A EUMEO, EL VIEJO AMIGO DE AGIS" }, Facts = new[] { "q_port" }, Where = new[] { "port" } },
             new Quest { Id = "mercs", Title = "LA DEUDA DE LOS MERCENARIOS", Given = "q_mercs",

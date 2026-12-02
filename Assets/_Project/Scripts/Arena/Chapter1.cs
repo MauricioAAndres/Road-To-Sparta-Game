@@ -380,13 +380,18 @@ namespace Gladiator.Arena
         IEnumerator End()
         {
             Chapter1Saver.Instance?.Finish();
-            ScreenCard.Still("ch_end", "FIN DEL CAPITULO I", "DE NOCHE Y POR LA MURALLA, PANTITES, SUS HOPLITAS Y TU ESTAIS DENTRO DE TEBAS. LO QUE OS ESPERA EN LA CIUDAD... PRONTO", "");
-            Debug.Log("[CH1] into Thebes: end of the chapter");
+            ScreenCard.Still("ch_end", "FIN DEL CAPITULO I", "DE NOCHE, AL OTRO LADO DE LA MURALLA DE BEOCIA. PANTITES Y SUS HOPLITAS ESPERAN TU SOGA FUERA: TEBAS ESTA CERCA", "");
+            Debug.Log("[CH1] over the wall of Boeotia: end of the chapter, on to Thebes");
             yield return new WaitForSecondsRealtime(4f);
             Chapter1.Active = false;
             var net = Net;
-            if (net != null) { if (net.IsHost) net.BackToLobby(); yield break; } // together: the host takes everybody back to the room
-            Gladiator.UI.TitleScreen.BackToTitle(); // the chapter over: back to the title (no ludus in Road to Sparta)
+            if (net != null)
+            {
+                // together: the host takes everybody on to chapter II, by the way they crossed
+                if (net.IsHost) net.StartArena(false, true, Gladiator.Net.NetSession.ModeChapter2, Mathf.Max(0, System.Array.IndexOf(Thebes.Ways, Thebes.Way)));
+                yield break;
+            }
+            Thebes.StartOffline(Thebes.Way); // straight on to chapter II, inside the wall
         }
     }
 

@@ -221,6 +221,8 @@ namespace Gladiator.UI
             {
                 if (Gladiator.Arena.Prologue.Active)
                     return ("ch_prologue", "PROLOGO:  LAS TERMOPILAS", "AGOSTO DEL 480 A.C.  TRESCIENTOS ESPARTANOS CIERRAN EL PASO AL REY JERJES", "prologue");
+                if (Gladiator.Arena.Thebes.Active)
+                    return ("ch_one", "CAPITULO II:  TEBAS", "DE NOCHE, POR LA MURALLA DE BEOCIA: DOS DIAS PARA ENTRAR Y SALIR DE LA CIUDAD DE CADMO", "two");
                 if (Gladiator.Arena.Chapter1.Active)
                     return ("ch_one", "CAPITULO I:  EL CAMINO A TEBAS", "DE LAS TERMOPILAS A LAS PUERTAS DE TEBAS, POR LA MONTAÑA, LAS COLINAS O LA COSTA", "one");
                 if (Gladiator.Arena.Journey.Active)

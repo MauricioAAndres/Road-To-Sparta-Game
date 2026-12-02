@@ -115,7 +115,7 @@ namespace Gladiator.UI
             var gold = PS2UI.Rect(panel, "Line", new Color(1f, 0.8f, 0.32f, 0.8f)); PS2UI.Anchored(gold, new Vector2(0.5f, 1f), Vector2.zero, new Vector2(620, 3));
             var gold2 = PS2UI.Rect(panel, "Line", new Color(1f, 0.8f, 0.32f, 0.8f)); PS2UI.Anchored(gold2, new Vector2(0.5f, 0f), Vector2.zero, new Vector2(620, 3));
 
-            // PROLOGO, CAPITULO I, CONTINUAR, CREAR TU ESPARTANO, OPCIONES, SALIR (chapter II stays hidden until it exists)
+            // PROLOGO, CAPITULO I, CONTINUAR, CREAR TU ESPARTANO, OPCIONES, SALIR (chapter II once chapter I is over)
             entries.Add(new Entry { Label = "PROLOGO", Act = () => Leave(onPrologue) });
             entries.Add(new Entry { Label = "CAPITULO I", Act = () =>
             {
@@ -133,9 +133,13 @@ namespace Gladiator.UI
                 }
                 Leave(onRoad);
             } });
+            // chapter II: once chapter I is over (or a Thebes game is saved)
+            if (Gladiator.Progression.ChapterSave.Opened >= 2 || Gladiator.Progression.ChapterSave.HasChapter2)
+                entries.Add(new Entry { Label = "CAPITULO II", Act = () => Leave(() => Gladiator.Arena.Thebes.Continue()) });
             entries.Add(new Entry { Label = "CONTINUAR", Act = () =>
             {
-                if (Gladiator.Progression.ChapterSave.HasChapter1) Leave(onRoad);
+                if (Gladiator.Progression.ChapterSave.HasChapter2) Leave(() => Gladiator.Arena.Thebes.Continue());
+                else if (Gladiator.Progression.ChapterSave.HasChapter1) Leave(onRoad);
                 else help.text = "TODAVIA NO HAY PARTIDA GUARDADA: EMPIEZA EL CAPITULO I";
             } });
             entries.Add(new Entry { Label = "CREAR TU ESPARTANO", Act = () => Leave(onCreate) });

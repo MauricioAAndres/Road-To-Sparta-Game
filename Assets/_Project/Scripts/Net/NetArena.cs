@@ -87,7 +87,7 @@ namespace Gladiator.Net
         bool prologueWon;
         /// <summary>The campaign road: rivals come in encounters along the way (the director spawns them), no end here.</summary>
         /// <summary>The road and chapter I: open land, their directors show the rivals at hand and there is no match to end.</summary>
-        bool RoadMode => session != null && (session.ArenaMode == NetSession.ModeRoad || session.ArenaMode == NetSession.ModeChapter1);
+        bool RoadMode => session != null && (session.ArenaMode == NetSession.ModeRoad || session.ArenaMode == NetSession.ModeChapter1 || session.ArenaMode == NetSession.ModeChapter2);
 
         /// <summary>Host: new rivals or companions (a road encounter): everybody gets their copies.</summary>
         public void AddBots(IEnumerable<Fighter> list)

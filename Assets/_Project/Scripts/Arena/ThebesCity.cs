@@ -1,0 +1,1041 @@
+using System.Collections.Generic;
+using Gladiator.PS2Style;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Gladiator.Arena
+{
+    /// <summary>
+    /// What men built in chapter II: the frontier wall of Boeotia seen from the south (its walk, the steps up at the tower,
+    /// the gate, the grate over the river), the farm, Hermes' sanctuary, the burnt ruins, the Persians' posts and camp, and
+    /// Thebes: its ring of walls with towers and four gates and a postern, its quarters of houses (packed for the people,
+    /// with gardens for the nobles), the agora with its stoas, the market, the tavern of Ismenias (the group's hiding place),
+    /// the armourer, the carpenter, the baths, the barracks, the jail, the temple of Artemis, the Cadmea on its hill and the
+    /// temple of Apollo outside. All in boxes and gables (merged by kind and by part of the city, one collider each piece).
+    /// </summary>
+    public static class ThebesCity
+    {
+        public static Transform Root { get; private set; }
+        static Transform cols, models;
+        public static readonly Dictionary<string, Vector3> Marks = new Dictionary<string, Vector3>();
+        public static readonly Dictionary<string, Vector3> Faces = new Dictionary<string, Vector3>();
+        /// <summary>Fires and braziers: who stands near one at night is seen from further off.</summary>
+        public static readonly List<Vector3> Lights = new List<Vector3>();
+        public static int Houses { get; private set; }
+        public static int Towers { get; private set; }
+        static System.Random rng;
+
+        class Kit { public MeshBuilder Stone = new MeshBuilder(), Plaster = new MeshBuilder(), Roof = new MeshBuilder(), Wood = new MeshBuilder(), Cloth = new MeshBuilder(), Dark = new MeshBuilder(), Iron = new MeshBuilder(), Pave = new MeshBuilder(); }
+        static Kit k;
+        static readonly Dictionary<int, Kit> chunks = new Dictionary<int, Kit>();
+
+        static readonly Color WallStone = new Color(0.74f, 0.68f, 0.58f), Marble = new Color(0.9f, 0.88f, 0.82f), Timber = new Color(0.45f, 0.33f, 0.22f),
+                              Tile = new Color(0.66f, 0.32f, 0.2f), Iron = new Color(0.22f, 0.2f, 0.19f), Door = new Color(0.32f, 0.22f, 0.14f), Hole = new Color(0.07f, 0.06f, 0.05f);
+        static readonly Color[] Plasters = { new Color(0.9f, 0.87f, 0.8f), new Color(0.84f, 0.72f, 0.54f), new Color(0.86f, 0.75f, 0.66f), new Color(0.74f, 0.66f, 0.54f), new Color(0.92f, 0.9f, 0.86f) };
+
+        public static void Build(Transform parent)
+        {
+            float t0 = Time.realtimeSinceStartup;
+            Marks.Clear(); Faces.Clear(); Lights.Clear(); chunks.Clear();
+            Houses = 0; Towers = 0;
+            rng = new System.Random(1702);
+            var go = new GameObject("ThebesCity"); go.transform.SetParent(parent, false); Root = go.transform;
+            cols = new GameObject("Colliders").transform; cols.SetParent(Root, false);
+            models = new GameObject("Models").transform; models.SetParent(Root, false);
+            k = new Kit();
+            Boeotia(); Flush("boeotia");
+            Messengers(); Flush("msgcamp");
+            Farm(); Flush("farm");
+            Hermes(); Flush("hermes");
+            Ruins(); Flush("ruins");
+            Post("post1", 1090f, 245f, 200f); Flush("post1");
+            Post("post2", 1210f, 405f, 230f); Flush("post2");
+            PersianCamp(); Flush("pcamp");
+            Bridges(); Flush("bridges");
+            Apollo(); Flush("apollo");
+            CityWalls(); Flush("citywalls");
+            Agora(); Flush("agora");
+            Market(); Flush("market");
+            Tavern(); Flush("tavern");
+            Workshops(); Flush("workshops");
+            Baths(); Flush("baths");
+            Artemis(); Flush("artemis");
+            Barracks(); Flush("barracks");
+            Jail(); Flush("jail");
+            Cadmea(); Flush("cadmea");
+            Atagino(); Flush("atagino");
+            Quarters();
+            foreach (var kv in chunks) { k = kv.Value; Flush("quarter" + kv.Key); }
+            chunks.Clear();
+            Debug.Log($"[TEB] the city built in {(Time.realtimeSinceStartup - t0):0.00} s: {Houses} houses, {Towers} towers, {cols.childCount} colliders, {Marks.Count} marks, {Lights.Count} fires");
+        }
+
+        static void Flush(string id)
+        {
+            void F(MeshBuilder b, string key, Texture2D tex, bool cullOff = false)
+            {
+                if (b.VertexCount == 0) return;
+                var mat = Chapter1Land.Painted("teb_" + key + (cullOff ? "2" : ""), tex);
+                if (cullOff) mat.SetFloat("_Cull", 0f);
+                var go = PS2Spawn.Mesh(Root, id + "_" + key, b.Build(id + "_" + key), Vector3.zero, mat);
+                go.GetComponent<MeshRenderer>().receiveShadows = true;
+            }
+            F(k.Stone, "stone", Chapter1Land.Grey(PS2Textures.Stone));
+            F(k.Plaster, "plaster", Chapter1Land.Grey(PS2Textures.Sand));
+            F(k.Roof, "roof", Chapter1Land.Grey(PS2Textures.Cloth), true);
+            F(k.Wood, "wood", Chapter1Land.Grey(PS2Textures.Wood));
+            F(k.Cloth, "cloth", Chapter1Land.Grey(PS2Textures.Cloth), true);
+            F(k.Dark, "dark", Chapter1Land.Grey(PS2Textures.Sand));
+            F(k.Iron, "iron", Chapter1Land.Grey(PS2Textures.Metal));
+            if (k.Pave.VertexCount > 0)
+            {
+                var mat = Chapter1Land.Painted("teb_pave", Chapter1Land.Grey(PS2Textures.Stone));
+                var go = PS2Spawn.Mesh(Root, id + "_pave", k.Pave.Build(id + "_pave"), Vector3.zero, mat);
+                go.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+            }
+            k = new Kit();
+        }
+
+        // ------------------------------------------------------------------ helpers
+        static float R(float a, float b) => a + (float)rng.NextDouble() * (b - a);
+        static Color J(Color c, float v = 0.06f) { float f = 1f + R(-v, v); return new Color(c.r * f, c.g * f, c.b * f, 1f); }
+        static float G(float X, float Y) => ThebesGen.HeightAt(ThebesGen.WX(X), ThebesGen.WZ(Y));
+        static Vector3 W(float X, float y, float Y) => new Vector3(ThebesGen.WX(X), y, ThebesGen.WZ(Y));
+        /// <summary>The lowest and highest ground under a box on the plan (centre, half sizes, turned yaw degrees).</summary>
+        static Vector2 Span(float X, float Y, float hw, float hd, float yaw = 0f)
+        {
+            float lo = 1e9f, hi = -1e9f;
+            var q = Quaternion.Euler(0f, yaw, 0f);
+            for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++)
+                {
+                    Vector3 o = q * new Vector3(a * hw, 0f, b * hd);
+                    float g = G(X + o.x, Y - o.z);
+                    lo = Mathf.Min(lo, g); hi = Mathf.Max(hi, g);
+                }
+            return new Vector2(lo, hi);
+        }
+
+        static void Box(MeshBuilder b, Vector3 c, Vector3 size, float yaw, Color col, float uv = 0.25f) => b.AddBox(c, size, Quaternion.Euler(0f, yaw, 0f), col, uv);
+        static void BoxP(MeshBuilder b, Vector3 c, Vector3 size, Quaternion q, Color col, float uv = 0.25f) => b.AddBox(c, size, q, col, uv);
+        static BoxCollider Col(Vector3 c, Vector3 size, float yaw = 0f) => PS2Spawn.BoxCollider(cols, c, size, Quaternion.Euler(0f, yaw, 0f));
+        /// <summary>A solid box (drawn and bumped into).</summary>
+        static void Solid(MeshBuilder b, Vector3 c, Vector3 size, float yaw, Color col, float uv = 0.25f) { Box(b, c, size, yaw, col, uv); Col(c, size, yaw); }
+
+        /// <summary>A flat face (any number of points, a fan) facing <paramref name="outward"/>.</summary>
+        static void Face(MeshBuilder b, Color c, Vector3 outward, params Vector3[] p)
+        {
+            Vector3 n = Vector3.Cross(p[1] - p[0], p[2] - p[0]).normalized;
+            if (Vector3.Dot(n, outward) < 0f) { System.Array.Reverse(p); n = -n; }
+            int s = b.VertexCount;
+            foreach (var v in p) b.Add(v, n, new Vector2((v.x + v.z) * 0.25f, v.y * 0.25f), c);
+            for (int i = 1; i + 1 < p.Length; i++) b.Tri(s, s + i, s + i + 1);
+        }
+
+        /// <summary>A pitched roof: eaves at <paramref name="eave"/> (world, the centre), the ridge along local x.</summary>
+        static void Gable(MeshBuilder b, Vector3 eave, float w, float d, float rise, float yaw, Color c, float over = 0.5f)
+        {
+            var q = Quaternion.Euler(0f, yaw, 0f);
+            float W2 = w * 0.5f + over, D2 = d * 0.5f + over;
+            Vector3 P(float x, float y, float z) => eave + q * new Vector3(x, y, z);
+            Vector3 fl = P(-W2, 0f, D2), fr = P(W2, 0f, D2), bl = P(-W2, 0f, -D2), br = P(W2, 0f, -D2), rl = P(-W2, rise, 0f), rr = P(W2, rise, 0f);
+            Face(b, c, q * new Vector3(0f, 1f, 1f), fl, fr, rr, rl);
+            Face(b, c * 0.92f, q * new Vector3(0f, 1f, -1f), bl, br, rr, rl);
+            Face(b, c * 0.8f, q * Vector3.right, fr, br, rr);
+            Face(b, c * 0.8f, q * Vector3.left, fl, bl, rl);
+            Face(b, c * 0.6f, Vector3.down, fl, fr, br, bl);
+        }
+
+        /// <summary>A round column (eight sides) with its base and capital.</summary>
+        static void Column(MeshBuilder b, Vector3 foot, float rad, float tall, Color c)
+        {
+            b.AddBox(foot + Vector3.up * 0.12f, new Vector3(rad * 2.6f, 0.24f, rad * 2.6f), Quaternion.identity, c);
+            var rings = new List<MeshBuilder.Ring> { new MeshBuilder.Ring(rad, 0.2f, 1f, 0f), new MeshBuilder.Ring(rad * 0.86f, tall - 0.3f, 1f, 0f) };
+            b.AddLathe(rings, 8, foot, c);
+            b.AddBox(foot + Vector3.up * (tall - 0.15f), new Vector3(rad * 2.7f, 0.3f, rad * 2.7f), Quaternion.identity, c);
+            Col(foot + Vector3.up * tall * 0.5f, new Vector3(rad * 1.9f, tall, rad * 1.9f));
+        }
+
+        static void Mark(string id, float X, float Y, float up = 0.1f, Vector3? face = null)
+        {
+            Marks[id] = W(X, G(X, Y) + up, Y);
+            if (face.HasValue) Faces[id] = face.Value;
+        }
+
+        static GameObject Model(string name, float X, float Y, float tall, float yaw, Color? tint = null, float? y = null)
+            => ModelProps.Spawn(models, name, W(X, y ?? G(X, Y) - 0.05f, Y), tall, yaw, tint);
+
+        /// <summary>A fire in a bronze brazier (or a camp fire on the ground): its light, its flames.</summary>
+        static void Brazier(float X, float Y, bool ground = false, float? y = null, float range = 11f)
+        {
+            float gy = y ?? G(X, Y);
+            float top = ground ? gy + 0.2f : gy + 1.25f;
+            if (ground) Model("campfire", X, Y, 0.8f, R(0f, 360f), null, gy);
+            else Model("bronze_brazier", X, Y, 1.3f, 0f, null, gy);
+            var fl = PS2Materials.Flat(new Color(1f, 0.6f, 0.18f), 0.3f);
+            var go = new GameObject("Flames"); go.transform.SetParent(models, false); go.transform.position = W(X, top, Y);
+            for (int i = 0; i < 2; i++) PS2Spawn.Box(go.transform, "Flame", new Vector3(0.55f, 0.75f, 0.06f), Vector3.up * 0.35f, fl, Quaternion.Euler(0f, 45f + i * 90f, 0f));
+            var l = new GameObject("Fire").AddComponent<Light>();
+            l.transform.SetParent(models, false); l.transform.position = W(X, top + 0.8f, Y);
+            l.type = LightType.Point; l.range = range; l.intensity = 1.6f; l.color = new Color(1f, 0.62f, 0.3f); l.shadows = LightShadows.None;
+            var fk = l.gameObject.AddComponent<TorchFlicker>(); fk.Light = l; fk.BaseIntensity = 1.6f; fk.Flame = go.transform;
+            Lights.Add(W(X, gy, Y));
+        }
+
+        /// <summary>Ground paved with slabs over a rectangle of the plan (following the ground).</summary>
+        static void Pave(float X0, float Y0, float X1, float Y1, Color c, float up = 0.1f)
+        {
+            const float step = 4f;
+            int nx = Mathf.Max(1, Mathf.CeilToInt((X1 - X0) / step)), ny = Mathf.Max(1, Mathf.CeilToInt((Y1 - Y0) / step));
+            int s = k.Pave.VertexCount;
+            for (int j = 0; j <= ny; j++)
+                for (int i = 0; i <= nx; i++)
+                {
+                    float X = Mathf.Lerp(X0, X1, i / (float)nx), Y = Mathf.Lerp(Y0, Y1, j / (float)ny);
+                    k.Pave.Add(W(X, G(X, Y) + up, Y), Vector3.up, new Vector2(X / 3f, Y / 3f), J(c, 0.04f));
+                }
+            for (int j = 0; j < ny; j++)
+                for (int i = 0; i < nx; i++)
+                {
+                    int a = s + j * (nx + 1) + i;
+                    k.Pave.Quad(a, a + 1, a + nx + 2, a + nx + 1);
+                }
+        }
+
+        // ------------------------------------------------------------------ a house
+        enum Kind { Common, Small, Noble }
+
+        /// <summary>A house of the city: a stone footing, plastered walls, a tiled roof (or a flat one), a door to the street,
+        /// small windows; the bigger ones round a courtyard. <paramref name="yaw"/>: where the door looks (0 north).</summary>
+        static void House(Kit kit, float X, float Y, float yaw, float w, float d, float h, Kind kind)
+        {
+            var sp = Span(X, Y, w * 0.5f, d * 0.5f, yaw);
+            float foot = sp.y + 0.35f, lo = sp.x - 0.8f;
+            Color wall = J(Plasters[rng.Next(Plasters.Length)], 0.05f);
+            if (kind == Kind.Small) wall = J(Color.Lerp(wall, new Color(0.66f, 0.56f, 0.44f), 0.5f), 0.06f);
+            var q = Quaternion.Euler(0f, yaw, 0f);
+            Vector3 c = W(X, 0f, Y);
+            Vector3 L(float x, float y, float z) { var v = c + q * new Vector3(x, 0f, z); v.y = y; return v; }
+            bool court = kind == Kind.Noble || (kind == Kind.Common && w > 12.2f && d > 10.2f && rng.NextDouble() < 0.5);
+            Color tile = J(Tile, 0.08f);
+            if (!court)
+            {
+                Box(kit.Stone, L(0f, (lo + foot) * 0.5f, 0f), new Vector3(w + 0.3f, foot - lo, d + 0.3f), yaw, J(WallStone * 0.85f));
+                Box(kit.Plaster, L(0f, foot + h * 0.5f, 0f), new Vector3(w, h, d), yaw, wall);
+                Col(L(0f, (lo + foot + h) * 0.5f, 0f), new Vector3(w + 0.3f, foot + h - lo, d + 0.3f), yaw);
+                if (kind == Kind.Small && rng.NextDouble() < 0.45 || rng.NextDouble() < 0.12)
+                {
+                    // a flat roof, a low parapet, sometimes an awning
+                    Box(kit.Plaster, L(0f, foot + h + 0.2f, 0f), new Vector3(w + 0.2f, 0.4f, d + 0.2f), yaw, wall * 0.95f);
+                    Box(kit.Wood, L(0f, foot + h + 0.45f, 0f), new Vector3(w - 0.2f, 0.12f, d - 0.2f), yaw, J(Timber * 1.1f));
+                }
+                else Gable(kit.Roof, L(0f, foot + h, 0f), w, d, d * 0.22f, yaw, tile);
+            }
+            else
+            {
+                // round a courtyard: the back wing, two side wings, the wall to the street with the door
+                float back = Mathf.Min(6f, d * 0.4f), side = Mathf.Min(4.5f, w * 0.28f), inner = d - back;
+                Box(kit.Stone, L(0f, (lo + foot) * 0.5f, 0f), new Vector3(w + 0.3f, foot - lo, d + 0.3f), yaw, J(WallStone * 0.85f));
+                Box(kit.Plaster, L(0f, foot + h * 0.5f, -d * 0.5f + back * 0.5f), new Vector3(w, h, back), yaw, wall);
+                Col(L(0f, (lo + foot + h) * 0.5f, -d * 0.5f + back * 0.5f), new Vector3(w, foot + h - lo, back), yaw);
+                Gable(kit.Roof, L(0f, foot + h, -d * 0.5f + back * 0.5f), w, back, back * 0.3f, yaw, tile);
+                foreach (float s in new[] { -1f, 1f })
+                {
+                    Vector3 m = L(s * (w * 0.5f - side * 0.5f), foot + (h - 0.8f) * 0.5f, back * 0.5f);
+                    Box(kit.Plaster, m, new Vector3(side, h - 0.8f, inner), yaw, wall * 0.97f);
+                    Col(L(s * (w * 0.5f - side * 0.5f), (lo + foot + h - 0.8f) * 0.5f, back * 0.5f), new Vector3(side, foot + h - 0.8f - lo, inner), yaw);
+                    Gable(kit.Roof, L(s * (w * 0.5f - side * 0.5f), foot + h - 0.8f, back * 0.5f), inner, side, side * 0.3f, yaw + 90f, tile * 0.95f);
+                }
+                float open = w - side * 2f;
+                Box(kit.Plaster, L(0f, foot + 1.5f, d * 0.5f - 0.3f), new Vector3(open, 3f, 0.6f), yaw, wall);
+                Col(L(0f, (lo + foot + 3f) * 0.5f, d * 0.5f - 0.3f), new Vector3(open, foot + 3f - lo, 0.6f), yaw);
+                // the courtyard: a well, a tree, columns along the back for the nobles
+                Box(kit.Stone, L(0f, foot + 0.02f, back * 0.5f), new Vector3(open, 0.1f, inner - 0.6f), yaw, J(new Color(0.7f, 0.66f, 0.58f)));
+                if (kind == Kind.Noble)
+                {
+                    for (int i = 0; i < 4; i++) Column(kit.Stone, L(-open * 0.5f + open * (i + 0.5f) / 4f, foot, -d * 0.5f + back + 1.2f), 0.22f, h - 0.3f, Marble);
+                    var tq = c + q * new Vector3(open * 0.25f, 0f, back * 0.5f + 1f);
+                    ThebesLand.Tree(rng.NextDouble() < 0.5 ? "olive_tree" : "cypress_tree", ThebesGen.PX(tq.x), ThebesGen.PY(tq.z), R(4f, 7f));
+                }
+                else Box(kit.Stone, L(open * 0.2f, foot + 0.4f, back * 0.5f + 1f), new Vector3(1.2f, 0.8f, 1.2f), yaw, J(WallStone));
+            }
+            // the door to the street, windows
+            float dx = court ? 0f : R(-w * 0.25f, w * 0.25f);
+            Box(kit.Dark, L(dx, foot + 1.1f, d * 0.5f + 0.04f), new Vector3(1.3f, 2.2f, 0.1f), yaw, J(Door, 0.1f));
+            Box(kit.Wood, L(dx, foot + 2.3f, d * 0.5f + 0.08f), new Vector3(1.7f, 0.18f, 0.14f), yaw, J(Timber));
+            if (!court)
+            {
+                int nwin = w > 9f ? 2 : 1;
+                for (int i = 0; i < nwin; i++)
+                {
+                    float wx = nwin == 1 ? (dx > 0f ? -w * 0.28f : w * 0.28f) : (i == 0 ? -w * 0.33f : w * 0.33f);
+                    if (Mathf.Abs(wx - dx) < 1.4f) continue;
+                    Box(kit.Dark, L(wx, foot + Mathf.Min(2.4f, h - 1f), d * 0.5f + 0.04f), new Vector3(0.6f, 0.7f, 0.1f), yaw, Hole);
+                    Box(kit.Dark, L(-wx, foot + Mathf.Min(2.4f, h - 1f), -d * 0.5f - 0.04f), new Vector3(0.6f, 0.7f, 0.1f), yaw, Hole);
+                }
+                if (h > 5.6f) Box(kit.Dark, L(0f, foot + h - 1.2f, d * 0.5f + 0.04f), new Vector3(0.6f, 0.7f, 0.1f), yaw, Hole);
+            }
+            Houses++;
+        }
+
+        /// <summary>A temple: three steps, columns all round, the cella, the entablature and a pitched roof with its pediments.</summary>
+        static void Temple(float X, float Y, float yaw, float w, float d, int colsW, int colsD, float tall, Color stone)
+        {
+            var sp = Span(X, Y, w * 0.5f + 1.5f, d * 0.5f + 1.5f, yaw);
+            float y0 = sp.y + 0.1f, lo = sp.x - 1f;
+            var q = Quaternion.Euler(0f, yaw, 0f);
+            Vector3 c = W(X, 0f, Y);
+            Vector3 L(float x, float y, float z) { var v = c + q * new Vector3(x, 0f, z); v.y = y; return v; }
+            for (int s = 0; s < 3; s++)
+            {
+                float grow = (2 - s) * 0.9f;
+                float top = y0 + (s + 1) * 0.38f;
+                Box(k.Stone, L(0f, (lo + top) * 0.5f, 0f), new Vector3(w + grow * 2f, top - lo, d + grow * 2f), yaw, J(stone * 0.95f));
+            }
+            float floor = y0 + 1.14f;
+            // the steps: solid, and walked up in front as a slope
+            Col(L(0f, (lo + floor) * 0.5f, 0f), new Vector3(w + 3.6f, floor - lo, d + 3.6f), yaw);
+            { Vector3 f0 = L(0f, 0f, d * 0.5f + 4.6f); f0.y = ThebesGen.HeightAt(f0.x, f0.z); Ramp(f0, L(0f, floor, d * 0.5f + 0.2f), w * 0.6f); }
+            for (int i = 0; i < colsW; i++)
+                foreach (float s in new[] { -1f, 1f })
+                    Column(k.Stone, L(-w * 0.5f + 0.9f + (w - 1.8f) * i / (colsW - 1), floor, s * (d * 0.5f - 0.9f)), 0.42f, tall, J(stone, 0.03f));
+            for (int i = 1; i + 1 < colsD; i++)
+                foreach (float s in new[] { -1f, 1f })
+                    Column(k.Stone, L(s * (w * 0.5f - 0.9f), floor, -d * 0.5f + 0.9f + (d - 1.8f) * i / (colsD - 1)), 0.42f, tall, J(stone, 0.03f));
+            // the cella: walls with its door to the front (+z)
+            float cw = w - 5f, cd = d - 7f;
+            Solid(k.Plaster, L(0f, floor + tall * 0.5f, -cd * 0.5f + 0.3f), new Vector3(cw, tall, 0.6f), yaw, J(stone * 0.97f));
+            foreach (float s in new[] { -1f, 1f }) Solid(k.Plaster, L(s * cw * 0.5f, floor + tall * 0.5f, 0f), new Vector3(0.6f, tall, cd), yaw, J(stone * 0.97f));
+            foreach (float s in new[] { -1f, 1f }) Solid(k.Plaster, L(s * (cw * 0.25f + 1f), floor + tall * 0.5f, cd * 0.5f), new Vector3(cw * 0.5f - 2f, tall, 0.6f), yaw, J(stone * 0.97f));
+            Box(k.Dark, L(0f, floor + 0.05f, 0f), new Vector3(cw - 0.6f, 0.08f, cd - 0.6f), yaw, new Color(0.36f, 0.32f, 0.28f));
+            // the entablature, the roof
+            Box(k.Stone, L(0f, floor + tall + 0.5f, 0f), new Vector3(w - 0.4f, 1f, d - 0.4f), yaw, J(stone));
+            Box(k.Plaster, L(0f, floor + tall + 1.15f, 0f), new Vector3(w - 0.2f, 0.3f, d - 0.2f), yaw, J(stone * 1.02f));
+            Gable(k.Roof, L(0f, floor + tall + 1.3f, 0f), d - 0.2f, w - 0.2f, w * 0.16f, yaw + 90f, J(Tile * 0.95f), 0.4f);
+            Marks["temple_" + Mathf.RoundToInt(X)] = L(0f, floor + 0.1f, cd * 0.5f + 2f);
+        }
+
+        /// <summary>A long hall open on one side on columns (the stoa); <paramref name="yaw"/>: where its columns look.</summary>
+        static void Stoa(float X, float Y, float yaw, float len, float deep)
+        {
+            var sp = Span(X, Y, len * 0.5f, deep * 0.5f, yaw);
+            float y0 = sp.y + 0.2f, lo = sp.x - 0.8f, tall = 5.2f;
+            var q = Quaternion.Euler(0f, yaw, 0f);
+            Vector3 c = W(X, 0f, Y);
+            Vector3 L(float x, float y, float z) { var v = c + q * new Vector3(x, 0f, z); v.y = y; return v; }
+            Box(k.Stone, L(0f, (lo + y0) * 0.5f, 0f), new Vector3(len + 1f, y0 - lo, deep + 1f), yaw, J(WallStone));
+            Col(L(0f, (lo + y0) * 0.5f, 0f), new Vector3(len + 1f, y0 - lo, deep + 1f), yaw);
+            { Vector3 f0 = L(0f, 0f, deep * 0.5f + 2.2f); f0.y = ThebesGen.HeightAt(f0.x, f0.z); Ramp(f0, L(0f, y0, deep * 0.5f + 0.4f), len - 2f, k.Stone, J(WallStone * 0.95f)); }
+            Solid(k.Plaster, L(0f, y0 + tall * 0.5f, -deep * 0.5f + 0.3f), new Vector3(len, tall, 0.6f), yaw, J(Plasters[0]));
+            foreach (float s in new[] { -1f, 1f }) Solid(k.Plaster, L(s * len * 0.5f, y0 + tall * 0.5f, 0f), new Vector3(0.6f, tall, deep), yaw, J(Plasters[0]));
+            int n = Mathf.RoundToInt(len / 3.6f);
+            for (int i = 0; i <= n; i++) Column(k.Stone, L(-len * 0.5f + len * i / n, y0, deep * 0.5f - 0.5f), 0.32f, tall, J(Marble, 0.03f));
+            Box(k.Stone, L(0f, y0 + tall + 0.35f, 0f), new Vector3(len + 0.4f, 0.7f, deep + 0.4f), yaw, J(Marble));
+            Gable(k.Roof, L(0f, y0 + tall + 0.7f, 0f), len, deep, deep * 0.25f, yaw, J(Tile));
+        }
+
+        // ------------------------------------------------------------------ walls
+        /// <summary>A stretch of wall from a to b (plan): its body, its walk, merlons on both faces. Returns the top at its ends.</summary>
+        static void WallRun(Vector2 a, Vector2 b, float thick, float tall, float piece = 12f, bool walkCols = false)
+        {
+            float len = Vector2.Distance(a, b);
+            int n = Mathf.Max(1, Mathf.CeilToInt(len / piece));
+            for (int i = 0; i < n; i++)
+            {
+                Vector2 p = Vector2.Lerp(a, b, i / (float)n), r = Vector2.Lerp(a, b, (i + 1) / (float)n);
+                WallPiece(p, r, thick, tall, walkCols);
+            }
+        }
+
+        static float SmoothTop(float X, float Y, float tall)
+        {
+            float s = 0f; int c = 0;
+            for (int i = -3; i <= 3; i++) { s += G(X + i * 9f, Y); c++; }
+            return Mathf.Max(s / c, G(X, Y)) + tall;
+        }
+
+        static void WallPiece(Vector2 a, Vector2 b, float thick, float tall, bool walkCols)
+        {
+            Vector2 d = b - a; float len = d.magnitude; if (len < 0.1f) return;
+            Vector3 wa = W(a.x, 0f, a.y), wb = W(b.x, 0f, b.y), dir = (wb - wa).normalized;
+            float yaw = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
+            float ta = SmoothTop(a.x, a.y, tall), tb = SmoothTop(b.x, b.y, tall);
+            float lo = Mathf.Min(G(a.x, a.y), Mathf.Min(G(b.x, b.y), G((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f))) - 2.2f;
+            float tm = (ta + tb) * 0.5f;
+            float pitch = -Mathf.Atan2(tb - ta, len) * Mathf.Rad2Deg;
+            var q = Quaternion.Euler(pitch, yaw, 0f);
+            Vector3 mid = (wa + wb) * 0.5f; mid.y = (lo + tm) * 0.5f;
+            BoxP(k.Stone, mid, new Vector3(thick, tm - lo, len + 0.3f), q, J(WallStone, 0.04f));
+            var col = PS2Spawn.BoxCollider(cols, mid, new Vector3(thick, tm - lo, len + 0.3f), q);
+            Vector3 side = Vector3.Cross(Vector3.up, dir);
+            foreach (float s in new[] { -1f, 1f })
+            {
+                for (float u = 1f; u < len - 0.4f; u += 2.2f)
+                {
+                    Vector3 p = wa + dir * u + side * s * (thick * 0.5f - 0.25f);
+                    if (walkCols && s > 0f && Mathf.Abs(ThebesGen.PX(p.x) - ThebesGen.StairTopX) < 3.2f) continue; // where the steps come up
+                    float t = Mathf.Lerp(ta, tb, u / len);
+                    p.y = t + 0.65f;
+                    BoxP(k.Stone, p, new Vector3(0.5f, 1.3f, 1.1f), q, J(WallStone * 1.03f, 0.05f));
+                }
+                if (!walkCols) continue;
+                // the parapets one cannot step over (the walk itself is open)
+                Vector3 pc = (wa + wb) * 0.5f + side * s * (thick * 0.5f - 0.25f); pc.y = tm + 0.8f;
+                walkParapets.Add((PS2Spawn.BoxCollider(cols, pc, new Vector3(0.5f, 1.6f, len + 0.3f), q), s));
+            }
+            if (!walkCols) { var cc = PS2Spawn.BoxCollider(cols, new Vector3(mid.x, tm + 0.8f, mid.z), new Vector3(thick, 1.6f, len + 0.3f), q); }
+        }
+        static readonly List<(BoxCollider c, float side)> walkParapets = new List<(BoxCollider, float)>();
+
+        static void Tower(float X, float Y, float size, float tall, float yaw = 0f, bool fire = false)
+        {
+            var sp = Span(X, Y, size * 0.5f, size * 0.5f, yaw);
+            float lo = sp.x - 2f, top = sp.y + tall;
+            Solid(k.Stone, W(X, (lo + top) * 0.5f, Y), new Vector3(size, top - lo, size), yaw, J(WallStone * 1.04f, 0.03f));
+            Box(k.Stone, W(X, top + 0.3f, Y), new Vector3(size + 1.1f, 0.6f, size + 1.1f), yaw, J(WallStone * 1.1f, 0.03f));
+            var q = Quaternion.Euler(0f, yaw, 0f);
+            for (int s = 0; s < 4; s++)
+                for (int i = -1; i <= 1; i++)
+                {
+                    Vector3 o = q * (Quaternion.Euler(0f, s * 90f, 0f) * new Vector3(i * size * 0.36f, 0f, size * 0.5f + 0.25f));
+                    Box(k.Stone, W(X, top + 1.25f, Y) + o, new Vector3(1.2f, 1.3f, 0.6f), yaw + s * 90f, J(WallStone, 0.05f));
+                    Vector3 slit = q * (Quaternion.Euler(0f, s * 90f, 0f) * new Vector3(0f, 0f, size * 0.5f + 0.03f));
+                    Box(k.Dark, W(X, top - 4f - (i + 1) * 3.5f, Y) + slit, new Vector3(0.3f, 1.2f, 0.06f), yaw + s * 90f, Hole);
+                }
+            if (fire) Brazier(X, Y, false, top + 0.6f, 14f);
+            Towers++;
+        }
+
+        // ------------------------------------------------------------------ the frontier wall
+        static void Boeotia()
+        {
+            float Yw = ThebesGen.BoeotiaY, thick = 3.6f;
+            walkParapets.Clear();
+            var cuts = new List<Vector2> { new Vector2(ThebesGen.BoeotiaGateX - 4f, ThebesGen.BoeotiaGateX + 4f), new Vector2(ThebesGen.CulvertX - 10f, ThebesGen.CulvertX + 10f) };
+            foreach (float tx in ThebesGen.BoeotiaTowers) cuts.Add(new Vector2(tx - 3.8f, tx + 3.8f));
+            cuts.Sort((p, q) => p.x.CompareTo(q.x));
+            float x = ThebesGen.BoeotiaX0;
+            foreach (var cut in cuts)
+            {
+                if (cut.x > x) WallRun(new Vector2(x, Yw), new Vector2(cut.x, Yw), thick, ThebesGen.BoeotiaTop, 8f, true);
+                x = Mathf.Max(x, cut.y);
+            }
+            WallRun(new Vector2(x, Yw), new Vector2(ThebesGen.BoeotiaX1, Yw), thick, ThebesGen.BoeotiaTop, 8f, true);
+            // the inner parapet stays open where the steps come up
+            foreach (var (c, s) in walkParapets)
+            {
+                if (s < 0f) continue; // (the north face: always closed)
+                float px = ThebesGen.PX(c.transform.position.x);
+                if (Mathf.Abs(px - ThebesGen.StairTopX) < 5f) Object.Destroy(c.gameObject);
+            }
+            foreach (float tx in ThebesGen.BoeotiaTowers) Tower(tx, Yw, 7.6f, ThebesGen.BoeotiaTop + 6f, 0f, tx == 676f || tx == 724f);
+            // the gate: shut, its two leaves of oak and bronze, the lintel above
+            float gx = ThebesGen.BoeotiaGateX, top = SmoothTop(gx, Yw, ThebesGen.BoeotiaTop), gy = G(gx, Yw);
+            Solid(k.Stone, W(gx, (top + gy + 5.2f) * 0.5f, Yw), new Vector3(8.4f, top - gy - 5.2f, thick + 0.4f), 0f, J(WallStone));
+            foreach (float s in new[] { -1f, 1f }) Box(k.Wood, W(gx + s * 2f, gy + 2.6f, Yw + 0.5f), new Vector3(3.9f, 5.2f, 0.4f), 0f, J(Door));
+            Col(W(gx, gy + 2.6f, Yw + 0.5f), new Vector3(8f, 5.2f, 0.6f));
+            for (int i = 0; i < 4; i++) Box(k.Iron, W(gx, gy + 0.8f + i * 1.25f, Yw + 0.75f), new Vector3(7.8f, 0.14f, 0.1f), 0f, Iron);
+            // the culvert over the river: an arch, the grate below it
+            float cx = ThebesGen.CulvertX, water = ThebesGen.WaterAt(cx, Yw), arch = water + 3.4f, ctop = SmoothTop(cx, Yw, ThebesGen.BoeotiaTop);
+            Solid(k.Stone, W(cx, (arch + ctop) * 0.5f, Yw), new Vector3(20.4f, ctop - arch, thick), 0f, J(WallStone));
+            Box(k.Stone, W(cx, arch + 0.3f, Yw - 0.2f), new Vector3(20.6f, 0.6f, thick + 0.4f), 0f, J(WallStone * 0.85f));
+            float bed = G(cx, Yw) - 1f;
+            for (float u = -9.6f; u <= 9.6f; u += 0.5f) Box(k.Iron, W(cx + u, (bed + arch) * 0.5f, Yw), new Vector3(0.12f, arch - bed, 0.12f), 0f, Iron);
+            foreach (float hh in new[] { 0.35f, 0.7f }) Box(k.Iron, W(cx, bed + (arch - bed) * hh, Yw), new Vector3(19.6f, 0.14f, 0.14f), 0f, Iron);
+            Col(W(cx, (bed + arch) * 0.5f, Yw), new Vector3(20.4f, arch - bed, 0.6f));
+            // (burnt: the bars bent open at one side, black)
+            for (float u = 5.6f; u <= 7.6f; u += 0.5f) Box(k.Dark, W(cx + u, water + 0.6f, Yw - 0.3f), new Vector3(0.14f, 1.6f, 0.14f), 25f, new Color(0.1f, 0.08f, 0.07f));
+            // the steps up to the walk, against its south face by the tower
+            Steps();
+            // marks: the rope on the walk, its foot inside, the gate's guards
+            float rt = SmoothTop(ThebesGen.RopeX, Yw, ThebesGen.BoeotiaTop);
+            Marks["rope"] = W(ThebesGen.RopeX, rt + 0.1f, Yw);
+            Faces["rope"] = Vector3.forward;
+            Mark("rope_foot", ThebesGen.RopeX, Yw + 6f, 0.2f, Vector3.back);
+            Mark("stair_foot", ThebesGen.StairFootX - 3f, Yw + 3.4f, 0.2f, Vector3.right);
+            Mark("g_boeotia0", gx - 5f, Yw + 7f, 0.1f, Vector3.back);
+            Mark("g_boeotia1", gx + 5f, Yw + 7f, 0.1f, Vector3.back);
+            Brazier(gx - 7f, Yw + 4.5f); Brazier(gx + 7f, Yw + 4.5f);
+            // the ways in
+            Mark("arrive_cart", 652f, 196f, 0.2f, Vector3.forward);
+            Model("supply_cart", 658f, 192f, 2.2f, 70f);
+            Mark("arrive_grate", 1263f, 128f, 0.2f, Vector3.left);
+            float by = ThebesGen.CoastX(226f);
+            Mark("arrive_boat", by - 22f, 226f, 0.2f, Vector3.left);
+            // Teon's boat, pulled up on the sand
+            Vector3 bp = W(by - 8f, Mathf.Max(0.1f, G(by - 8f, 230f)) + 0.35f, 230f);
+            Box(k.Wood, bp, new Vector3(1.7f, 0.7f, 5.6f), 20f, J(Timber * 0.9f));
+            Box(k.Wood, bp + Vector3.up * 0.4f, new Vector3(1.9f, 0.15f, 5.8f), 20f, J(Timber * 1.1f));
+        }
+
+        static void Steps()
+        {
+            float Yw = ThebesGen.BoeotiaY, x0 = ThebesGen.StairFootX, x1 = ThebesGen.StairTopX;
+            float top = SmoothTop(x1, Yw, ThebesGen.BoeotiaTop), g0 = G(x0, Yw + 3.2f);
+            float Yc = Yw + 1.8f + 1.45f; // against the south face, 2.9 m wide
+            int n = Mathf.Max(6, Mathf.RoundToInt((top - g0) / 0.32f));
+            for (int i = 0; i < n; i++)
+            {
+                float u0 = i / (float)n, u1 = (i + 1) / (float)n;
+                float sx0 = Mathf.Lerp(x0, x1, u0), sx1 = Mathf.Lerp(x0, x1, u1), sy = Mathf.Lerp(g0, top, u1);
+                float lo = Mathf.Min(G(sx0, Yc), G(sx1, Yc)) - 1f;
+                Box(k.Stone, W((sx0 + sx1) * 0.5f, (lo + sy) * 0.5f, Yc), new Vector3(sx1 - sx0 + 0.02f, sy - lo, 2.9f), 0f, J(WallStone * 0.95f, 0.04f));
+            }
+            // the landing at the top, and one smooth slope to walk up
+            Solid(k.Stone, W(x1 + 2f, top - 0.2f, Yc), new Vector3(4f, 0.4f, 2.9f), 0f, J(WallStone));
+            Vector3 a = W(x0, g0, Yc), b = W(x1, top, Yc);
+            float len = Vector3.Distance(a, b), pitch = -Mathf.Atan2(top - g0, x1 - x0) * Mathf.Rad2Deg;
+            var q = Quaternion.Euler(0f, 90f, 0f) * Quaternion.Euler(pitch, 0f, 0f);
+            Vector3 m = (a + b) * 0.5f - q * Vector3.up * 0.2f;
+            PS2Spawn.BoxCollider(cols, m, new Vector3(2.9f, 0.4f, len + 0.4f), q);
+            // and a rail on its open side
+            BoxP(k.Stone, (a + b) * 0.5f + Vector3.up * 0.5f + new Vector3(0f, 0f, -1.4f), new Vector3(0.3f, 0.6f, len), q, J(WallStone));
+        }
+
+        /// <summary>A slope to walk up (a tilted collider) from <paramref name="a"/> to <paramref name="b"/> (their surfaces), drawn if a kit is given.</summary>
+        static void Ramp(Vector3 a, Vector3 b, float width, MeshBuilder draw = null, Color? col = null)
+        {
+            Vector3 d = b - a; Vector3 flat = new Vector3(d.x, 0f, d.z);
+            float yaw = Mathf.Atan2(flat.x, flat.z) * Mathf.Rad2Deg, pitch = -Mathf.Atan2(d.y, flat.magnitude) * Mathf.Rad2Deg;
+            var q = Quaternion.Euler(0f, yaw, 0f) * Quaternion.Euler(pitch, 0f, 0f);
+            Vector3 m = (a + b) * 0.5f - q * Vector3.up * 0.2f;
+            PS2Spawn.BoxCollider(cols, m, new Vector3(width, 0.4f, d.magnitude + 0.3f), q);
+            if (draw != null) BoxP(draw, m, new Vector3(width, 0.4f, d.magnitude + 0.3f), q, col ?? J(WallStone));
+        }
+
+        /// <summary>North of the frontier wall: Pantites' camp, as he left it (its fire, two tents).</summary>
+        static void Messengers()
+        {
+            float X = ThebesGen.RopeX, Y = 38f;
+            Brazier(X + 6f, Y - 6f, true);
+            Model("canvas_tent", X + 14f, Y - 14f, 2.6f, 30f, new Color(0.82f, 0.78f, 0.7f));
+            Model("canvas_tent", X - 4f, Y - 18f, 2.6f, -10f, new Color(0.82f, 0.78f, 0.7f));
+            for (int i = 0; i < 4; i++) Mark("msg" + i, X - 3f + i * 2f, Y + 8f + (i % 2) * 1.2f, 0.2f, Vector3.back);
+        }
+
+        // ------------------------------------------------------------------ out in the fields
+        static void Farm()
+        {
+            var kit = k;
+            House(kit, 345f, 238f, 180f, 20f, 16f, 4.6f, Kind.Common);
+            House(kit, 372f, 230f, -90f, 9f, 7f, 3.6f, Kind.Small);
+            Model("haystack", 360f, 258f, 3.2f, 20f); Model("haystack", 368f, 262f, 2.6f, 80f);
+            Model("supply_cart", 330f, 258f, 2.2f, 120f);
+            Model("crates_sacks", 356f, 223f, 1.1f, 0f);
+            // a fence round the yard
+            for (float X = 322f; X < 380f; X += 3f) { Box(k.Wood, W(X + 1.5f, G(X + 1.5f, 268f) + 0.9f, 268f), new Vector3(3f, 0.12f, 0.12f), 0f, J(Timber)); Box(k.Wood, W(X, G(X, 268f) + 0.6f, 268f), new Vector3(0.16f, 1.2f, 0.16f), 0f, J(Timber)); }
+            Mark("farm", 345f, 255f);
+        }
+
+        static void Hermes()
+        {
+            Temple(490f, 336f, 180f, 8f, 11f, 3, 4, 4.2f, Marble);
+            // a herm by the road: a square pillar, the god's head
+            float X = 520f, Y = 330f, y = G(X, Y);
+            Solid(k.Stone, W(X, y + 0.85f, Y), new Vector3(0.45f, 1.7f, 0.45f), 0f, J(Marble));
+            Box(k.Stone, W(X, y + 1.95f, Y), new Vector3(0.38f, 0.5f, 0.42f), 0f, J(Marble));
+            Model("greek_altar", 490f, 352f, 1.1f, 0f);
+        }
+
+        static void Ruins()
+        {
+            var black = new Color(0.16f, 0.14f, 0.13f);
+            for (int i = 0; i < 9; i++)
+            {
+                float X = 175f + R(-50f, 50f), Y = 435f + R(-40f, 40f), w = R(6f, 11f), d = R(6f, 9f), yaw = R(-10f, 10f) + (i % 2) * 90f;
+                var sp = Span(X, Y, w * 0.5f, d * 0.5f, yaw);
+                var q = Quaternion.Euler(0f, yaw, 0f);
+                // broken walls, black with soot, no roof; fallen beams
+                for (int s = 0; s < 4; s++)
+                {
+                    if (rng.NextDouble() < 0.25) continue;
+                    float len = s % 2 == 0 ? w : d, h = R(0.8f, 3.4f);
+                    Vector3 o = q * (Quaternion.Euler(0f, s * 90f, 0f) * new Vector3(0f, 0f, (s % 2 == 0 ? d : w) * 0.5f));
+                    Solid(k.Stone, W(X, sp.x + h * 0.5f - 0.3f, Y) + o, new Vector3(len * R(0.5f, 1f), h, 0.6f), yaw + s * 90f, J(Color.Lerp(WallStone, black, R(0.4f, 0.8f))));
+                }
+                for (int b = 0; b < 3; b++) BoxP(k.Wood, W(X + R(-3f, 3f), sp.x + 0.3f, Y + R(-3f, 3f)), new Vector3(0.3f, 0.3f, R(3f, 5f)), Quaternion.Euler(R(-15f, 15f), R(0f, 180f), 0f), black);
+            }
+            for (int i = 0; i < 4; i++) Model("broken_column", 175f + R(-40f, 40f), 435f + R(-30f, 30f), R(1.4f, 2.6f), R(0f, 360f), new Color(0.5f, 0.46f, 0.42f));
+        }
+
+        static void Post(string id, float X, float Y, float yaw)
+        {
+            var red = new Color(0.62f, 0.16f, 0.12f);
+            for (int i = 0; i < 3; i++)
+            {
+                float a = (yaw + i * 120f) * Mathf.Deg2Rad;
+                Model("persian_tent", X + Mathf.Sin(a) * 11f, Y - Mathf.Cos(a) * 11f, 3f, yaw + i * 120f + 180f, red);
+            }
+            Brazier(X, Y);
+            Model("crates_sacks", X + 5f, Y + 4f, 1.1f, 30f);
+            // the standard on its pole
+            float y = G(X + 3f, Y - 3f);
+            Solid(k.Wood, W(X + 3f, y + 2.5f, Y - 3f), new Vector3(0.14f, 5f, 0.14f), 0f, J(Timber));
+            Box(k.Cloth, W(X + 3.6f, y + 4.3f, Y - 3f), new Vector3(1.1f, 1.3f, 0.05f), 0f, red);
+            Mark(id, X, Y);
+            Mark(id + "_0", X - 4f, Y + 6f, 0.1f, Vector3.back);
+            Mark(id + "_1", X + 6f, Y - 2f, 0.1f, Vector3.right);
+        }
+
+        static void PersianCamp()
+        {
+            var red = new Color(0.62f, 0.16f, 0.12f);
+            int n = 0;
+            for (int row = 0; row < 4; row++)
+                for (int i = 0; i < 5; i++)
+                {
+                    float X = 92f + i * 24f + (row % 2) * 10f, Y = 780f + row * 34f;
+                    Model("persian_tent", X, Y, row == 1 && i == 2 ? 4.6f : 3.2f, 90f + R(-8f, 8f), row == 1 && i == 2 ? new Color(0.5f, 0.24f, 0.52f) : red);
+                    n++;
+                }
+            Brazier(150f, 832f, true); Brazier(122f, 868f, true); Brazier(186f, 865f, true);
+            Model("supply_cart", 205f, 800f, 2.2f, 10f); Model("crates_sacks", 210f, 812f, 1.2f, 0f); Model("crates_sacks", 212f, 818f, 1f, 40f);
+            for (int i = 0; i < 3; i++) { float y = G(225f, 830f + i * 12f); Solid(k.Wood, W(225f, y + 2.8f, 830f + i * 12f), new Vector3(0.16f, 5.6f, 0.16f), 0f, J(Timber)); Box(k.Cloth, W(225.7f, y + 4.6f, 830f + i * 12f), new Vector3(1.3f, 1.6f, 0.05f), 0f, red); }
+            for (int i = 0; i < 4; i++) Mark("g_pcamp" + i, 232f, 836f + i * 10f, 0.1f, Vector3.right);
+        }
+
+        static void Bridges()
+        {
+            Bridge(ThebesGen.Roads[2], "dirce");
+            Bridge(ThebesGen.Roads[3], "ismenos");
+        }
+
+        /// <summary>A stone bridge where a road crosses a river: its deck over the banks, low parapets.</summary>
+        static void Bridge(ThebesGen.Line road, string river)
+        {
+            ThebesGen.Line r = null; foreach (var rv in ThebesGen.Rivers) if (rv.Id == river) r = rv;
+            var pts = ThebesLand.Sample(road.Pts, 1f);
+            Vector2 best = pts[0]; float bd = 1e9f;
+            foreach (var p in pts) { float d = ThebesGen.DistTo(r.Pts, p.x, p.y, out _); if (d < bd) { bd = d; best = p; } }
+            // along the road there
+            int bi = pts.IndexOf(best);
+            Vector2 dir = (pts[Mathf.Min(bi + 3, pts.Count - 1)] - pts[Mathf.Max(0, bi - 3)]).normalized;
+            float span = r.Width * 0.5f + 11f;
+            Vector2 a = best - dir * span, b = best + dir * span;
+            float ya = G(a.x, a.y) + 0.15f, yb = G(b.x, b.y) + 0.15f, deck = Mathf.Max(ya, yb);
+            Vector3 wa = W(a.x, ya, a.y), wb = W(b.x, yb, b.y);
+            float yaw = Mathf.Atan2(wb.x - wa.x, wb.z - wa.z) * Mathf.Rad2Deg;
+            float len = Vector2.Distance(a, b), wide = road.Width + 1.4f;
+            Vector3 mid = W(best.x, (ya + yb) * 0.5f, best.y);
+            Ramp(wa, wb, wide, k.Stone, J(WallStone));
+            deck = mid.y;
+            Box(k.Stone, mid - Vector3.up * 2.6f, new Vector3(wide - 0.6f, 3.6f, r.Width * 0.6f), yaw, J(WallStone * 0.9f));
+            var q = Quaternion.Euler(0f, yaw, 0f);
+            foreach (float s in new[] { -1f, 1f }) Solid(k.Stone, mid + q * new Vector3(s * (wide * 0.5f - 0.25f), 0.45f, 0f), new Vector3(0.5f, 0.9f, len - 4f), yaw, J(WallStone * 1.05f));
+            Mark("bridge_" + river, best.x, best.y);
+            Marks["bridge_" + river] = mid + Vector3.up * 0.1f;
+        }
+
+        static void Apollo()
+        {
+            Temple(1285f, 1135f, 0f, 14f, 26f, 6, 11, 6.5f, Marble);
+            Model("greek_altar", 1285f, 1112f, 1.3f, 0f);
+            Model("statue_apollo", 1270f, 1110f, 3.2f, 0f);
+        }
+
+        // ------------------------------------------------------------------ Thebes' walls
+        static void CityWalls()
+        {
+            var poly = ThebesGen.CityWall;
+            float thick = 4.2f, tall = 10f;
+            for (int i = 0; i < poly.Length; i++)
+            {
+                Vector2 a = poly[i], b = poly[(i + 1) % poly.Length];
+                // the gates on this side: cut out of the run
+                var cuts = new List<(float t0, float t1, ThebesGen.Gate g)>();
+                float len = Vector2.Distance(a, b);
+                foreach (var g in ThebesGen.Gates)
+                {
+                    float d = ThebesGen.DistTo(new[] { a, b }, g.At.x, g.At.y, out float along);
+                    if (d > 3f) continue;
+                    float half = g.Width * 0.5f + (g.Postern ? 0f : 5f);
+                    cuts.Add(((along - half) / len, (along + half) / len, g));
+                }
+                cuts.Sort((p, q) => p.t0.CompareTo(q.t0));
+                float t = 0f;
+                foreach (var c in cuts)
+                {
+                    if (c.t0 > t) WallRun(Vector2.Lerp(a, b, t), Vector2.Lerp(a, b, c.t0), thick, tall, 14f);
+                    t = c.t1;
+                    GateHouse(c.g, (b - a).normalized, thick, tall);
+                }
+                WallRun(Vector2.Lerp(a, b, t), b, thick, tall, 14f);
+                // towers: at the corner, and along the side every hundred metres or so
+                Tower(a.x, a.y, 9f, tall + 4f);
+                int n = Mathf.FloorToInt(len / 100f);
+                for (int s = 1; s <= n; s++)
+                {
+                    Vector2 p = Vector2.Lerp(a, b, s / (float)(n + 1));
+                    bool nearGate = false; foreach (var g in ThebesGen.Gates) if (Vector2.Distance(g.At, p) < 22f) nearGate = true;
+                    if (!nearGate) Tower(p.x, p.y, 8f, tall + 3.5f, Mathf.Atan2(b.x - a.x, -(b.y - a.y)) * Mathf.Rad2Deg);
+                }
+            }
+        }
+
+        static void GateHouse(ThebesGen.Gate g, Vector2 along, float thick, float tall)
+        {
+            Vector2 c = g.At;
+            Vector3 dir = new Vector3(along.x, 0f, -along.y).normalized;
+            float yaw = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
+            float gy = G(c.x, c.y), top = SmoothTop(c.x, c.y, tall);
+            Vector3 mid = W(c.x, 0f, c.y);
+            Vector3 inward = Vector3.Cross(Vector3.up, dir); // the ring runs clockwise on the plan: its inside is to this side
+            if (!ThebesGen.InCity(mid + inward * 8f)) inward = -inward;
+            if (g.Postern)
+            {
+                // a low door in the wall's thickness, its leaf swung open inwards (Ismenias' doing)
+                float lintel = gy + 3.1f;
+                Vector3 m = mid; m.y = (lintel + top) * 0.5f;
+                Solid(k.Stone, m, new Vector3(g.Width + 0.4f, top - lintel, thick), yaw + 90f, J(WallStone));
+                foreach (float s in new[] { -1f, 1f }) Solid(k.Stone, mid + dir * s * (g.Width * 0.5f + 0.4f) + Vector3.up * (gy + 1.4f), new Vector3(0.8f, 2.8f + 3f, thick), yaw + 90f, J(WallStone * 0.95f));
+                Box(k.Wood, mid + inward * (thick * 0.5f + g.Width * 0.5f) + dir * (g.Width * 0.5f) + Vector3.up * (gy + 1.4f), new Vector3(0.18f, 2.8f, g.Width), yaw + 90f, J(Door));
+                Mark("poterna_out", c.x - inward.x * 6f, c.y + inward.z * 6f, 0.2f, inward);
+                Mark("poterna_in", c.x + inward.x * 7f, c.y - inward.z * 7f, 0.2f, inward);
+                return;
+            }
+            // two towers, the arch's lintel, the shut leaves
+            foreach (float s in new[] { -1f, 1f })
+            {
+                Vector3 tp = mid + dir * s * (g.Width * 0.5f + 4.6f);
+                Tower(ThebesGen.PX(tp.x), ThebesGen.PY(tp.z), 9.2f, tall + 5f, yaw, s > 0f && !g.Postern);
+            }
+            float arch = gy + 6.5f;
+            Vector3 lm = mid; lm.y = (arch + top) * 0.5f;
+            Solid(k.Stone, lm, new Vector3(thick + 0.6f, top - arch, g.Width + 0.4f), yaw, J(WallStone));
+            Box(k.Stone, mid + Vector3.up * (arch + 0.3f) + inward * (thick * 0.5f + 0.1f), new Vector3(0.4f, 0.6f, g.Width + 1.2f), yaw, J(Marble));
+            foreach (float s in new[] { -1f, 1f }) Box(k.Wood, mid + dir * s * g.Width * 0.25f + Vector3.up * (gy + 3.2f), new Vector3(0.45f, 6.4f, g.Width * 0.5f - 0.04f), yaw, J(Door));
+            Col(mid + Vector3.up * (gy + 3.2f), new Vector3(0.6f, 6.4f, g.Width), yaw);
+            for (int i = 0; i < 5; i++) Box(k.Iron, mid + Vector3.up * (gy + 0.8f + i * 1.3f) + inward * 0.26f, new Vector3(0.08f, 0.14f, g.Width - 0.2f), yaw, Iron);
+            // the guards, and where one is let out (the inside, before the leaves)
+            Mark("g_" + g.Id + "0", c.x - inward.x * 6f + dir.x * 3f, c.y + inward.z * 6f - dir.z * 3f, 0.1f, -inward);
+            Mark("g_" + g.Id + "1", c.x - inward.x * 6f - dir.x * 3f, c.y + inward.z * 6f + dir.z * 3f, 0.1f, -inward);
+            Mark("g_" + g.Id + "_in0", c.x + inward.x * 7f + dir.x * 3.5f, c.y - inward.z * 7f - dir.z * 3.5f, 0.1f, inward);
+            Mark(g.Id + "_in", c.x + inward.x * 10f, c.y - inward.z * 10f, 0.2f, -inward);
+            Brazier(c.x - inward.x * 4f, c.y + inward.z * 4f);
+        }
+
+        // ------------------------------------------------------------------ the city's heart
+        static void Agora()
+        {
+            var lot = ThebesGen.LotOf("agora");
+            Pave(lot.C.x - lot.Half.x, lot.C.y - lot.Half.y, lot.C.x + lot.Half.x, lot.C.y + lot.Half.y, new Color(0.8f, 0.76f, 0.68f), 0.12f);
+            Stoa(lot.C.x, lot.C.y - lot.Half.y + 6f, 180f, 150f, 9f);  // the north side, looking south
+            Stoa(lot.C.x - lot.Half.x + 6f, lot.C.y + 10f, 90f, 90f, 9f); // the west side, looking east
+            // the statue in the middle, on its pedestal; a fountain; benches; plane trees
+            float X = lot.C.x, Y = lot.C.y, y = G(X, Y);
+            Solid(k.Stone, W(X, y + 1.1f, Y), new Vector3(3.2f, 2.2f, 3.2f), 0f, J(Marble));
+            Box(k.Stone, W(X, y + 2.3f, Y), new Vector3(3.6f, 0.3f, 3.6f), 0f, J(Marble));
+            Model("statue_athena", X, Y, 4.2f, 180f, null, y + 2.45f);
+            float fx = X + 40f, fy = Y + 30f, f0 = G(fx, fy);
+            Solid(k.Stone, W(fx, f0 + 0.45f, fy), new Vector3(7f, 0.9f, 7f), 0f, J(WallStone * 1.05f));
+            var water = ThebesLand.WaterMat();
+            var bw = new MeshBuilder(); bw.AddBox(W(fx, f0 + 0.86f, fy), new Vector3(6.2f, 0.04f, 6.2f), Quaternion.identity, new Color(0.3f, 0f, 0f, 1f));
+            PS2Spawn.Mesh(Root, "Fountain", bw.Build("teb_fountain"), Vector3.zero, water);
+            Box(k.Stone, W(fx, f0 + 1.6f, fy), new Vector3(0.7f, 1.6f, 0.7f), 0f, J(Marble));
+            for (int i = 0; i < 6; i++) { float bx = X - 60f + i * 22f, by = Y + 50f; Solid(k.Stone, W(bx, G(bx, by) + 0.25f, by), new Vector3(2.6f, 0.5f, 0.7f), 0f, J(Marble * 0.95f)); }
+            ThebesLand.Tree("oak_tree", X - 70f, Y + 40f, 9f); ThebesLand.Tree("oak_tree", X + 70f, Y + 45f, 9.5f); ThebesLand.Tree("oak_tree", X - 20f, Y + 60f, 8.5f);
+            Model("greek_altar", X - 30f, Y - 20f, 1.2f, 0f);
+            Mark("agora", X, Y + 8f);
+        }
+
+        static void Market()
+        {
+            var lot = ThebesGen.LotOf("market");
+            Pave(lot.C.x - lot.Half.x, lot.C.y - lot.Half.y, lot.C.x + lot.Half.x, lot.C.y + lot.Half.y, new Color(0.7f, 0.64f, 0.54f), 0.1f);
+            Color[] awn = { new Color(0.7f, 0.2f, 0.14f), new Color(0.82f, 0.74f, 0.5f), new Color(0.3f, 0.4f, 0.55f), new Color(0.5f, 0.62f, 0.3f), new Color(0.75f, 0.5f, 0.2f) };
+            int n = 0;
+            for (int col = 0; col < 2; col++)
+                for (int i = 0; i < 7; i++)
+                {
+                    float X = lot.C.x - 15f + col * 30f, Y = lot.C.y - 50f + i * 16f, yaw = col == 0 ? 90f : -90f, y = G(X, Y);
+                    var q = Quaternion.Euler(0f, yaw, 0f);
+                    Vector3 c = W(X, y, Y);
+                    foreach (float a in new[] { -1f, 1f }) foreach (float b in new[] { -1f, 1f }) Box(k.Wood, c + q * new Vector3(a * 1.8f, 1.2f, b * 1.4f), new Vector3(0.14f, 2.4f, 0.14f), yaw, J(Timber));
+                    BoxP(k.Cloth, c + q * new Vector3(0f, 2.5f, 0.3f), new Vector3(4.2f, 0.06f, 3.6f), q * Quaternion.Euler(-10f, 0f, 0f), awn[(i + col * 3) % awn.Length]);
+                    Solid(k.Wood, c + q * new Vector3(0f, 0.45f, 1.1f), new Vector3(3.4f, 0.9f, 1f), yaw, J(Timber * 1.1f));
+                    if (i % 2 == 0) Model("greek_amphora", X + (col == 0 ? 1.5f : -1.5f), Y + 1.4f, 1f, R(0f, 360f));
+                    else Model("crates_sacks", X + (col == 0 ? 1.4f : -1.4f), Y - 1.2f, 0.9f, R(0f, 360f));
+                    Mark("stall" + n, X + (col == 0 ? -2.5f : 2.5f), Y, 0.1f, col == 0 ? Vector3.right : Vector3.left);
+                    n++;
+                }
+        }
+
+        /// <summary>The tavern of Ismenias: one hall with its counter, tables, the hearth; a back room with straw beds. Its door
+        /// looks east, to the lane from the postern.</summary>
+        static void Tavern()
+        {
+            const float X0 = 896f, X1 = 926f, Y0 = 601f, Y1 = 623f, H = 4.4f, T = 0.5f;
+            var sp = Span((X0 + X1) * 0.5f, (Y0 + Y1) * 0.5f, 16f, 12f);
+            float floor = sp.y + 0.25f, lo = sp.x - 1f;
+            Color wall = J(new Color(0.8f, 0.7f, 0.56f), 0.03f);
+            // the floor, the footing
+            Box(k.Stone, W((X0 + X1) * 0.5f, (lo + floor) * 0.5f, (Y0 + Y1) * 0.5f), new Vector3(X1 - X0 + 0.4f, floor - lo, Y1 - Y0 + 0.4f), 0f, J(WallStone * 0.8f));
+            Col(W((X0 + X1) * 0.5f, (lo + floor) * 0.5f, (Y0 + Y1) * 0.5f), new Vector3(X1 - X0 + 0.4f, floor - lo, Y1 - Y0 + 0.4f));
+            Box(k.Wood, W((X0 + X1) * 0.5f, floor + 0.02f, (Y0 + Y1) * 0.5f), new Vector3(X1 - X0 - 0.6f, 0.06f, Y1 - Y0 - 0.6f), 0f, J(Timber * 0.9f), 0.5f);
+            // the walls (the door in the east one: Y 610..612.8)
+            void WallX(float X, float ya, float yb) { if (yb - ya < 0.05f) return; Solid(k.Plaster, W(X, floor + H * 0.5f, (ya + yb) * 0.5f), new Vector3(T, H, yb - ya), 0f, wall); }
+            void WallY(float Y, float xa, float xb) { if (xb - xa < 0.05f) return; Solid(k.Plaster, W((xa + xb) * 0.5f, floor + H * 0.5f, Y), new Vector3(xb - xa, H, T), 0f, wall); }
+            WallY(Y0, X0, X1); WallY(Y1, X0, X1); WallX(X0, Y0, Y1);
+            WallX(X1, Y0, 610f); WallX(X1, 612.8f, Y1);
+            Box(k.Plaster, W(X1, floor + 3.5f, 611.4f), new Vector3(T, 1.8f, 2.8f), 0f, wall);
+            Box(k.Wood, W(X1 + 0.3f, floor + 2.65f, 611.4f), new Vector3(0.2f, 0.2f, 3.3f), 0f, J(Timber));
+            // the inner wall (the back room, its doorway at the north end)
+            WallX(906f, Y0, 617f); WallX(906f, 619f, Y1);
+            Box(k.Plaster, W(906f, floor + 3.5f, 618f), new Vector3(T, 1.8f, 2f), 0f, wall);
+            // windows: dark holes high up
+            foreach (float X in new[] { 912f, 920f }) { Box(k.Dark, W(X, floor + 3f, Y0 - 0.27f), new Vector3(0.8f, 0.6f, 0.06f), 0f, Hole); Box(k.Dark, W(X, floor + 3f, Y1 + 0.27f), new Vector3(0.8f, 0.6f, 0.06f), 0f, Hole); }
+            // the roof: a ceiling of beams under the tiles
+            Gable(k.Roof, W((X0 + X1) * 0.5f, floor + H, (Y0 + Y1) * 0.5f), X1 - X0, Y1 - Y0, 3.4f, 0f, J(Tile));
+            for (float X = X0 + 2f; X < X1; X += 3f) Box(k.Wood, W(X, floor + H - 0.15f, (Y0 + Y1) * 0.5f), new Vector3(0.25f, 0.25f, Y1 - Y0 - 0.4f), 0f, J(Timber * 0.8f));
+            // the counter along the north wall, amphorae behind it
+            Solid(k.Wood, W(917f, floor + 0.55f, 604.6f), new Vector3(9f, 1.1f, 0.9f), 0f, J(Timber * 1.15f));
+            for (int i = 0; i < 5; i++) Model("greek_amphora", 913.5f + i * 1.6f, 602.3f, 1.1f, R(0f, 360f), null, floor);
+            // tables with benches
+            int seat = 0;
+            foreach (var t in new[] { new Vector2(911f, 612f), new Vector2(919f, 612f), new Vector2(911f, 619f), new Vector2(919f, 619f) })
+            {
+                Solid(k.Wood, W(t.x, floor + 0.38f, t.y), new Vector3(2.4f, 0.76f, 1.1f), 0f, J(Timber * 1.2f));
+                foreach (float s in new[] { -1f, 1f }) Solid(k.Wood, W(t.x, floor + 0.22f, t.y + s * 1f), new Vector3(2.2f, 0.44f, 0.4f), 0f, J(Timber));
+                Marks["tavern_seat" + seat] = W(t.x - 0.4f, floor + 0.05f, t.y + 1.5f);
+                Faces["tavern_seat" + seat] = Vector3.forward;
+                seat++;
+            }
+            // the hearth, its fire
+            Solid(k.Stone, W(908.5f, floor + 0.25f, 606.5f), new Vector3(2f, 0.5f, 2f), 0f, J(WallStone * 0.8f));
+            Brazier(908.5f, 606.5f, true, floor + 0.5f, 12f);
+            // the back room: straw beds, blankets
+            for (int i = 0; i < 5; i++)
+            {
+                float Y = 603.5f + i * 3.8f;
+                Solid(k.Wood, W(899f, floor + 0.18f, Y), new Vector3(2.1f, 0.36f, 1.1f), 0f, J(new Color(0.75f, 0.64f, 0.38f)));
+                Box(k.Cloth, W(898.6f, floor + 0.38f, Y), new Vector3(1.3f, 0.08f, 1f), 0f, J(new Color(0.5f, 0.42f, 0.36f), 0.15f));
+                Marks["tavern_bed" + i] = W(901.5f, floor + 0.05f, Y);
+            }
+            // the yard: a well, a cart
+            float wy = G(940f, 628f);
+            Solid(k.Stone, W(940f, wy + 0.5f, 628f), new Vector3(1.8f, 1f, 1.8f), 0f, J(WallStone));
+            Model("supply_cart", 944f, 600f, 2.1f, 0f);
+            Marks["tavern_door"] = W(929.5f, G(929.5f, 611.4f) + 0.2f, 611.4f); Faces["tavern_door"] = Vector3.left;
+            Marks["tavern_in"] = W(916f, floor + 0.1f, 612.5f); Faces["tavern_in"] = Vector3.right;
+            Marks["tavern_keeper"] = W(917f, floor + 0.1f, 603.3f); Faces["tavern_keeper"] = Vector3.back;
+            Marks["tavern_sleep"] = W(901.5f, floor + 0.1f, 611f);
+            // a step up to the door if the floor stands over the lane
+            float dg = G(930f, 611.4f);
+            if (floor - dg > 0.15f) Ramp(W(931.5f, dg, 611.4f), W(926.3f, floor, 611.4f), 2.6f, k.Stone, J(WallStone));
+            // the sign
+            Box(k.Wood, W(927f, floor + 3.2f, 608.6f), new Vector3(0.1f, 0.7f, 1.4f), 0f, J(Timber * 1.2f));
+            TavernFloor = floor;
+        }
+        public static float TavernFloor { get; private set; }
+        /// <summary>Inside the tavern's walls (plan box).</summary>
+        public static bool InTavern(Vector3 w) { float X = ThebesGen.PX(w.x), Y = ThebesGen.PY(w.z); return X > 896.3f && X < 925.7f && Y > 601.3f && Y < 622.7f && w.y < TavernFloor + 3f; }
+
+        static void Workshops()
+        {
+            // the armourer: an open front on posts, the forge, the anvil, the racks
+            var a = ThebesGen.LotOf("armorer");
+            float X = a.C.x, Y = a.C.y, y = G(X, Y);
+            House(k, X, Y - 6f, 180f, 14f, 9f, 4.4f, Kind.Common);
+            Solid(k.Stone, W(X - 4f, y + 0.6f, Y + 4f), new Vector3(2.4f, 1.2f, 2f), 0f, J(WallStone * 0.75f));
+            Brazier(X - 4f, Y + 4f, true, y + 1.2f, 8f);
+            Solid(k.Iron, W(X + 1f, y + 0.45f, Y + 4f), new Vector3(0.8f, 0.9f, 0.5f), 0f, Iron);
+            Model("weapon_rack", X + 5f, Y + 2f, 2f, 180f);
+            Model("weapon_rack", X + 8f, Y + 2f, 2f, 180f);
+            Mark("armorer", X, Y + 7f, 0.1f, Vector3.back);
+            // the carpenter: a shed, timber in piles, a cart half made
+            var c = ThebesGen.LotOf("carpenter");
+            X = c.C.x; Y = c.C.y; y = G(X, Y);
+            House(k, X, Y - 6f, 180f, 12f, 8f, 4f, Kind.Common);
+            for (int i = 0; i < 4; i++) for (int j = 0; j < 3 - i % 2; j++) Box(k.Wood, W(X + 6f + j * 0.45f, y + 0.25f + i * 0.4f, Y + 4f), new Vector3(0.4f, 0.4f, 5f), 0f, J(Timber * 1.2f, 0.1f));
+            Col(W(X + 6.5f, y + 0.8f, Y + 4f), new Vector3(1.6f, 1.6f, 5f));
+            Model("supply_cart", X - 5f, Y + 5f, 2.2f, 90f);
+            Solid(k.Wood, W(X, y + 0.4f, Y + 3f), new Vector3(2.4f, 0.8f, 0.6f), 0f, J(Timber));
+            Mark("carpenter", X, Y + 8f, 0.1f, Vector3.back);
+        }
+
+        static void Baths()
+        {
+            var b = ThebesGen.LotOf("baths");
+            float X = b.C.x, Y = b.C.y;
+            var sp = Span(X, Y, 20f, 14f);
+            float floor = sp.y + 0.3f, lo = sp.x - 1f;
+            Box(k.Stone, W(X, (lo + floor) * 0.5f, Y), new Vector3(40f, floor - lo, 28f), 0f, J(WallStone));
+            Col(W(X, (lo + floor) * 0.5f, Y), new Vector3(40f, floor - lo, 28f));
+            Ramp(W(X, G(X, Y + 17.5f), Y + 17.5f), W(X, floor, Y + 14f), 8f, k.Stone, J(WallStone));
+            // the hall to the north, the pool in the court with columns round it
+            Solid(k.Plaster, W(X, floor + 3f, Y - 10f), new Vector3(40f, 6f, 8f), 0f, J(Plasters[0]));
+            Gable(k.Roof, W(X, floor + 6f, Y - 10f), 40f, 8f, 2f, 0f, J(Tile));
+            var water = ThebesLand.WaterMat();
+            var bw = new MeshBuilder(); bw.AddBox(W(X, floor - 0.4f, Y + 4f), new Vector3(20f, 0.04f, 12f), Quaternion.identity, new Color(0.2f, 0f, 0f, 1f));
+            PS2Spawn.Mesh(Root, "BathPool", bw.Build("teb_pool"), Vector3.zero, water);
+            Box(k.Dark, W(X, floor - 1.2f, Y + 4f), new Vector3(20f, 0.1f, 12f), 0f, new Color(0.3f, 0.42f, 0.44f));
+            Col(W(X, floor - 0.6f, Y + 4f), new Vector3(20f, 0.4f, 12f));
+            for (int i = 0; i < 8; i++) { Column(k.Stone, W(X - 14f + i * 4f, floor, Y - 4.5f), 0.3f, 4f, J(Marble)); Column(k.Stone, W(X - 14f + i * 4f, floor, Y + 12f), 0.3f, 4f, J(Marble)); }
+            Mark("baths", X, Y + 15f);
+        }
+
+        static void Artemis()
+        {
+            var a = ThebesGen.LotOf("artemis");
+            Temple(a.C.x, a.C.y, 180f, 14f, 24f, 6, 10, 6f, Marble);
+            Model("statue_athena", a.C.x + 14f, a.C.y + 18f, 3f, 180f, new Color(0.95f, 0.92f, 0.85f));
+        }
+
+        static void Barracks()
+        {
+            var b = ThebesGen.LotOf("barracks");
+            float X = b.C.x, Y = b.C.y, hw = b.Half.x - 6f, hd = b.Half.y - 6f;
+            // the yard's wall with its gate to the east
+            WallRun(new Vector2(X - hw, Y - hd), new Vector2(X + hw, Y - hd), 1.2f, 4f, 10f);
+            WallRun(new Vector2(X - hw, Y + hd), new Vector2(X + hw, Y + hd), 1.2f, 4f, 10f);
+            WallRun(new Vector2(X - hw, Y - hd), new Vector2(X - hw, Y + hd), 1.2f, 4f, 10f);
+            WallRun(new Vector2(X + hw, Y - hd), new Vector2(X + hw, Y - 5f), 1.2f, 4f, 10f);
+            WallRun(new Vector2(X + hw, Y + 5f), new Vector2(X + hw, Y + hd), 1.2f, 4f, 10f);
+            // the long halls, the racks, the stakes for practice
+            House(k, X - 18f, Y - hd + 8f, 180f, 30f, 9f, 5f, Kind.Common);
+            House(k, X - 18f, Y + hd - 8f, 0f, 30f, 9f, 5f, Kind.Common);
+            Model("weapon_rack", X + 18f, Y - 10f, 2f, 90f); Model("weapon_rack", X + 18f, Y + 10f, 2f, 90f);
+            for (int i = 0; i < 4; i++) Solid(k.Wood, W(X + 4f + i * 4f, G(X + 4f + i * 4f, Y) + 0.9f, Y), new Vector3(0.3f, 1.8f, 0.3f), 0f, J(Timber));
+            var blue = new Color(0.16f, 0.2f, 0.42f);
+            float y = G(X + hw + 2f, Y);
+            foreach (float s in new[] { -1f, 1f }) Box(k.Cloth, W(X + hw + 0.7f, y + 3f, Y + s * 6.5f), new Vector3(0.05f, 2.2f, 1.2f), 0f, blue);
+            Mark("barracks", X + hw + 4f, Y, 0.1f, Vector3.right);
+            Mark("g_barracks0", X + hw + 2f, Y - 4f, 0.1f, Vector3.right);
+            Mark("g_barracks1", X + hw + 2f, Y + 4f, 0.1f, Vector3.right);
+        }
+
+        static void Jail()
+        {
+            var j = ThebesGen.LotOf("jail");
+            float X = j.C.x, Y = j.C.y;
+            var sp = Span(X, Y, 20f, 13f);
+            float foot = sp.y + 0.2f, lo = sp.x - 1f;
+            var grey = new Color(0.45f, 0.42f, 0.38f);
+            Solid(k.Stone, W(X, (lo + foot + 7f) * 0.5f, Y - 4f), new Vector3(40f, foot + 7f - lo, 18f), 0f, J(grey));
+            Box(k.Stone, W(X, foot + 7.3f, Y - 4f), new Vector3(40.6f, 0.6f, 18.6f), 0f, J(grey * 1.1f));
+            for (int i = 0; i < 8; i++)
+            {
+                float wx = X - 17f + i * 4.8f;
+                Box(k.Dark, W(wx, foot + 5f, Y + 5.03f), new Vector3(0.7f, 0.9f, 0.06f), 0f, Hole);
+                for (int b = -1; b <= 1; b++) Box(k.Iron, W(wx + b * 0.2f, foot + 5f, Y + 5.08f), new Vector3(0.06f, 0.9f, 0.06f), 0f, Iron);
+            }
+            Box(k.Wood, W(X, foot + 1.4f, Y + 5.05f), new Vector3(2f, 2.8f, 0.12f), 0f, J(Door * 0.8f));
+            for (int b = 0; b < 5; b++) Box(k.Iron, W(X, foot + 0.4f + b * 0.6f, Y + 5.12f), new Vector3(2f, 0.08f, 0.06f), 0f, Iron);
+            Mark("jail", X, Y + 9f, 0.1f, Vector3.back);
+            Mark("g_jail0", X - 3f, Y + 7f, 0.1f, Vector3.back);
+        }
+
+        static void Cadmea()
+        {
+            var c = ThebesGen.LotOf("cadmea");
+            float cx = c.C.x, cy = c.C.y, ra = 168f, rb = 78f;
+            // its own ring of walls on the hill, the gate to the north (towards the agora)
+            int n = 28;
+            for (int i = 0; i < n; i++)
+            {
+                float a0 = i * Mathf.PI * 2f / n, a1 = (i + 1) * Mathf.PI * 2f / n;
+                Vector2 p = new Vector2(cx + Mathf.Sin(a0) * ra, cy - Mathf.Cos(a0) * rb), q = new Vector2(cx + Mathf.Sin(a1) * ra, cy - Mathf.Cos(a1) * rb);
+                float mid = (a0 + a1) * 0.5f * Mathf.Rad2Deg;
+                if (Mathf.Abs(Mathf.DeltaAngle(mid, 12f)) < 7f) { GateTowersCadmea(p, q); continue; }
+                WallRun(p, q, 3f, 6.5f, 12f);
+                if (i % 4 == 0) Tower(p.x, p.y, 6.5f, 9f);
+            }
+            // the palace: a podium, a porch of columns to the north, the hall, a great roof
+            float X = cx, Y = cy - 6f, w = 54f, d = 34f;
+            var sp = Span(X, Y, w * 0.5f, d * 0.5f);
+            float floor = sp.y + 1.2f, lo = sp.x - 1f;
+            Box(k.Stone, W(X, (lo + floor) * 0.5f, Y), new Vector3(w + 4f, floor - lo, d + 8f), 0f, J(WallStone * 1.05f));
+            Col(W(X, (lo + floor) * 0.5f, Y), new Vector3(w + 4f, floor - lo, d + 8f));
+            for (int s = 0; s < 4; s++) { float h = floor - (s + 1) * 0.3f; Box(k.Stone, W(X, (lo + h) * 0.5f, Y - d * 0.5f - 4f - s * 0.6f), new Vector3(24f, h - lo, 0.6f), 0f, J(Marble)); }
+            Ramp(W(X, G(X, Y - d * 0.5f - 9f), Y - d * 0.5f - 9f), W(X, floor, Y - d * 0.5f - 3.8f), 22f);
+            Solid(k.Plaster, W(X, floor + 4.5f, Y + 3f), new Vector3(w - 6f, 9f, d - 6f), 0f, J(new Color(0.88f, 0.82f, 0.7f)));
+            for (int i = 0; i < 12; i++) Column(k.Stone, W(X - w * 0.5f + 2f + i * (w - 4f) / 11f, floor, Y - d * 0.5f + 1f), 0.5f, 8.5f, J(Marble, 0.03f));
+            Box(k.Stone, W(X, floor + 9.1f, Y), new Vector3(w, 1.2f, d), 0f, J(Marble));
+            Gable(k.Roof, W(X, floor + 9.7f, Y), w, d, 5.5f, 0f, J(Tile * 0.92f), 0.8f);
+            Box(k.Dark, W(X, floor + 2.2f, Y - d * 0.5f + 3.04f), new Vector3(3.6f, 4.4f, 0.1f), 0f, J(Door * 0.9f));
+            var red = new Color(0.62f, 0.16f, 0.12f);
+            foreach (float s in new[] { -1f, 1f }) Box(k.Cloth, W(X + s * 8f, floor + 5.5f, Y - d * 0.5f + 0.4f), new Vector3(2f, 5f, 0.05f), 0f, red); // the Persians' red hangs from the palace now
+            Mark("palace", X, Y - d * 0.5f - 8f, 0.1f, Vector3.forward);
+            Mark("g_palace0", X - 6f, Y - d * 0.5f - 6f, 0.1f, Vector3.forward);
+            Mark("g_palace1", X + 6f, Y - d * 0.5f - 6f, 0.1f, Vector3.forward);
+            Brazier(X - 12f, Y - d * 0.5f - 5f); Brazier(X + 12f, Y - d * 0.5f - 5f);
+            // gardens and the house of the Persian envoy
+            House(k, X - 70f, Y + 20f, 90f, 22f, 18f, 5f, Kind.Noble);
+            House(k, X + 72f, Y + 18f, -90f, 22f, 18f, 5f, Kind.Noble);
+            for (int i = 0; i < 6; i++) ThebesLand.Tree("cypress_tree", X - 40f + i * 16f, Y + 34f, R(9f, 12f));
+        }
+
+        static void GateTowersCadmea(Vector2 p, Vector2 q)
+        {
+            Vector2 m = (p + q) * 0.5f, d = (q - p).normalized;
+            Tower(m.x - d.x * 7f, m.y - d.y * 7f, 6.5f, 10f, 0f, true);
+            Tower(m.x + d.x * 7f, m.y + d.y * 7f, 6.5f, 10f);
+            Mark("cadmea_gate", m.x, m.y + 6f, 0.1f, Vector3.forward);
+            Mark("g_cadmea0", m.x - d.x * 2.5f, m.y - 4f, 0.1f, Vector3.forward);
+            Mark("g_cadmea1", m.x + d.x * 2.5f, m.y - 4f, 0.1f, Vector3.forward);
+        }
+
+        static void Atagino()
+        {
+            var a = ThebesGen.LotOf("atagino");
+            House(k, a.C.x, a.C.y, 0f, 32f, 26f, 6f, Kind.Noble);
+            Mark("atagino", a.C.x, a.C.y - 16f, 0.1f, Vector3.back);
+        }
+
+        // ------------------------------------------------------------------ the quarters
+        static Kit Chunk(float X, float Y)
+        {
+            int key = Mathf.FloorToInt(X / 180f) + Mathf.FloorToInt(Y / 180f) * 100;
+            if (!chunks.TryGetValue(key, out var c)) chunks[key] = c = new Kit();
+            return c;
+        }
+
+        static void Quarters()
+        {
+            // the nobles' (wide), the people's (packed), the rest (between)
+            Fill(Kind.Noble, 31f);
+            Fill(Kind.Small, 11f);
+            Fill(Kind.Common, 17f);
+        }
+
+        static void Fill(Kind kind, float step)
+        {
+            for (float X = 350f; X < 1160f; X += step)
+                for (float Y = 540f; Y < 1200f; Y += step)
+                {
+                    float jx = X + (ThebesGen.Hash(X, Y, 11) - 0.5f) * 2.4f, jy = Y + (ThebesGen.Hash(X, Y, 12) - 0.5f) * 2.4f;
+                    bool pop = ThebesGen.Inside(ThebesGen.Popular, jx, jy), nob = ThebesGen.Inside(ThebesGen.Noble, jx, jy);
+                    if (kind == Kind.Noble ? !nob : kind == Kind.Small ? !pop : (pop || nob)) continue;
+                    float w, d, h;
+                    if (kind == Kind.Noble) { w = R(19f, 24f); d = R(17f, 22f); h = R(5f, 6f); }
+                    else if (kind == Kind.Small) { w = R(6.4f, 8.6f); d = R(6f, 8f); h = R(3.4f, 4.4f); }
+                    else { w = R(9f, 13.4f); d = R(8f, 11.6f); h = R(4.2f, 6.2f); }
+                    if (ThebesGen.Hash(X, Y, 13) < (kind == Kind.Small ? 0.06f : 0.1f)) continue; // a gap: a yard, a garden
+                    float reach = Mathf.Max(w, d) * 0.5f;
+                    if (ThebesGen.CityDepth(jx, jy) < reach + 9f) continue;
+                    if (ThebesGen.InLot(jx, jy, reach + 3f, out _)) continue;
+                    if (ThebesGen.RoadDist(jx, jy, out var road) < reach + 1.6f) continue;
+                    // the door looks to the nearest street (or a random side)
+                    float yaw = 90f * Mathf.FloorToInt(ThebesGen.Hash(X, Y, 14) * 4f);
+                    if (road != null)
+                    {
+                        ThebesGen.DistTo(road.Pts, jx, jy, out float along);
+                        Vector2 at = PointAt(road.Pts, along), to = at - new Vector2(jx, jy);
+                        if (to.magnitude < 40f) { Vector3 wd = new Vector3(to.x, 0f, -to.y); yaw = Mathf.Round(Mathf.Atan2(wd.x, wd.z) * Mathf.Rad2Deg / 90f) * 90f; }
+                    }
+                    House(Chunk(jx, jy), jx, jy, yaw, w, d, h, kind);
+                }
+        }
+
+        static Vector2 PointAt(Vector2[] pts, float along)
+        {
+            float run = 0f;
+            for (int k2 = 0; k2 + 1 < pts.Length; k2++)
+            {
+                float len = Vector2.Distance(pts[k2], pts[k2 + 1]);
+                if (run + len >= along) return Vector2.Lerp(pts[k2], pts[k2 + 1], (along - run) / Mathf.Max(0.001f, len));
+                run += len;
+            }
+            return pts[pts.Length - 1];
+        }
+    }
+}

@@ -35,6 +35,35 @@ namespace Gladiator.Progression
 
         static string Prefix => Gladiator.UI.ScreenCard.ScriptedTest ? "Test." : "";
         static string Key1 => Prefix + "Gladiator.Ch1.v1";
+        static string Key2 => Prefix + "Gladiator.Ch2.v1";
+
+        /// <summary>Chapter II as it was left: the way over the wall, what is done, the clock, the places found.</summary>
+        [Serializable]
+        public class Ch2
+        {
+            public string Way = "cart";
+            public List<string> Facts = new List<string>();
+            public List<string> Found = new List<string>();
+            public int Day = 1;
+            public float Hour = 22f;
+            public int Saves;
+        }
+
+        public static bool HasChapter2 => PlayerPrefs.HasKey(Key2);
+        public static Ch2 LoadChapter2()
+        {
+            string json = PlayerPrefs.GetString(Key2, "");
+            if (string.IsNullOrEmpty(json)) return null;
+            try { return JsonUtility.FromJson<Ch2>(json); } catch { return null; }
+        }
+        public static void StoreChapter2(Ch2 c)
+        {
+            if (c == null) return;
+            var old = LoadChapter2(); c.Saves = (old != null ? old.Saves : 0) + 1;
+            PlayerPrefs.SetString(Key2, JsonUtility.ToJson(c));
+            PlayerPrefs.Save();
+        }
+        public static void ClearChapter2() { PlayerPrefs.DeleteKey(Key2); PlayerPrefs.Save(); Debug.Log("[SAVE] chapter II cleared"); }
         static string KeyOpen => Prefix + "Gladiator.Chapters.v1";
 
         /// <summary>A chapter I under way (or finished) to go on with.</summary>
@@ -78,12 +107,12 @@ namespace Gladiator.Progression
         public static void ClearTest()
         {
             if (!Gladiator.UI.ScreenCard.ScriptedTest) return;
-            PlayerPrefs.DeleteKey(Key1); PlayerPrefs.DeleteKey(KeyOpen); PlayerPrefs.Save();
+            PlayerPrefs.DeleteKey(Key1); PlayerPrefs.DeleteKey(Key2); PlayerPrefs.DeleteKey(KeyOpen); PlayerPrefs.Save();
         }
 
         /// <summary>The menus' line for chapter II.</summary>
-        public static string Chapter2Label => Opened >= 2 ? "CAPITULO II: PROXIMAMENTE" : "CAPITULO II  (TERMINA EL CAPITULO I)";
-        public static string Chapter2Note => Opened >= 2 ? "Ya has terminado el capitulo I: el capitulo II se podra jugar en cuanto este hecho."
+        public static string Chapter2Label => HasChapter2 ? "CAPITULO II: CONTINUAR" : Opened >= 2 ? "CAPITULO II: TEBAS" : "CAPITULO II  (TERMINA EL CAPITULO I)";
+        public static string Chapter2Note => Opened >= 2 ? "Tebas: entra de noche con Pantites y sus hoplitas, y sal antes de la tercera noche."
                                                          : "Llega a las puertas de Tebas para terminar el capitulo I y abrir el capitulo II.";
     }
 }

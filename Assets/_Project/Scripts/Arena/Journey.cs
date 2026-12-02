@@ -52,7 +52,7 @@ namespace Gladiator.Arena
         public static void StartOffline(int checkpoint)
         {
             Prologue.Active = false;
-            Chapter1.Active = false;
+            Chapter1.Active = false; Thebes.Active = false;
             Active = true;
             Checkpoint = Mathf.Clamp(checkpoint, 0, Stops.Length - 1);
             if (Checkpoint < Corinth.StopIndex) Corinth.Stayed = false; // a new way through the isthmus: Corinth waits again

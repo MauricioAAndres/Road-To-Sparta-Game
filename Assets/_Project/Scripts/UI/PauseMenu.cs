@@ -110,7 +110,14 @@ namespace Gladiator.UI
                 case Page.Main:
                     title.text = "PAUSA";
                     Add("CONTINUAR", Close);
-                    if (Gladiator.Arena.Chapter1.Active && Gladiator.Arena.Chapter1Saver.Instance != null)
+                    if (Gladiator.Arena.Thebes.Active && Gladiator.Arena.ThebesDirector.Instance != null)
+                        Add("GUARDAR PARTIDA", () =>
+                        {
+                            string why = Gladiator.Arena.ThebesDirector.Instance != null ? Gladiator.Arena.ThebesDirector.Instance.SaveHere() : "AHORA NO SE PUEDE GUARDAR";
+                            note.text = why == null ? "Partida guardada. Al volver, sigues desde aqui." : why;
+                            AudioManager.UI("ui_select");
+                        });
+                    else if (Gladiator.Arena.Chapter1.Active && Gladiator.Arena.Chapter1Saver.Instance != null)
                         Add("GUARDAR PARTIDA", () =>
                         {
                             string why = Gladiator.Arena.Chapter1Saver.Instance != null ? Gladiator.Arena.Chapter1Saver.Instance.SaveHere() : "AHORA NO SE PUEDE GUARDAR";
@@ -145,6 +152,23 @@ namespace Gladiator.UI
                         Gladiator.Progression.Blessings.ForgetArtemis();
                         Close();
                         Gladiator.Arena.Chapter1.StartOffline();
+                    });
+                    Add(Gladiator.Progression.ChapterSave.Chapter2Label, () =>
+                    {
+                        var nsC = NetSession.Instance;
+                        if (nsC != null && nsC.InGame) { note.text = "En linea: el anfitrion elige el capitulo en MULTIJUGADOR (la sala)."; return; }
+                        if (!Gladiator.Progression.ChapterSave.HasChapter2 && Gladiator.Progression.ChapterSave.Opened < 2) { note.text = Gladiator.Progression.ChapterSave.Chapter2Note; return; }
+                        Close();
+                        Gladiator.Arena.Thebes.Continue();
+                    });
+                    if (Gladiator.Progression.ChapterSave.HasChapter2) Add("CAPITULO II: EMPEZAR DE NUEVO", () =>
+                    {
+                        var nsC = NetSession.Instance;
+                        if (nsC != null && nsC.InGame) { note.text = "En linea: el anfitrion elige el capitulo en MULTIJUGADOR (la sala)."; return; }
+                        var old = Gladiator.Progression.ChapterSave.LoadChapter2();
+                        Gladiator.Progression.ChapterSave.ClearChapter2();
+                        Close();
+                        Gladiator.Arena.Thebes.StartOffline(old != null ? old.Way : "cart");
                     });
                     {
                         // the level's points, one at a time, right here (the pad has no I key)
@@ -271,7 +295,7 @@ namespace Gladiator.UI
                 }
                 case Page.ConfirmNew:
                     title.text = "MENU PRINCIPAL";
-                    note.text = Gladiator.Arena.Chapter1.Active ? "Lo que no hayas guardado (GUARDAR PARTIDA) se pierde." : "Se pierde el avance desde el ultimo punto de control.";
+                    note.text = Gladiator.Arena.Chapter1.Active || Gladiator.Arena.Thebes.Active ? "Lo que no hayas guardado (GUARDAR PARTIDA) se pierde." : "Se pierde el avance desde el ultimo punto de control.";
                     Add("SI, VOLVER AL MENU", NewGame);
                     Add("NO", () => Show(Page.Main));
                     break;
@@ -362,6 +386,13 @@ namespace Gladiator.UI
                 {
                     if (ns.Players.Count > 4) { note.text = "El Capitulo I es para 4 jugadores como mucho."; return; }
                     Close(); ns.StartArena(false, true, NetSession.ModeChapter1);
+                });
+                Add("INICIAR: CAPITULO II, TEBAS", () =>
+                {
+                    if (ns.Players.Count > 4) { note.text = "El Capitulo II es para 4 jugadores como mucho."; return; }
+                    var c2 = Gladiator.Progression.ChapterSave.LoadChapter2();
+                    int way = System.Array.IndexOf(Gladiator.Arena.Thebes.Ways, c2 != null ? c2.Way : Gladiator.Arena.Thebes.Way);
+                    Close(); ns.StartArena(false, true, NetSession.ModeChapter2, Mathf.Max(0, way));
                 });
             }
             {
@@ -623,6 +654,7 @@ namespace Gladiator.UI
             // back to the title (the chapters' saves stay, and the hoplite)
             if (NetSession.Instance != null && NetSession.Instance.Active) NetSession.Instance.Leave();
             Gladiator.Arena.Chapter1.Active = false;
+            Gladiator.Arena.Thebes.Active = false;
             Gladiator.Arena.Prologue.Active = false;
             Gladiator.Arena.Journey.Active = false;
             TitleScreen.BackToTitle();

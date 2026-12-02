@@ -179,8 +179,8 @@ namespace Gladiator.Net
         /// player), 2 waves, 3 the champion, 4 double (two rivals per player).
         /// </summary>
         public int ArenaMode { get; private set; }
-        public const int ModePvP = 0, ModeDuel = 1, ModeWaves = 2, ModeChampion = 3, ModeDouble = 4, ModePrologue = 5, ModeRoad = 6, ModeChapter1 = 7;
-        public static readonly string[] ModeNames = { "JUGADORES", "DUELO CONTRA BOTS", "OLEADAS", "CONTRA EL CAMPEON", "DOBLE DE RIVALES", "CAMPAÑA: TERMOPILAS", "CAMPAÑA: CAMINO A ESPARTA", "CAPITULO I: EL CAMINO A TEBAS" };
+        public const int ModePvP = 0, ModeDuel = 1, ModeWaves = 2, ModeChampion = 3, ModeDouble = 4, ModePrologue = 5, ModeRoad = 6, ModeChapter1 = 7, ModeChapter2 = 8;
+        public static readonly string[] ModeNames = { "JUGADORES", "DUELO CONTRA BOTS", "OLEADAS", "CONTRA EL CAMPEON", "DOBLE DE RIVALES", "CAMPAÑA: TERMOPILAS", "CAMPAÑA: CAMINO A ESPARTA", "CAPITULO I: EL CAMINO A TEBAS", "CAPITULO II: TEBAS" };
         public bool ArenaCoop => ArenaMode != ModePvP;
         public int ArenaSeed { get; private set; }
         /// <summary>The campaign road: the city the journey starts from (0 = the pass).</summary>
@@ -749,7 +749,7 @@ namespace Gladiator.Net
             if (Phase == PhaseLobby)
             {
                 // the room, over the title's scene: whatever chapter was on is over
-                Gladiator.Arena.Chapter1.Active = false; Gladiator.Arena.Prologue.Active = false; Gladiator.Arena.Journey.Active = false;
+                Gladiator.Arena.Chapter1.Active = false; Gladiator.Arena.Thebes.Active = false; Gladiator.Arena.Prologue.Active = false; Gladiator.Arena.Journey.Active = false;
                 Gladiator.UI.TitleScreen.AllowAgain();
                 SceneManager.LoadScene(Gladiator.UI.TitleScreen.TitleScene);
             }

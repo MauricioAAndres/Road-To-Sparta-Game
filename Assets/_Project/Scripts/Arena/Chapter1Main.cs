@@ -165,35 +165,23 @@ namespace Gladiator.Arena
         {
             if (InScene) yield break;
             InScene = true;
+            yield return Say(Chapter1Places.Messengers[0].ToUpperInvariant(), "CINCO NO PASAMOS, ESPARTANO: VE TU SOLO. NOSOTROS ESPERAREMOS FUERA, JUNTO A LA TORRE DE LA ESCALERA. DE NOCHE, SUBE A LA MURALLA Y TIRANOS LA SOGA.");
             var foes = Chapter1Foes.Instance;
             var pc = player.GetComponent<PlayerController>(); bool pcWas = pc != null && pc.enabled; if (pc != null) pc.enabled = false;
             if (foes != null) yield return foes.FadeTo(1f, 0.9f);
-            string sub = way == "boat" ? "TEON OS LLEVA EN SU BARCA, BORDEANDO LA MURALLA POR EL MAR"
-                       : way == "cart" ? "CLEON CRUZA LAS PUERTAS CON SU CARRO; VOSOTROS, BAJO LA PAJA"
-                       : "ENTRAIS POR EL RIO, BAJO LA REJA QUEMADA, CON EL AGUA AL PECHO";
+            string sub = way == "boat" ? "TEON TE LLEVA EN SU BARCA, BORDEANDO LA MURALLA POR EL MAR"
+                       : way == "cart" ? "CLEON CRUZA LAS PUERTAS CON SU CARRO; TU, BAJO LA PAJA"
+                       : "ENTRAS POR EL RIO, BAJO LA REJA QUEMADA, CON EL AGUA AL PECHO";
             hud?.ShowBanner("AL ANOCHECER", sub, new Color(0.75f, 0.8f, 1f));
             if (Net == null) { float h = Chapter1.Hour; Chapter1.Advance(h < 22f ? 22f - h : 24f - h + 22f); }
-            Vector3 at = Vector3.zero;
-            foreach (var w in Ways()) if (w.id == way) at = w.at;
-            if (at == Vector3.zero) at = Ground(Chapter1Places.Spot("gates") + new Vector3(0f, 0f, -16f));
-            Chapter1Director.Put(player, at);
-            int k = 0;
-            foreach (var f in Escort())
-            {
-                f.gameObject.SetActive(true);
-                if (f.InActivity) f.StopActivity();
-                Vector3 s = at + new Vector3(-2f - k * 1.3f, 0f, 1.5f + (k % 2) * 1.4f); s = Ground(s);
-                f.Controller.enabled = false; f.transform.position = s; f.Controller.enabled = true;
-                k++;
-            }
+            // over the wall of Boeotia: chapter I ends here; chapter II (Thebes) starts inside, by this same way
             Q.Set("wall_crossed");
+            Thebes.Way = way;
             yield return new WaitForSeconds(2.2f);
-            hud?.HideBanner();
-            if (foes != null) yield return foes.FadeTo(0f, 0.9f);
-            if (pc != null) pc.enabled = pcWas;
-            yield return Say(Chapter1Places.Messengers[0].ToUpperInvariant(), "ESTAMOS DENTRO. AHORA, A LA MURALLA DE TEBAS: AL OESTE DE LA PUERTA NO LLEGA LA LUZ DE SUS ANTORCHAS. AGACHADOS, Y SIN HACER RUIDO.");
             InScene = false;
-            Debug.Log($"[CH1] over the frontier wall by the {way}, at {at}; the hour {Journey.Clock(Chapter1.Hour)}");
+            Debug.Log($"[CH1] over the wall of Boeotia by the {way}: the end of chapter I (Thebes next)");
+            Chapter1Director.Instance?.Finish();
+            yield break;
         }
 
         /// <summary>Past the wall: the four keep close behind him, crouching when he does.</summary>

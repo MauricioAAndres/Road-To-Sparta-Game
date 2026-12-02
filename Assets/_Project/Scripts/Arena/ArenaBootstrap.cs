@@ -99,12 +99,16 @@ namespace Gladiator.Arena
                 // chapter I together: the open land from the pass to Thebes (the host's game runs its enemies)
                 Chapter1.Active = OnlineCoop && net.ArenaMode == Gladiator.Net.NetSession.ModeChapter1;
                 if (Chapter1.Active) { Chapter1.Hour = Chapter1.SetOutHour; Chapter1.Day = 0; }
+                // chapter II together: Thebes from the wall (the way the host took over it)
+                Thebes.Active = OnlineCoop && net.ArenaMode == Gladiator.Net.NetSession.ModeChapter2;
+                if (Thebes.Active) { Thebes.Way = Thebes.Ways[Mathf.Clamp(net.ArenaStage, 0, Thebes.Ways.Length - 1)]; Thebes.Day = 1; Thebes.Hour = Thebes.ArriveHour; Thebes.Resume = false; }
             }
-            if (Chapter1.Active) { Prologue.Active = false; Journey.Active = false; }
+            if (Thebes.Active) Chapter1.Active = false;
+            if (Chapter1.Active || Thebes.Active) { Prologue.Active = false; Journey.Active = false; }
             if (Journey.Active) Prologue.Active = false;
             Pass = Prologue.Active && (!Online || OnlineCoop);
             Road = Journey.Active && (!Online || OnlineCoop);
-            Open = Chapter1.Active;
+            Open = Chapter1.Active || Thebes.Active;
             bool hoplite = Pass || Road || Open;
             Fighter.HillStick = Open ? 0.75f : 0f;
             if (!Online) gm.DayCycle.NotifySceneStarted(DayPhase.Arena);
@@ -116,9 +120,9 @@ namespace Gladiator.Arena
             BuildLighting(env.transform);
             if (Open)
             {
-                Chapter1.Build(env.transform);
-                RenderSettings.fogStartDistance = 320f;
-                RenderSettings.fogEndDistance = 2900f;
+                if (Thebes.Active) Thebes.Build(env.transform); else Chapter1.Build(env.transform);
+                RenderSettings.fogStartDistance = Thebes.Active ? 140f : 320f;
+                RenderSettings.fogEndDistance = Thebes.Active ? 1500f : 2900f;
             }
             else if (Road)
             {
@@ -157,10 +161,11 @@ namespace Gladiator.Arena
                 var lk = OnlineLook(profile.Appearance, profile.ArmorSet, me != null ? me.Color : 0, net.ArenaUpgrades);
                 Vector3 at = Pass ? Prologue.PlayerSpot(slot)
                            : Road ? Journey.StartPos(Journey.Checkpoint) + new Vector3(0f, 0f, (slot - (net.Players.Count - 1) * 0.5f) * 1.8f)
-                           : Open ? Chapter1.StartPos + new Vector3((slot - (net.Players.Count - 1) * 0.5f) * 1.8f, 0f, 0f)
+                           : Open ? OpenStart + new Vector3((slot - (net.Players.Count - 1) * 0.5f) * 1.8f, 0f, 0f)
                                   : Gladiator.Net.NetArena.SpawnFor(slot, net.Players.Count, OnlineCoop);
                 if (hoplite) lk = (SpartanBody(profile.Appearance, me != null ? (Color?)Gladiator.Net.NetSession.TeamColors[Mathf.Clamp(me.Color, 0, Gladiator.Net.NetSession.TeamColors.Length - 1)] : null), Prologue.SpartanArmor());
-                Player = CharacterFactory.Create(profile.Name, lk.look, at, Open ? Quaternion.LookRotation(Vector3.back) : hoplite ? Quaternion.LookRotation(Vector3.right) : Quaternion.LookRotation(-new Vector3(at.x, 0f, at.z)), 0, lk.armor);
+                if (Thebes.Active) lk = (Thebes.Disguise(profile.Appearance, me != null ? (Color?)Gladiator.Net.NetSession.TeamColors[Mathf.Clamp(me.Color, 0, Gladiator.Net.NetSession.TeamColors.Length - 1)] : null), Gladiator.Character.ArmorSet.Empty);
+                Player = CharacterFactory.Create(profile.Name, lk.look, at, Open ? Quaternion.LookRotation(OpenFacing) : hoplite ? Quaternion.LookRotation(Vector3.right) : Quaternion.LookRotation(-new Vector3(at.x, 0f, at.z)), 0, lk.armor);
                 Player.TeamId = me != null ? Gladiator.Net.NetArena.TeamOf(net, me) : 100;
             }
             else if (hoplite && Road)
@@ -170,14 +175,20 @@ namespace Gladiator.Arena
                 Player = CharacterFactory.Create(profile.Name, kit.Appearance, Journey.StartPos(Journey.Checkpoint), Quaternion.LookRotation(Vector3.right), 0, kit.ArmorSet);
             }
             else if (hoplite)
-                Player = CharacterFactory.Create(profile.Name, SpartanBody(profile.Appearance, null), Open ? Chapter1.StartPos : Prologue.PlayerStart,
-                                                 Quaternion.LookRotation(Open ? Vector3.back : Vector3.right), 0, Prologue.SpartanArmor());
+                Player = CharacterFactory.Create(profile.Name, Thebes.Active ? Thebes.Disguise(profile.Appearance) : SpartanBody(profile.Appearance, null), Open ? OpenStart : Prologue.PlayerStart,
+                                                 Quaternion.LookRotation(Open ? OpenFacing : Vector3.right), 0, Thebes.Active ? Gladiator.Character.ArmorSet.Empty : Prologue.SpartanArmor());
             else
                 Player = CharacterFactory.Create(profile.Name, profile.Appearance,
                     new Vector3(0, 0.05f, ffa ? -7f : -5f), Quaternion.identity, 0, profile.ArmorSet);
             if (hoplite && Road && !Online)
             {
                 Corinth.Arm(Player, Corinth.Kit);
+                StatEffects.ApplyToPlayer(Player, profile);
+            }
+            else if (Thebes.Active)
+            {
+                // over the wall in sellsword clothes: a kopis under the cloak, no spear or shield
+                Player.Equip(WeaponFactory.Create(WeaponLibrary.Kopis));
                 StatEffects.ApplyToPlayer(Player, profile);
             }
             else if (hoplite)
@@ -273,16 +284,17 @@ namespace Gladiator.Arena
                 var nav = gameObject.AddComponent<Gladiator.Net.NetAvatars>();
                 nav.SceneCode = 2;
                 nav.TeamFor = pl => Gladiator.Net.NetArena.TeamOf(net, pl);
-                if (hoplite) nav.LookFor = pl => (SpartanBody(pl.G.Appearance(), null), Prologue.SpartanArmor()); // the others are hoplites too
+                if (hoplite) nav.LookFor = pl => Thebes.Active ? (Thebes.Disguise(pl.G.Appearance(), Gladiator.Net.NetSession.TeamColors[Mathf.Clamp(pl.Color, 0, Gladiator.Net.NetSession.TeamColors.Length - 1)]), Gladiator.Character.ArmorSet.Empty) : (SpartanBody(pl.G.Appearance(), null), Prologue.SpartanArmor()); // the others are hoplites too
                 else nav.LookFor = pl => OnlineLook(pl.G.Appearance(), pl.G.ArmorSet, pl.Color, net.ArenaUpgrades);
-                nav.Init(Player, cam, slotIdx => Open ? Chapter1.StartPos + new Vector3((slotIdx - (net.Players.Count - 1) * 0.5f) * 1.8f, 0f, 0f) : Gladiator.Net.NetArena.SpawnFor(slotIdx, net.Players.Count, OnlineCoop), msg => hud.ShowMessage(msg, 2.5f));
+                nav.Init(Player, cam, slotIdx => Open ? OpenStart + new Vector3((slotIdx - (net.Players.Count - 1) * 0.5f) * 1.8f, 0f, 0f) : Gladiator.Net.NetArena.SpawnFor(slotIdx, net.Players.Count, OnlineCoop), msg => hud.ShowMessage(msg, 2.5f));
                 gameObject.AddComponent<Gladiator.Net.NetArena>().Init(Player, nav, hud, this);
             }
             else if (!hoplite)
                 new GameObject("TownCrowd").AddComponent<Gladiator.Town.ArenaCrowdManager>().Init(Manager, hud);
             if (Pass) gameObject.AddComponent<PrologueDirector>().Init(Player, hud);
             if (Road) gameObject.AddComponent<JourneyDirector>().Init(Player, hud);
-            if (Open) gameObject.AddComponent<Chapter1Director>().Init(Player, hud);
+            if (Open && Thebes.Active) gameObject.AddComponent<ThebesDirector>().Init(Player, hud);
+            else if (Open) gameObject.AddComponent<Chapter1Director>().Init(Player, hud);
             // the pass: the phalanx closes it from the cliff to the sea (ten shields a rank); the road: up to seven
             Phalanx.Spacing = Pass ? Prologue.LineSpacing : 1.2f;
             Phalanx.MaxFront = Pass ? Prologue.LineFiles : 7;
@@ -293,6 +305,10 @@ namespace Gladiator.Arena
         }
 
         // ------------------------------------------------------------------ setup
+        /// <summary>The open maps' start: chapter I's camp, or chapter II's place inside the wall.</summary>
+        static Vector3 OpenStart => Thebes.Active ? Thebes.StartPos : Chapter1.StartPos;
+        static Vector3 OpenFacing => Thebes.Active ? Thebes.StartFacing : Vector3.back;
+
         void SetupRenderSettings()
         {
             RenderSettings.fog = true;
@@ -341,7 +357,7 @@ namespace Gladiator.Arena
             Material iron = PS2Materials.Get("iron", PS2Textures.Metal, new Color(0.45f, 0.42f, 0.4f));
             Material flame = PS2Materials.Flat(new Color(1f, 0.62f, 0.15f), 0.3f);
             Material flameCore = PS2Materials.Flat(new Color(1f, 0.92f, 0.55f), 0.3f);
-            int torches = Pass || Journey.Active || Chapter1.Active ? 0 : 6; // the pass has its own light (the camp fire)
+            int torches = Pass || Journey.Active || Chapter1.Active || Thebes.Active ? 0 : 6; // the pass has its own light (the camp fire)
             for (int i = 0; i < torches; i++)
             {
                 float a = (i + 0.5f) / torches * Mathf.PI * 2f;
@@ -629,6 +645,7 @@ namespace Gladiator.Arena
                     SpawnEscort();
                     break;
                 case Gladiator.Net.NetSession.ModeChapter1:
+                case Gladiator.Net.NetSession.ModeChapter2:
                     break; // the land's enemies come with its places (Chapter1Foes)
                 default:
                 {

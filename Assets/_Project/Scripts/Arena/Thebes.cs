@@ -1,0 +1,840 @@
+using System.Collections;
+using System.Collections.Generic;
+using Gladiator.Combat;
+using Gladiator.Core;
+using Gladiator.PS2Style;
+using Gladiator.Progression;
+using Gladiator.UI;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace Gladiator.Arena
+{
+    /// <summary>
+    /// Chapter II: Thebes. Over the frontier wall by the way chosen in chapter I (Teon's boat, Cleon's cart, the river under
+    /// the burnt grate), alone, at night: up the wall's steps to throw the rope to Pantites and his three hoplites, waiting
+    /// outside. Then, crouching and out of the watch's sight, across the fields and in by the postern Ismenias left open,
+    /// to his tavern: if the watch finds them, back to the foot of the wall. From the tavern two days in the city (its own
+    /// errands, later), and out by the Electra gate before the third night: the Persians close the city then.
+    /// </summary>
+    public static class Thebes
+    {
+        public static bool Active;
+        /// <summary>How they came over the wall: "cart", "grate" or "boat".</summary>
+        public static string Way = "cart";
+        public static readonly string[] Ways = { "cart", "grate", "boat" };
+        public static int Day = 1;
+        public static float Hour = ArriveHour;
+        public const float ArriveHour = 22f;
+        public static double Clock => Day * 24.0 + Hour;
+        /// <summary>The third night: two days after they came over the wall.</summary>
+        public const double Deadline = 1 * 24.0 + ArriveHour + 48.0;
+        public static bool Night => Hour >= 20.5f || Hour < 5.5f;
+        /// <summary>Going on from the save (else from the wall).</summary>
+        public static bool Resume;
+        public static ThebesDirector Director => ThebesDirector.Instance;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() { Active = false; Day = 1; Hour = ArriveHour; Way = "cart"; Resume = false; }
+
+        public static void Advance(float hours) { Hour += hours; while (Hour >= 24f) { Hour -= 24f; Day++; } }
+        public static void SetClock(double c) { Day = (int)(c / 24.0); Hour = (float)(c - Day * 24.0); }
+
+        /// <summary>Offline: chapter II from the wall (the way chosen), or from its save.</summary>
+        public static void StartOffline(string way, bool resume = false)
+        {
+            Prologue.Active = false; Journey.Active = false; Chapter1.Active = false;
+            Active = true;
+            Way = System.Array.IndexOf(Ways, way) >= 0 ? way : "cart";
+            Day = 1; Hour = ArriveHour;
+            Resume = resume;
+            GameManager.Ensure().DayCycle.GoToArena(EncounterType.Waves);
+        }
+
+        /// <summary>The title's and the pause's "chapter II": on from its save, or from the wall (the way of chapter I's end).</summary>
+        public static void Continue()
+        {
+            var s = ChapterSave.LoadChapter2();
+            StartOffline(s != null ? s.Way : "cart", s != null);
+        }
+
+        public static Vector3 StartPos
+        {
+            get
+            {
+                var M = ThebesCity.Marks;
+                if (Resume) { var s = ChapterSave.LoadChapter2(); if (s != null && s.Facts.Contains("tavern") && M.TryGetValue("tavern_in", out var t)) return t; }
+                return M.TryGetValue("arrive_" + Way, out var a) ? a : ThebesGen.At(652f, 196f, 0.2f);
+            }
+        }
+        public static Vector3 StartFacing => ThebesCity.Faces.TryGetValue("arrive_" + Way, out var f) ? f : Vector3.forward;
+
+        public static void Build(Transform parent)
+        {
+            ThebesLand.Build(parent);
+            ThebesCity.Build(parent);
+            Physics.SyncTransforms();
+        }
+
+        /// <summary>The clothes over the wall: a grey cloak and a patched tunic, bare-headed (a sellsword, not a Spartan).</summary>
+        public static Gladiator.Character.CharacterAppearance Disguise(Gladiator.Character.CharacterAppearance own, Color? tint = null)
+        {
+            var a = JsonUtility.FromJson<Gladiator.Character.CharacterAppearance>(JsonUtility.ToJson(own));
+            a.Name = own.Name;
+            a.Outfit = 1; a.Shirt = 2; a.Pants = 0;
+            a.ClothOverride = tint.HasValue ? Color.Lerp(new Color(0.4f, 0.38f, 0.35f), tint.Value, 0.25f) : new Color(0.4f, 0.38f, 0.35f);
+            a.Helmet = false; a.NoCrest = true;
+            return a;
+        }
+
+        public static string Remaining()
+        {
+            double left = Deadline - Clock;
+            if (left <= 0) return "SE ACABO EL TIEMPO";
+            int d = (int)(left / 24.0), h = (int)(left - d * 24.0);
+            return "QUEDAN " + (d > 0 ? d + (d == 1 ? " DIA " : " DIAS ") : "") + h + " H";
+        }
+    }
+
+    /// <summary>Runs chapter II: the clock, the night in (the rope, the watch, the tavern), the days in the city, the
+    /// way out, its save; online the host's clock and each player's doings go to all.</summary>
+    public class ThebesDirector : MonoBehaviour
+    {
+        public static ThebesDirector Instance { get; private set; }
+        static Gladiator.Net.NetSession Net { get { var n = Gladiator.Net.NetSession.Instance; return n != null && n.InGame ? n : null; } }
+        Gladiator.Net.NetSession hooked;
+        Fighter player; GameHUD hud; ThebesWatch watch;
+        readonly HashSet<string> facts = new HashSet<string>();
+        public bool Has(string f) => facts.Contains(f);
+        public bool InScene { get; private set; }
+        public int Caught { get; private set; }
+        public int Resets { get; private set; }
+        public int Sleeps { get; private set; }
+        public int TimeUps { get; private set; }
+        public bool Leaving { get; private set; }
+        public readonly HashSet<string> Found = new HashSet<string>();
+        /// <summary>Tests: everything stands still (the clock, the dawn, the watch's doings).</summary>
+        public static bool Hold;
+        Vector3 safe; float safeT, syncT, placeT, bannerOff, warnT;
+        string inPlace = "", prompt;
+        RectTransform hudRoot; Image fade;
+
+        public void Init(Fighter p, GameHUD h)
+        {
+            Instance = this;
+            player = p; hud = h;
+            safe = p.transform.position;
+            hudRoot = h != null && h.Compass != null ? h.Compass.transform.parent as RectTransform : null;
+            if (hud != null && hud.Compass != null) { hud.Compass.gameObject.SetActive(true); hud.Compass.Viewer = Camera.main != null ? Camera.main.transform : null; }
+            p.Health.Unkillable = true;
+            p.SetFacing(Thebes.StartFacing);
+            watch = ThebesWatch.Attach(gameObject, p, GetComponent<ArenaBootstrap>());
+            watch.OnFound = (g, who) => { if (!InScene && !Leaving) { Net?.Send("TBSEEN", g.F.DisplayName); StartCoroutine(Reset("¡OS HAN DESCUBIERTO!", g.F.DisplayName.ToUpperInvariant() + " DA LA VOZ DE ALARMA", false)); } };
+            ThebesMap.Attach(gameObject, h);
+            // from the save: the facts, the clock; in the tavern with the four at their tables
+            if (Thebes.Resume)
+            {
+                var s = ChapterSave.LoadChapter2();
+                if (s != null)
+                {
+                    foreach (var f in s.Facts) facts.Add(f);
+                    Thebes.Day = s.Day; Thebes.Hour = s.Hour;
+                    foreach (var f in s.Found) Found.Add(f);
+                    Debug.Log($"[TEB] on from the save: {facts.Count} facts, day {s.Day} {Journey.Clock(s.Hour)}");
+                }
+            }
+            if (Has("tavern")) { watch.Mode = ThebesWatch.GroupMode.Tavern; watch.SeatGroup(); }
+            StartCoroutine(Opening());
+        }
+
+        void OnDestroy()
+        {
+            if (hooked != null) hooked.GameMessage -= OnNet;
+            if (Instance == this) Instance = null;
+            DayNightCycle.ForcedHour = null;
+        }
+
+        public void Say(string line, float secs) => hud?.ShowMessage(line, secs);
+
+        IEnumerator Talk(string who, string line)
+        {
+            float secs = Mathf.Clamp(line.Length * 0.055f, 3.5f, 7f);
+            if (hud != null && hud.Dialogue != null) hud.Dialogue.Say(who, line, secs); else hud?.ShowMessage(who + ": " + line, secs);
+            yield return new WaitForSeconds(secs);
+        }
+
+        IEnumerator Opening()
+        {
+            yield return new WaitForSeconds(1.2f);
+            if (Has("tavern"))
+            {
+                hud?.ShowBanner("CAPITULO II:  TEBAS", "EN LA TABERNA DE ISMENIAS.  " + Thebes.Remaining(), new Color(1f, 0.8f, 0.25f));
+                bannerOff = Time.time + 5f;
+                yield break;
+            }
+            string sub = Thebes.Way == "boat" ? "TEON OS HA DEJADO EN LA PLAYA, AL SUR DE LA MURALLA"
+                       : Thebes.Way == "grate" ? "HAS PASADO BAJO LA REJA QUEMADA, CON EL AGUA AL PECHO"
+                       : "BAJAS DEL CARRO DE CLEON, YA AL SUR DE LAS PUERTAS";
+            hud?.ShowBanner("CAPITULO II:  TEBAS", sub, new Color(1f, 0.8f, 0.25f));
+            bannerOff = Time.time + 5.5f;
+            yield return new WaitForSeconds(6f);
+            if (!Hold) hud?.ShowMessage("PANTITES Y SUS HOPLITAS ESPERAN FUERA DE LA MURALLA", 4f);
+            yield return new WaitForSeconds(4.3f);
+            if (!Hold) hud?.ShowMessage("SUBE POR LA ESCALERA DE LA TORRE Y TIRALES LA SOGA", 4f);
+            yield return new WaitForSeconds(4.3f);
+            if (!Hold) hud?.ShowMessage("DE PIE LA GUARDIA TE VE DE LEJOS: AGACHATE (" + InputBindings.Short(GameAction.Crouch) + ")", 4f);
+            yield return new WaitForSeconds(4.3f);
+            if (!Hold) hud?.ShowMessage("Y NO TE ACERQUES A LAS ANTORCHAS", 3.5f);
+        }
+
+        void Update()
+        {
+            if (player == null) return;
+            if (Hold) { DayNightCycle.ForcedHour = Thebes.Hour; return; }
+            float dt = Time.deltaTime;
+            var nt = Net;
+            if (!InScene) Thebes.Advance(dt * Chapter1.MinutesPerSecond / 60f);
+            if (nt != null && nt.IsHost && (syncT -= dt) <= 0f) { syncT = 2f; nt.Send("TBT", Thebes.Day + "|" + Gladiator.Net.NetSession.F(Thebes.Hour)); }
+            DayNightCycle.ForcedHour = Thebes.Hour;
+            if (bannerOff > 0f && Time.time > bannerOff) { bannerOff = 0f; hud?.HideBanner(); }
+            watch.Watching = !Has("tavern") && !InScene && !Leaving;
+            Fog(dt);
+            if (!InScene && !Leaving)
+            {
+                // the night in: dawn finds them outside
+                if (!Has("tavern") && !Thebes.Night) StartCoroutine(Reset("AMANECE", "A PLENA LUZ OS VERIAN: VOLVEIS A LA MURALLA Y ESPERAIS A LA NOCHE", true));
+                else if (Has("tavern") && Thebes.Clock >= Thebes.Deadline) StartCoroutine(TimeUp());
+                else if (player.IsAlive && player.Health.Current <= 1.01f) StartCoroutine(Reset("HAS CAIDO", Has("tavern") ? "TE LLEVAN A RASTRAS A LA TABERNA" : "VUELVES A LA MURALLA", false));
+                Bounds(dt);
+                Tavern();
+                Prompts();
+            }
+            if ((placeT -= dt) <= 0f) { placeT = 0.4f; Places(); }
+            if (hud != null && Time.frameCount % 20 == 0)
+                hud.SetStatus("DIA " + Thebes.Day + "  " + Journey.Clock(Thebes.Hour) + "   " + Region(player.transform.position) + (Has("tavern") ? "   " + Thebes.Remaining() : ""));
+            Compass();
+            // a guard is on to them
+            if (watch.Alert > 0.3f && (warnT -= dt) <= 0f && watch.AlertBy != null) { warnT = 0.8f; hud?.ShowMessage("¡CUIDADO! " + watch.AlertBy.F.DisplayName.ToUpperInvariant() + " SOSPECHA  (" + Mathf.RoundToInt(watch.Alert * 100f) + "%)", 0.9f); }
+            if (nt != hooked) { if (hooked != null) hooked.GameMessage -= OnNet; hooked = nt; if (nt != null) nt.GameMessage += OnNet; }
+        }
+
+        void Fog(float dt)
+        {
+            bool night = Thebes.Night;
+            RenderSettings.fogStartDistance = Mathf.MoveTowards(RenderSettings.fogStartDistance, night ? 60f : 220f, dt * 40f);
+            RenderSettings.fogEndDistance = Mathf.MoveTowards(RenderSettings.fogEndDistance, night ? 650f : 1800f, dt * 200f);
+        }
+
+        void Compass()
+        {
+            if (hud == null || hud.Compass == null) return;
+            var M = ThebesCity.Marks;
+            string key, name;
+            if (!Has("rope")) { key = "rope"; name = "LA SOGA"; }
+            else if (!Has("tavern")) { bool inCity = ThebesGen.InCity(player.transform.position); key = inCity ? "tavern_door" : "poterna_out"; name = inCity ? "LA TABERNA" : "LA POTERNA"; }
+            else { key = "electra_in"; name = "PUERTA ELECTRA"; }
+            if (M.TryGetValue(key, out var at)) { hud.Compass.Target = at; hud.Compass.TargetName = name; }
+        }
+
+        /// <summary>Where the player is, by name.</summary>
+        public static string Region(Vector3 p)
+        {
+            float X = ThebesGen.PX(p.x), Y = ThebesGen.PY(p.z);
+            if (ThebesGen.InLot(X, Y, 0f, out var lot)) return lot.Name;
+            if (ThebesGen.CityDepth(X, Y) > 0f)
+            {
+                if (ThebesGen.Inside(ThebesGen.Popular, X, Y)) return "EL BARRIO POPULAR";
+                if (ThebesGen.Inside(ThebesGen.Noble, X, Y)) return "EL BARRIO NOBLE";
+                return "TEBAS";
+            }
+            foreach (var pl in ThebesGen.Places) if (pl.R > 0f && (new Vector2(X, Y) - new Vector2(pl.X, pl.Y)).magnitude < pl.R) return pl.Name;
+            if (Y < ThebesGen.BoeotiaY + 30f) return "LA MURALLA DE BEOCIA";
+            return "LA LLANURA DE TEBAS";
+        }
+
+        void Places()
+        {
+            string now = Region(player.transform.position);
+            if (now == inPlace) return;
+            inPlace = now;
+            if (now == "LA LLANURA DE TEBAS" || now == "LA MURALLA DE BEOCIA" || now == "TEBAS" && Found.Contains(now)) return;
+            bool first = Found.Add(now);
+            if (!first || InScene) return;
+            hud?.ShowBanner(now, "LUGAR DESCUBIERTO  (" + Found.Count + ")", new Color(1f, 0.8f, 0.25f));
+            bannerOff = Time.time + 3f;
+            Gladiator.Audio.AudioManager.Flat2D("horn_start", 0.3f);
+            ThebesMap.Instance?.Rebuild();
+            Debug.Log($"[TEB] reached {now}");
+        }
+
+        /// <summary>Into the sea, out over the hills, through the ground: back to firm ground.</summary>
+        public static bool Off(Vector3 p)
+        {
+            float X = ThebesGen.PX(p.x), Y = ThebesGen.PY(p.z);
+            if (X < -40f || X > 1640f || Y < ThebesGen.BoeotiaY - 3f || Y > 1560f) return true;
+            if (X > ThebesGen.CoastX(Y) + 25f) return true;
+            return p.y < ThebesGen.HeightAt(p.x, p.z) - 3f;
+        }
+
+        void Bounds(float dt)
+        {
+            if (!player.IsAlive) return;
+            Vector3 feet = player.transform.position - Vector3.up * player.RideLift;
+            if (Off(feet))
+            {
+                hud?.ShowMessage("POR AHI NO SE PUEDE SEGUIR", 2f);
+                Put(player, safe);
+                return;
+            }
+            if ((safeT -= dt) > 0f) return;
+            safeT = 1f;
+            if (player.IsGrounded) safe = feet + Vector3.up * 0.2f;
+        }
+
+        public static void Put(Fighter f, Vector3 at)
+        {
+            if (f.InActivity) f.StopActivity();
+            if (f.Mounted != null) f.Dismount();
+            f.Controller.enabled = false;
+            f.transform.position = at + Vector3.up * 0.1f;
+            f.Controller.enabled = true;
+        }
+
+        // ------------------------------------------------------------------ what E does here
+        void Prompts()
+        {
+            var M = ThebesCity.Marks;
+            Vector3 p = player.transform.position;
+            string want = null; System.Action act = null;
+            if (!Has("rope") && M.TryGetValue("rope", out var rope) && Flat(p - rope) < 2.6f && Mathf.Abs(p.y - rope.y) < 1.6f)
+            { want = "TIRAR LA SOGA A PANTITES"; act = () => Act("rope"); }
+            else if (Has("tavern") && M.TryGetValue("electra_in", out var ex) && Flat(p - ex) < 9f)
+            { want = "SALIR DE TEBAS POR LA PUERTA ELECTRA (FIN DEL CAPITULO)"; act = () => Act("exit"); }
+            else if (Has("tavern") && M.TryGetValue("tavern_sleep", out var bed) && Flat(p - bed) < 4.5f && ThebesCity.InTavern(p))
+            {
+                bool late = Thebes.Hour >= 19f || Thebes.Hour < 5f;
+                want = late ? "DORMIR HASTA EL AMANECER" : "DESCANSAR HASTA LA NOCHE";
+                act = () => Act("sleep");
+            }
+            string text = want != null ? (GameInput.UsingGamepad ? "(A) " : "[E] ") + want : null;
+            if (text != prompt) { prompt = text; if (hud != null) hud.PromptOverride = text; }
+            if (act != null && GameInput.InteractPressed && !GameInput.Paused) { prompt = null; if (hud != null) hud.PromptOverride = null; act(); }
+        }
+        static float Flat(Vector3 d) { d.y = 0f; return d.magnitude; }
+
+        /// <summary>A doing of this player's: in every game of the party.</summary>
+        public void Act(string what)
+        {
+            if (InScene || Leaving) return;
+            Net?.Send("TBACT", what);
+            Run(what);
+        }
+
+        void Run(string what)
+        {
+            switch (what)
+            {
+                case "rope": StartCoroutine(RopeScene()); break;
+                case "tavern": StartCoroutine(TavernScene()); break;
+                case "sleep": StartCoroutine(Sleep()); break;
+                case "exit": StartCoroutine(Exit()); break;
+            }
+        }
+
+        void Tavern()
+        {
+            if (!Has("rope") || Has("tavern") || !ThebesCity.InTavern(player.transform.position)) return;
+            // the four must be with him
+            int with = 0;
+            foreach (var f in watch.Group) if (f != null && (f.transform.position - player.transform.position).magnitude < 22f) with++;
+            if (with < watch.Group.Count) { if ((warnT -= Time.deltaTime) <= 0f) { warnT = 2f; hud?.ShowMessage("ESPERA A PANTITES Y A LOS SUYOS", 1.8f); } return; }
+            Act("tavern");
+        }
+
+        // ------------------------------------------------------------------ the scenes
+        IEnumerator Fade(float to, float secs)
+        {
+            if (fade == null && hudRoot != null)
+            {
+                var go = new GameObject("TebFade", typeof(RectTransform));
+                go.transform.SetParent(hudRoot, false);
+                var rt = (RectTransform)go.transform; rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one; rt.offsetMin = rt.offsetMax = Vector2.zero;
+                fade = go.AddComponent<Image>(); fade.color = new Color(0f, 0f, 0f, 0f); fade.raycastTarget = false;
+            }
+            if (fade == null) yield break;
+            fade.transform.SetAsLastSibling();
+            float from = fade.color.a;
+            for (float t = 0f; t < secs; t += Time.deltaTime) { fade.color = new Color(0f, 0f, 0f, Mathf.Lerp(from, to, t / secs)); yield return null; }
+            fade.color = new Color(0f, 0f, 0f, to);
+        }
+
+        PlayerController Freeze() { var pc = player.GetComponent<PlayerController>(); if (pc != null && pc.enabled) { pc.enabled = false; player.Move(Vector3.zero); return pc; } return null; }
+
+        /// <summary>Found, fallen or caught by the dawn: back to the last firm point (the wall's foot before the tavern,
+        /// the tavern after it); at night again if the dawn came.</summary>
+        IEnumerator Reset(string title, string sub, bool night)
+        {
+            if (InScene) yield break;
+            InScene = true;
+            Resets++;
+            if (title.StartsWith("¡OS")) Caught++;
+            var pc = Freeze();
+            hud?.ShowBanner(title, sub, new Color(1f, 0.4f, 0.3f));
+            yield return Fade(1f, 1f);
+            if (player.KnockedOut || !player.IsAlive || player.Health.Current <= 1.01f) player.WakeUp(0f);
+            player.Health.Heal(player.Health.Max);
+            var M = ThebesCity.Marks;
+            int slot = SlotOffset();
+            if (Has("tavern"))
+            {
+                Put(player, M["tavern_in"] + Vector3.right * slot * 1.2f);
+            }
+            else if (Has("rope"))
+            {
+                Vector3 foot = M["rope_foot"] + Vector3.right * slot * 1.4f;
+                Put(player, foot);
+                player.SetFacing(Vector3.back);
+                watch.PutGroup(foot, Vector3.right);
+            }
+            else Put(player, Thebes.StartPos + Vector3.right * slot * 1.4f);
+            // before the tavern the same night again (the time in the city counts from there)
+            if (!Has("tavern")) { Thebes.Day = 1; Thebes.Hour = 22.5f; }
+            watch.Calm();
+            yield return new WaitForSeconds(1.6f);
+            yield return Fade(0f, 0.8f);
+            hud?.HideBanner();
+            if (pc != null) pc.enabled = true;
+            InScene = false;
+            Debug.Log($"[TEB] reset ({title}): back at {player.transform.position}, day {Thebes.Day} {Journey.Clock(Thebes.Hour)}");
+        }
+
+        int SlotOffset() { var n = Net; if (n == null) return 0; int s = n.SlotOf(n.LocalId); return s - (n.Players.Count - 1) / 2; }
+
+        IEnumerator RopeScene()
+        {
+            if (Has("rope")) yield break;
+            InScene = true;
+            var pc = Freeze();
+            yield return Talk("PANTITES", "¡AQUI ABAJO, ESPARTANO! ATALA A LA ALMENA Y DEJALA CAER. SUBIMOS UNO A UNO.");
+            yield return Fade(1f, 1f);
+            hud?.ShowBanner("LA SOGA", "PANTITES Y SUS TRES HOPLITAS SUBEN POR LA MURALLA, Y BAJAIS JUNTOS POR DENTRO", new Color(0.75f, 0.8f, 1f));
+            facts.Add("rope");
+            var M = ThebesCity.Marks;
+            Vector3 foot = M["rope_foot"] + Vector3.right * SlotOffset() * 1.4f;
+            Put(player, foot);
+            player.SetFacing(Vector3.back);
+            watch.PutGroup(M["rope_foot"], Vector3.right);
+            watch.Mode = ThebesWatch.GroupMode.Follow;
+            yield return new WaitForSeconds(2.4f);
+            hud?.HideBanner();
+            yield return Fade(0f, 0.8f);
+            if (pc != null) pc.enabled = true;
+            InScene = false;
+            Debug.Log("[TEB] the rope: the group is over the wall, following");
+            yield return Talk("PANTITES", "AHORA, A LA CIUDAD. ISMENIAS, EL TABERNERO, NOS HA DEJADO ABIERTA LA POTERNA DEL NORESTE. AGACHADOS, Y LEJOS DE LAS ANTORCHAS.");
+        }
+
+        IEnumerator TavernScene()
+        {
+            if (Has("tavern")) yield break;
+            InScene = true;
+            facts.Add("tavern");
+            var pc = Freeze();
+            yield return Fade(1f, 0.8f);
+            hud?.ShowBanner("LA TABERNA DE ISMENIAS", "DENTRO DE TEBAS, SIN QUE NADIE OS VEA", new Color(1f, 0.8f, 0.25f));
+            watch.Mode = ThebesWatch.GroupMode.Tavern;
+            watch.SeatGroup();
+            Put(player, ThebesCity.Marks["tavern_in"] + Vector3.right * SlotOffset() * 1.2f);
+            player.SetFacing(Vector3.back);
+            watch.Calm();
+            yield return new WaitForSeconds(1.2f);
+            yield return Fade(0f, 0.8f);
+            hud?.HideBanner();
+            yield return Talk("ISMENIAS, EL TABERNERO", "PASAD, PASAD. NADIE OS HA VISTO ENTRAR... AQUI ESTAIS A SALVO: LOS PERSAS BEBEN MI VINO, PERO NO MIRAN DEBAJO DE MIS MESAS.");
+            yield return Talk("PANTITES", "DOS DIAS, ESPARTANO. ANTES DE LA TERCERA NOCHE LOS PERSAS CIERRAN LA CIUDAD. CON ESA ROPA PUEDES ANDAR POR LAS CALLES DE DIA.");
+            yield return Talk("PANTITES", "CUANDO ESTEMOS LISTOS, SALDREMOS POR LA PUERTA ELECTRA, AL SUR, CON LOS CARROS DEL ALBA. AHORA, A DORMIR.");
+            yield return Fade(1f, 0.8f);
+            if (Thebes.Hour >= 12f) Thebes.Day++;
+            Thebes.Hour = 7f;
+            Sleeps++;
+            Save();
+            yield return new WaitForSeconds(0.6f);
+            hud?.ShowBanner("AMANECE EN TEBAS", "DIA " + Thebes.Day + ".  " + Thebes.Remaining(), new Color(1f, 0.8f, 0.25f));
+            bannerOff = Time.time + 3.5f;
+            yield return Fade(0f, 1f);
+            if (pc != null) pc.enabled = true;
+            InScene = false;
+            Debug.Log($"[TEB] in the tavern: day {Thebes.Day} {Journey.Clock(Thebes.Hour)}, {Thebes.Remaining()}");
+            hud?.ShowMessage("LA PUERTA ELECTRA TERMINA EL CAPITULO: ANTES, RECORRE LA CIUDAD", 5f);
+        }
+
+        IEnumerator Sleep()
+        {
+            InScene = true;
+            var pc = Freeze();
+            yield return Fade(1f, 0.8f);
+            if (Thebes.Hour >= 19f || Thebes.Hour < 5f) { if (Thebes.Hour >= 19f) Thebes.Day++; Thebes.Hour = 7f; }
+            else Thebes.Hour = 20.5f;
+            if (Thebes.Clock > Thebes.Deadline - 0.5) Thebes.SetClock(Thebes.Deadline - 0.5);
+            Sleeps++;
+            player.Health.Heal(player.Health.Max);
+            Save();
+            yield return new WaitForSeconds(0.8f);
+            hud?.ShowBanner(Thebes.Night ? "ANOCHECE" : "AMANECE", "DIA " + Thebes.Day + ".  " + Thebes.Remaining(), new Color(1f, 0.8f, 0.25f));
+            bannerOff = Time.time + 3f;
+            yield return Fade(0f, 0.8f);
+            if (pc != null) pc.enabled = true;
+            InScene = false;
+        }
+
+        IEnumerator TimeUp()
+        {
+            InScene = true;
+            TimeUps++;
+            var pc = Freeze();
+            hud?.ShowBanner("LOS PERSAS CIERRAN LA CIUDAD", "SE OS ACABO EL TIEMPO: VOLVEIS AL AMANECER DEL ULTIMO DIA, EN LA TABERNA", new Color(1f, 0.4f, 0.3f));
+            yield return Fade(1f, 1.2f);
+            Thebes.SetClock(Thebes.Deadline - 15.0); // the third day's dawn
+            Put(player, ThebesCity.Marks["tavern_in"] + Vector3.right * SlotOffset() * 1.2f);
+            watch.Calm();
+            Save();
+            yield return new WaitForSeconds(2f);
+            yield return Fade(0f, 1f);
+            hud?.HideBanner();
+            if (pc != null) pc.enabled = true;
+            InScene = false;
+            Debug.Log($"[TEB] the time ran out: back to day {Thebes.Day} {Journey.Clock(Thebes.Hour)}");
+        }
+
+        IEnumerator Exit()
+        {
+            if (Leaving) yield break;
+            Leaving = true; InScene = true;
+            var pc = Freeze();
+            if (hud != null) hud.PromptOverride = null;
+            yield return Fade(1f, 1f);
+            hud?.ShowBanner("LA PUERTA ELECTRA", "AL ALBA, ENTRE LOS CARROS DE LOS LABRADORES, PANTITES, SUS HOPLITAS Y TU SALIS DE TEBAS", new Color(1f, 0.8f, 0.25f));
+            facts.Add("left");
+            Save();
+            ChapterSave.Open(3);
+            yield return new WaitForSeconds(3f);
+            ScreenCard.Still("ch_end", "FIN DEL CAPITULO II", "TEBAS QUEDA ATRAS. EL CAMINO SIGUE... PRONTO", "");
+            Debug.Log("[TEB] out by the Electra gate: the end of chapter II");
+            yield return new WaitForSecondsRealtime(4f);
+            Thebes.Active = false;
+            var net = Net;
+            if (net != null) { if (net.IsHost) net.BackToLobby(); yield break; }
+            TitleScreen.BackToTitle();
+        }
+
+        // ------------------------------------------------------------------ the save
+        public void Save()
+        {
+            if (Net != null && !Net.IsHost) return;
+            var s = new ChapterSave.Ch2 { Way = Thebes.Way, Day = Thebes.Day, Hour = Thebes.Hour };
+            s.Facts.AddRange(facts);
+            s.Found.AddRange(Found);
+            ChapterSave.StoreChapter2(s);
+            Debug.Log($"[TEB] saved: {facts.Count} facts, day {Thebes.Day} {Journey.Clock(Thebes.Hour)}");
+        }
+
+        /// <summary>The pause's GUARDAR PARTIDA: only once in the tavern (null when saved, else why not).</summary>
+        public string SaveHere()
+        {
+            if (!Has("tavern")) return "SOLO SE PUEDE GUARDAR UNA VEZ EN LA TABERNA";
+            if (InScene) return "AHORA NO SE PUEDE GUARDAR";
+            Save();
+            return null;
+        }
+
+        void OnNet(int from, string type, string payload)
+        {
+            if (type == "TBT") { var a = payload.Split('|'); if (a.Length == 2 && int.TryParse(a[0], out int d)) { Thebes.Day = d; Thebes.Hour = Gladiator.Net.NetSession.PF(a[1]); } }
+            else if (type == "TBACT") Run(payload);
+            else if (type == "TBSEEN" && !InScene) StartCoroutine(Reset("¡OS HAN DESCUBIERTO!", payload.ToUpperInvariant() + " DA LA VOZ DE ALARMA", false));
+        }
+
+        // ------------------------------------------------------------------ the tests
+        public void DebugAct(string what) => Run(what);
+        public void DebugFact(string f) => facts.Add(f);
+    }
+
+    // =====================================================================================================================
+    /// <summary>"-ch2test": chapter II from the cart: the land and the city in pictures, the rope, the watch finding a
+    /// man standing in its sight and not one crouching out of it, the way in by the postern, the tavern, sleeping, the
+    /// time running out, the way out by the Electra gate. "-ch2map": the map open.</summary>
+    public class ThebesAutoTest : MonoBehaviour
+    {
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Boot()
+        {
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch2test") < 0) return;
+            if (FindAnyObjectByType<ThebesAutoTest>() != null) return;
+            var go = new GameObject("ThebesAutoTest");
+            DontDestroyOnLoad(go);
+            go.AddComponent<ThebesAutoTest>();
+        }
+
+        static bool Arg(string a) => System.Array.IndexOf(System.Environment.GetCommandLineArgs(), a) >= 0;
+        static void Log(string s) => Debug.Log("[CH2TEST] " + s);
+        static IEnumerator Wait(float s) { for (float t = 0f; t < s; t += Time.unscaledDeltaTime) yield return null; }
+
+        IEnumerator Shot(string name)
+        {
+            yield return new WaitForEndOfFrame();
+            string path = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Application.dataPath), "autotest_ch2_" + name + ".png");
+            var tex = ScreenCapture.CaptureScreenshotAsTexture();
+            System.IO.File.WriteAllBytes(path, tex.EncodeToPNG());
+            Destroy(tex);
+        }
+
+        Fighter pl; ArenaCamera cam; ThebesDirector D; ThebesWatch Wt;
+
+        static float msNow;
+        IEnumerator Ms(float secs = 2f)
+        {
+            yield return Wait(0.6f);
+            int n = 0; float t0 = Time.realtimeSinceStartup;
+            while (Time.realtimeSinceStartup - t0 < secs) { n++; yield return null; }
+            msNow = (Time.realtimeSinceStartup - t0) * 1000f / Mathf.Max(1, n);
+        }
+
+        /// <summary>"-ch2perf": the frame time with each part of the scene off in turn (what costs what).</summary>
+        IEnumerator Perf()
+        {
+            // the parts by kind (all the land's "Ground" tiles together, all the olive trees together...)
+            var byName = new Dictionary<string, List<GameObject>>();
+            foreach (Transform root in new[] { ThebesLand.Root, ThebesCity.Root })
+                if (root != null) foreach (Transform c in root)
+                {
+                    string k = root.name + "/" + c.name;
+                    if (!byName.TryGetValue(k, out var l)) byName[k] = l = new List<GameObject>();
+                    l.Add(c.gameObject);
+                }
+            var parts = new List<(string, GameObject[])>();
+            foreach (var kv in byName) parts.Add((kv.Key + " x" + kv.Value.Count, kv.Value.ToArray()));
+            parts.Add(("all the land", new[] { ThebesLand.Root.gameObject }));
+            parts.Add(("all the city", new[] { ThebesCity.Root.gameObject }));
+            var fighters = new List<GameObject>();
+            foreach (var f in FindObjectsByType<Fighter>(FindObjectsSortMode.None)) if (f != pl) fighters.Add(f.gameObject);
+            int rends = FindObjectsByType<Renderer>(FindObjectsSortMode.None).Length, lights = FindObjectsByType<Light>(FindObjectsSortMode.None).Length;
+            long tris = 0; foreach (var mf in FindObjectsByType<MeshFilter>(FindObjectsSortMode.None)) if (mf.sharedMesh != null) tris += mf.sharedMesh.triangles.Length / 3;
+            Log($"perf: {rends} renderers, {lights} lights, {tris} triangles in mesh filters, {fighters.Count} fighters, {parts.Count} parts");
+            {
+                int gc0 = System.GC.CollectionCount(0);
+                yield return Ms(); float all0 = msNow;
+                Log($"perf roots: all on {all0:0.0} ms; GC runs in it {System.GC.CollectionCount(0) - gc0}; managed {System.GC.GetTotalMemory(false) / 1048576} MB, mono heap {UnityEngine.Profiling.Profiler.GetMonoHeapSizeLong() / 1048576} MB, used {UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong() / 1048576} MB; gfx {UnityEngine.Profiling.Profiler.GetAllocatedMemoryForGraphicsDriver() / 1048576} MB; timeScale {Time.timeScale} fixed {Time.fixedDeltaTime} maxDelta {Time.maximumDeltaTime} target {Application.targetFrameRate} vsync {QualitySettings.vSyncCount}");
+                FrameTimingManager.CaptureFrameTimings();
+                var ft = new FrameTiming[4]; uint nft = FrameTimingManager.GetLatestTimings(4, ft);
+                if (nft > 0) Log($"perf roots: frame timing cpu main {ft[0].cpuMainThreadFrameTime:0.0} render {ft[0].cpuRenderThreadFrameTime:0.0} gpu {ft[0].gpuFrameTime:0.0} ms");
+                var sw = System.Diagnostics.Stopwatch.StartNew(); System.GC.Collect(); Log($"perf roots: a full GC takes {sw.ElapsedMilliseconds} ms");
+                Physics.simulationMode = SimulationMode.Script; yield return Ms(1.2f); Log($"perf roots: physics off {msNow:0.0} ms"); Physics.simulationMode = SimulationMode.FixedUpdate;
+                var camC = cam.GetComponent<Camera>();
+                camC.enabled = false; yield return Ms(1.2f); Log($"perf roots: camera off {msNow:0.0} ms"); camC.enabled = true;
+                foreach (var r in UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects())
+                {
+                    if (r == gameObject || r == cam.gameObject || !r.activeSelf) continue;
+                    r.SetActive(false); yield return Ms(1.2f); Log($"perf roots: without {r.name} ({r.transform.childCount} children): {msNow:0.0} ms"); r.SetActive(true);
+                }
+                foreach (var mb in FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
+                {
+                    if (mb == this || mb == null || !mb.enabled || mb is Fighter) continue;
+                    string n = mb.GetType().Name;
+                    if (n.StartsWith("Text") || n.StartsWith("Image") || n.StartsWith("Canvas") || n.StartsWith("Outline") || n.StartsWith("Shadow") || n.StartsWith("Graphic")) continue;
+                    mb.enabled = false; yield return Ms(0.5f);
+                    if (msNow < all0 * 0.85f) Log($"perf scripts: without {n} on {mb.gameObject.name}: {msNow:0.0} ms");
+                    mb.enabled = true;
+                }
+                Log("perf scripts: done");
+            }
+            if (!Arg("-ch2perfall")) yield break;
+            foreach (var spot in new[] { ("at the cart", pl.transform.position), ("in the tavern", ThebesCity.Marks["tavern_in"]) })
+            {
+                ThebesDirector.Put(pl, spot.Item2); cam.SnapToTarget();
+                yield return Ms(); float all = msNow;
+                Log($"perf {spot.Item1}: all on {all:0.0} ms");
+                foreach (var p in parts)
+                {
+                    foreach (var g in p.Item2) g.SetActive(false);
+                    yield return Ms(1.2f);
+                    if (msNow < all * 0.93f) Log($"perf {spot.Item1}: without {p.Item1}: {msNow:0.0} ms");
+                    foreach (var g in p.Item2) g.SetActive(true);
+                }
+                Log($"perf {spot.Item1}: (the other parts cost less than 7%)");
+                foreach (var g in fighters) g.SetActive(false);
+                Wt.enabled = false;
+                yield return Ms(1.2f); Log($"perf {spot.Item1}: without the fighters and the watch: {msNow:0.0} ms");
+                foreach (var g in fighters) g.SetActive(true);
+                Wt.enabled = true;
+                D.enabled = false; yield return Ms(1.2f); Log($"perf {spot.Item1}: without the director: {msNow:0.0} ms"); D.enabled = true;
+                cam.GetComponent<Camera>().farClipPlane = 300f; yield return Ms(1.2f); Log($"perf {spot.Item1}: far clip 300: {msNow:0.0} ms"); cam.GetComponent<Camera>().farClipPlane = 4200f;
+                var hud = FindAnyObjectByType<GameHUD>();
+                if (hud != null) { hud.gameObject.SetActive(false); yield return Ms(1.2f); Log($"perf {spot.Item1}: without the hud: {msNow:0.0} ms"); hud.gameObject.SetActive(true); }
+            }
+        }
+
+        IEnumerator View(string name, Vector3 at, Vector3 look, float hour = -1f)
+        {
+            float h0 = Thebes.Hour;
+            ThebesDirector.Hold = true;
+            if (hour >= 0f) { Thebes.Hour = hour; DayNightCycle.ForcedHour = hour; }
+            { var hd = FindAnyObjectByType<GameHUD>(); if (hd != null) { hd.HideBanner(); hd.ShowMessage("", 0.01f); } } // the pictures without the opening's words over them
+            cam.enabled = false;
+            cam.transform.position = at; cam.transform.rotation = Quaternion.LookRotation(look - at);
+            yield return Wait(1f);
+            yield return Shot(name);
+            cam.enabled = true;
+            if (hour >= 0f) Thebes.Hour = h0;
+            ThebesDirector.Hold = false;
+        }
+
+        static Vector3 P(float X, float Y, float up) => ThebesGen.At(X, Y, up);
+
+        IEnumerator Walk(Vector3 to, float time, float near = 1f)
+        {
+            walked = false;
+            for (float t = 0f; t < time; t += Time.deltaTime)
+            {
+                Vector3 d = to - pl.transform.position; d.y = 0f;
+                if (d.magnitude < near) { walked = true; break; }
+                pl.Move(d.normalized); pl.SetFacing(d);
+                yield return null;
+            }
+            pl.Move(Vector3.zero);
+        }
+        bool walked;
+
+        IEnumerator Start()
+        {
+            yield return Wait(1.5f);
+            ChapterSave.ClearTest();
+            float t0 = Time.realtimeSinceStartup;
+            Thebes.StartOffline("cart");
+            while (ThebesDirector.Instance == null && Time.realtimeSinceStartup - t0 < 90f) yield return null;
+            yield return Wait(3f);
+            var boot = FindAnyObjectByType<ArenaBootstrap>();
+            pl = boot != null ? boot.Player : null;
+            cam = FindAnyObjectByType<ArenaCamera>();
+            D = ThebesDirector.Instance; Wt = ThebesWatch.Instance;
+            if (pl == null || cam == null || D == null) { Log("FAIL no player"); Application.Quit(1); yield break; }
+            Log($"loaded in {Time.realtimeSinceStartup - t0:0.0} s; player at {pl.transform.position} ground {ThebesGen.HeightAt(pl.transform.position.x, pl.transform.position.z):0.00} grounded={pl.IsGrounded}; {ThebesCity.Houses} houses, {ThebesCity.Towers} towers, {ThebesLand.Trees} trees, {Wt.Guards.Count} guards; day {Thebes.Day} {Journey.Clock(Thebes.Hour)} night={Thebes.Night}");
+            yield return Wait(4f);
+            Log($"after a while: at {pl.transform.position} grounded={pl.IsGrounded}; {Region()}");
+            yield return Shot("01_llegada_carro");
+            foreach (var c in FindObjectsByType<PlayerController>(FindObjectsSortMode.None)) c.enabled = false;
+            if (Arg("-ch2perf")) { yield return Perf(); Log("DONE"); Application.Quit(0); yield break; }
+            if (Arg("-ch2map")) { ThebesMap.Force = true; yield return Wait(1.5f); yield return Shot("mapa"); ThebesMap.Force = false; yield return Wait(0.5f); Log("DONE"); Application.Quit(0); yield break; }
+            var M = ThebesCity.Marks;
+            // the pictures, by day
+            yield return View("02_tebas_desde_el_norte", P(745, 380, 60), P(745, 860, 0), 11f);
+            yield return View("03_muralla_beocia_sur", P(930, 130, 10), P(950, 80, 6), 11f);
+            yield return View("04_escalera", P(960, 100, 4), P(995, 82, 5), 11f);
+            yield return View("05_puerta_proitide", P(745, 500, 6), P(745, 550, 6), 11f);
+            yield return View("06_agora", P(700, 760, 12), P(760, 830, 2), 11f);
+            yield return View("07_mercado", P(850, 760, 6), P(880, 810, 1), 11f);
+            yield return View("08_cadmea", P(640, 930, 25), P(640, 1060, 8), 11f);
+            yield return View("09_barrio_popular", P(1000, 700, 14), P(1060, 760, 2), 11f);
+            yield return View("10_barrio_noble", P(950, 990, 16), P(1010, 1060, 2), 11f);
+            yield return View("11_campamento_persa", P(260, 850, 10), P(150, 850, 1), 11f);
+            yield return View("12_puesto_persa", P(1060, 210, 7), P(1090, 245, 1), 11f);
+            yield return View("13_templo_apolo", P(1285, 1070, 8), P(1285, 1135, 4), 11f);
+            yield return View("14_granja", P(400, 280, 10), P(345, 240, 2), 11f);
+            yield return View("15_ruinas", P(240, 470, 9), P(175, 435, 1), 11f);
+            yield return View("16_taberna_fuera", P(950, 625, 5), P(915, 612, 2), 11f);
+            { Vector3 ti = M["tavern_in"]; yield return View("17_taberna_dentro", ti + new Vector3(6f, 2.4f, 4f), ti + new Vector3(-6f, 0f, -3f), 11f); }
+            yield return View("18_tebas_noche", P(745, 470, 30), P(745, 800, 0), 23f);
+            yield return View("19_puerta_electra", P(745, 1130, 6), P(745, 1172, 4), 11f);
+            // the watch: a man standing before a sentry (found), one crouching behind another (not)
+            Thebes.Hour = 23f;
+            var sentry = Wt.Guards.Find(g => g.Id == "g_proitide0");
+            if (sentry != null)
+            {
+                Vector3 sp = sentry.F.transform.position, sf = sentry.Face;
+                int c0 = D.Caught;
+                ThebesDirector.Put(pl, sp + sf * 9f);
+                pl.SetCrouch(false);
+                for (float t = 0f; t < 6f && D.Caught == c0; t += 0.2f) yield return Wait(0.2f);
+                Log($"watch: standing 9 m before {sentry.F.DisplayName}: found={D.Caught > c0} (expected yes); back at {pl.transform.position} (start {Thebes.StartPos})");
+                yield return Wait(4f);
+                c0 = D.Caught;
+                ThebesDirector.Put(pl, sp - sf * 5f);
+                pl.SetCrouch(true);
+                for (float t = 0f; t < 4f; t += 0.2f) yield return Wait(0.2f);
+                Log($"watch: crouching 5 m behind him: found={D.Caught > c0} (expected no), his doubt {sentry.Suspicion:0.00}");
+                pl.SetCrouch(false);
+            }
+            // up the steps to the rope
+            ThebesDirector.Put(pl, M["stair_foot"]);
+            yield return Wait(1f);
+            Vector3 top = W(ThebesGen.StairTopX + 1f, 83.2f), rope = M["rope"];
+            yield return Walk(top, 25f, 1.2f);
+            Log($"steps: walked up={walked}, at {pl.transform.position} (the walk at {rope.y:0.0})");
+            yield return Walk(new Vector3(top.x, 0f, ThebesGen.WZ(ThebesGen.BoeotiaY)), 6f, 0.8f);
+            yield return Walk(rope, 50f, 1.5f);
+            Log($"the walk: at the rope={walked}, at {pl.transform.position}, height {pl.transform.position.y - rope.y:0.0}; E says '{FindAnyObjectByType<GameHUD>()?.PromptOverride}'");
+            yield return View("20_soga_desde_la_muralla", rope + new Vector3(-6f, 3f, -5f), rope + new Vector3(0f, -5f, 30f), 23f);
+            if (!walked) ThebesDirector.Put(pl, rope);
+            D.Act("rope");
+            for (float t = 0f; t < 16f && !D.Has("rope"); t += 0.5f) yield return Wait(0.5f);
+            yield return Wait(10f);
+            int behind = 0; foreach (var f in Wt.Group) if (f != null && (f.transform.position - pl.transform.position).magnitude < 12f) behind++;
+            Log($"rope: thrown={D.Has("rope")} the group following {Wt.Mode}, {behind} of {Wt.Group.Count} close behind; the player at {pl.transform.position}");
+            cam.SnapToTarget();
+            yield return Shot("21_grupo_tras_la_soga");
+            // they follow him along (crouching)
+            pl.SetCrouch(true);
+            yield return Walk(P(890, 140, 0), 30f, 1.5f);
+            pl.SetCrouch(false);
+            behind = 0; int crouching = 0; foreach (var f in Wt.Group) if (f != null) { if ((f.transform.position - pl.transform.position).magnitude < 12f) behind++; if (f.Crouching) crouching++; }
+            Log($"follow: walked={walked} {behind} close behind, {crouching} crouching (they were with him)");
+            yield return Shot("22_grupo_agachado");
+            // to the postern and the tavern (put there: the way itself is the player's)
+            ThebesDirector.Put(pl, M["poterna_out"]);
+            Wt.PutGroup(M["poterna_out"], (M["poterna_out"] - M["poterna_in"]).normalized);
+            yield return Wait(1f);
+            yield return Walk(M["poterna_in"], 20f, 1.2f);
+            Log($"postern: through={walked} in the city={ThebesGen.InCity(pl.transform.position)} at {pl.transform.position}");
+            yield return View("23_poterna", M["poterna_in"] + new Vector3(4f, 3f, -6f), M["poterna_out"], 11f);
+            Thebes.Hour = 23.5f;
+            ThebesDirector.Put(pl, M["tavern_door"]);
+            Wt.PutGroup(M["tavern_door"], Vector3.right);
+            yield return Wait(0.6f);
+            yield return Walk(M["tavern_in"], 15f, 1f);
+            for (float t = 0f; t < 30f && !D.Has("tavern"); t += 0.5f) yield return Wait(0.5f);
+            yield return Wait(22f);
+            int seated = 0; foreach (var f in Wt.Group) if (f != null && f.InActivity) seated++;
+            Log($"tavern: reached={D.Has("tavern")} walked in={walked} the four seated {seated}; day {Thebes.Day} {Journey.Clock(Thebes.Hour)} {Thebes.Remaining()}; saved={ChapterSave.HasChapter2}");
+            cam.SnapToTarget();
+            yield return Shot("24_en_la_taberna");
+            yield return Wait(2f);
+            Log($"by day: the people out {Wt.Folk.Count}, active {Wt.Folk.FindAll(f => f != null && f.gameObject.activeSelf).Count}; the watch looking={Wt.Watching}");
+            ThebesDirector.Put(pl, M["agora"]);
+            yield return Wait(4f);
+            cam.SnapToTarget();
+            yield return Shot("25_agora_de_dia");
+            // sleeping: to the night, to the morning
+            ThebesDirector.Put(pl, M["tavern_sleep"]);
+            yield return Wait(0.6f);
+            int d0 = Thebes.Day; float h0 = Thebes.Hour;
+            D.DebugAct("sleep"); yield return Wait(4f);
+            Log($"sleep: day {d0} {Journey.Clock(h0)} -> day {Thebes.Day} {Journey.Clock(Thebes.Hour)}");
+            // the time running out
+            Thebes.SetClock(Thebes.Deadline - 0.02);
+            yield return Wait(8f);
+            Log($"time up: {D.TimeUps} (expected 1); day {Thebes.Day} {Journey.Clock(Thebes.Hour)} {Thebes.Remaining()}; in the tavern={ThebesCity.InTavern(pl.transform.position)}");
+            // out by the Electra gate
+            ThebesDirector.Put(pl, M["electra_in"]);
+            yield return Wait(1f);
+            Log($"at the Electra gate: E says '{FindAnyObjectByType<GameHUD>()?.PromptOverride}'");
+            D.Act("exit");
+            yield return Wait(5f);
+            Log($"exit: leaving={D.Leaving} left={D.Has("left")} chapter III open={ChapterSave.Opened >= 3}");
+            yield return Shot("26_fin");
+            Log("DONE");
+            Application.Quit(0);
+        }
+
+        static Vector3 W(float X, float Y) => ThebesGen.At(X, Y, 0.2f);
+        string Region() => ThebesDirector.Region(pl.transform.position);
+    }
+}

@@ -80,7 +80,7 @@ namespace Gladiator.Arena
         public static void StartOffline()
         {
             Active = true;
-            Chapter1.Active = false;
+            Chapter1.Active = false; Thebes.Active = false;
             Journey.Active = false;
             HasLetter = false;
             var gm = GameManager.Ensure();
