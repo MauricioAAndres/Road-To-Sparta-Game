@@ -20,6 +20,8 @@ namespace Gladiator.Combat
         public Weapon NearbyWeapon { get; private set; }
         /// <summary>A free horse close enough to get up on ([E]).</summary>
         public HorseRide NearbyHorse { get; private set; }
+        /// <summary>A fallen body within reach to lift (E).</summary>
+        public Fighter NearbyBody { get; private set; }
         float dropHeldTime;
         bool dropHandled;
 
@@ -109,6 +111,7 @@ namespace Gladiator.Combat
             GameInput.UpdateDeviceMode();
             NearbyWeapon = null;
             NearbyHorse = null;
+            NearbyBody = null;
             if (!fighter.IsAlive || AimCamera == null)
             {
                 if (TauntWheelOpen || tauntWheel.HeldTime > 0f || actWheel.HeldTime > 0f || kitWheel.HeldTime > 0f) CloseWheels();
@@ -327,10 +330,10 @@ namespace Gladiator.Combat
             // G: a tap drops the weapon at your feet; held for 0.35 s it throws it.
             bool g = GameInput.DropHeld;
             if (g) dropHeldTime += Time.deltaTime;
-            if (g && !dropHandled && dropHeldTime >= 0.35f) { dropHandled = true; fighter.TryThrow(); }
+            if (g && !dropHandled && dropHeldTime >= 0.35f) { dropHandled = true; if (fighter.Hauling != null) BodyCarry.Throw(fighter); else fighter.TryThrow(); }
             if (!g)
             {
-                if (dropHeldTime > 0f && !dropHandled) fighter.DropAtFeet();
+                if (dropHeldTime > 0f && !dropHandled) { if (fighter.Hauling != null) BodyCarry.Drop(fighter); else fighter.DropAtFeet(); }
                 dropHeldTime = 0f;
                 dropHandled = false;
             }
@@ -341,10 +344,16 @@ namespace Gladiator.Combat
             fighter.ShieldOverhead = Phalanx.Cover && (GameInput.BlockHeld || arrowCover);
             fighter.SetCrouch(GameInput.CrouchHeld);
 
-            NearbyWeapon = Weapon.FindNearestGround(transform.position, Fighter.PickupRadius);
+            bool hauling = fighter.Hauling != null;
+            NearbyWeapon = hauling ? null : Weapon.FindNearestGround(transform.position, Fighter.PickupRadius);
             bool picked = NearbyWeapon != null && GameInput.InteractPressed && fighter.TryPickup(NearbyWeapon);
-            // no weapon there: a horse to get up on
-            NearbyHorse = NearbyWeapon == null ? HorseRide.NearestFor(fighter, transform.position, 2.6f) : null;
+            // a body on the shoulder: E puts it down
+            if (hauling && GameInput.InteractPressed) { BodyCarry.Drop(fighter); picked = true; }
+            // no weapon there: a fallen body to lift onto the shoulder
+            NearbyBody = !hauling && NearbyWeapon == null && BodyCarry.CanLift(fighter) ? BodyCarry.Nearest(fighter) : null;
+            if (!picked && NearbyBody != null && GameInput.InteractPressed && BodyCarry.PickUp(fighter, NearbyBody)) picked = true;
+            // nothing of that: a horse to get up on
+            NearbyHorse = NearbyWeapon == null && NearbyBody == null && !hauling ? HorseRide.NearestFor(fighter, transform.position, 2.6f) : null;
             if (!picked && NearbyHorse != null && GameInput.InteractPressed && fighter.TryMount(NearbyHorse))
             {
                 picked = true;

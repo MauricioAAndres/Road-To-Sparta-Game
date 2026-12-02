@@ -141,7 +141,7 @@ namespace Gladiator.Combat
         float sheathT = -1f, sheathDur = SheathSeconds;
 
         /// <summary>R: puts the weapon away, or draws it.</summary>
-        public bool ToggleSheath() => Carried == null && SetSheathed(!Sheathed);
+        public bool ToggleSheath() => !HandsFull && SetSheathed(!Sheathed);
 
         /// <summary>A torch: wanted lit (the player's key, or night for the townsfolk) and actually held up now.</summary>
         public bool TorchOn, TorchShown;
@@ -150,6 +150,14 @@ namespace Gladiator.Combat
         public bool AutoDraw = true;
         /// <summary>The crate or jar carried in both arms (attacking throws it).</summary>
         public TownProp Carried;
+        /// <summary>A fallen body carried over the shoulder (<see cref="BodyCarry"/>): an attack throws it, E or G puts it down.</summary>
+        [System.NonSerialized] public Fighter Hauling;
+        /// <summary>Who carries this fallen body now.</summary>
+        [System.NonSerialized] public Fighter HauledBy;
+        /// <summary>What the fallen body weighs to carry (kg); over <see cref="BodyCarry.MaxKg"/> it cannot be lifted (a bear).</summary>
+        [System.NonSerialized] public float BodyKg = 70f;
+        /// <summary>Something in both arms (a crate, a jar, a body).</summary>
+        public bool HandsFull => Carried != null || Hauling != null;
         /// <summary>Something held in both arms that is not a town prop (a statue, a marble head): both hands go to
         /// either side of this point (<see cref="HugHalf"/> apart from it, along its right).</summary>
         [System.NonSerialized] public Transform Hug;
@@ -282,7 +290,7 @@ namespace Gladiator.Combat
         /// <summary>Block held + light: the overhand thrust over the shield (needs a weapon in the hand, on the ground).</summary>
         public bool TryShieldThrust()
         {
-            if (!IsAlive || !WeaponInHand || ActiveStats.IsBow || sheathT >= 0f || InAir || Carried != null) return false;
+            if (!IsAlive || !WeaponInHand || ActiveStats.IsBow || sheathT >= 0f || InAir || HandsFull) return false;
             if (state == FighterState.Idle || state == FighterState.Blocking)
             {
                 StartAttack(AttackType.Light, AirAttackKind.None, true);
@@ -505,7 +513,7 @@ namespace Gladiator.Combat
             bool behind = h.Wagon ? h.RightSide(this) : h.Rider != null; // a wagon: the left seat drives, the right one is the companion's
             if (behind && (h.Rider == this || h.Passenger != null || (!force && !h.CanRideBehind(this)))) return false;
             if (!behind && !force && !h.CanDrive(this)) return false; // somebody else's horse
-            if (!force && ((state != FighterState.Idle && state != FighterState.Blocking) || !IsGrounded || Carried != null)) return false;
+            if (!force && ((state != FighterState.Idle && state != FighterState.Blocking) || !IsGrounded || HandsFull)) return false;
             var poser = GetComponentInChildren<Gladiator.Character.HumanoidPoser>();
             float hip = poser != null ? poser.HipHeight : 0.95f;
             RideLift = Mathf.Max(0.1f, h.SaddleY - hip);
@@ -816,7 +824,7 @@ namespace Gladiator.Combat
         /// <summary>Roll towards worldDir, or back-step when there is no direction. Short i-frames.</summary>
         public bool TryDodge(Vector3 worldDir)
         {
-            if (!IsAlive || riding || !FreeToMove || dodgeCooldown > 0f || !IsGrounded) return false;
+            if (!IsAlive || riding || Hauling != null || !FreeToMove || dodgeCooldown > 0f || !IsGrounded) return false;
             if (StaminaOn && Stamina < DodgeCost * 0.5f) return false; // too tired to roll
             worldDir.y = 0f;
             DodgeBack = worldDir.sqrMagnitude < 0.04f;
@@ -832,7 +840,7 @@ namespace Gladiator.Combat
         /// <summary>Jump; or, with a wall ahead in worldDir (or the facing), vault onto it / climb it.</summary>
         public bool TryJump(Vector3 worldDir)
         {
-            if (!IsAlive || riding || (state != FighterState.Idle && state != FighterState.Blocking) || !IsGrounded) return false;
+            if (!IsAlive || riding || Hauling != null || (state != FighterState.Idle && state != FighterState.Blocking) || !IsGrounded) return false;
             worldDir.y = 0f;
             if (TryTraverse(worldDir.sqrMagnitude > 0.04f ? worldDir : transform.forward)) return true;
             verticalVelocity = JumpSpeed * (1f - 0.2f * ArmorLoad);
@@ -938,6 +946,7 @@ namespace Gladiator.Combat
             if (!IsAlive) return false;
             if (riding && type == AttackType.Kick) return false; // no kicking from the saddle
             if (Carried != null) { Carried.Throw(); return false; } // arms full: the blow hurls what you carry
+            if (Hauling != null) { BodyCarry.Throw(this); return false; } // a body on the shoulder: the blow hurls it
             // the weapon is put away: the blow draws it first (quickly) and then lands. Not the player: with the weapon
             // put away he fights with his fists, and draws only when he says so (R)
             if (AutoDraw && type != AttackType.Kick && CurrentWeapon != null && (state == FighterState.Idle || state == FighterState.Blocking) && !InAir)
@@ -1524,6 +1533,7 @@ namespace Gladiator.Combat
             if (AirAttack == AirAttackKind.Slash && !IsGrounded) mul = 0.8f;
             else if (AirAttack == AirAttackKind.DiveKick || AirAttack == AirAttackKind.Slam) mul = state == FighterState.Recovery ? 0.3f : 0.1f;
             if (Crouching) mul *= 0.45f;
+            if (Hauling != null) mul *= BodyCarry.SlowFor(Hauling); // a body on the shoulder: a heavy walk
             if (ShieldThrust && IsAttacking) mul = Mathf.Max(mul, 0.45f); // the line keeps walking while it strikes
 
             Vector3 v = moveInput * (MoveSpeed * EquipMoveMul * ArmorMoveMul * mul) + knockback;

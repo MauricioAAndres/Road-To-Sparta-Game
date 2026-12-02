@@ -66,7 +66,7 @@ namespace Gladiator.Combat
             if (f == null) return;
             if (Wants != null) f.TorchOn = Wants();
             bool busy = f.CurrentWeapon != null && f.WeaponInHand && (f.TwoHanded || f.CurrentWeapon.Stats.IsBow || f.OffWeapon != null);
-            bool can = f.IsAlive && !f.KnockedOut && !f.Ragdolled && !f.InActivity && f.Carried == null && !busy && f.transform.position.y > -20f;
+            bool can = f.IsAlive && !f.KnockedOut && !f.Ragdolled && !f.InActivity && !f.HandsFull && !busy && f.transform.position.y > -20f;
             Shown = f.TorchOn && can;
             f.TorchShown = Shown;
             if (!Shown) { if (vis != null && vis.gameObject.activeSelf) vis.gameObject.SetActive(false); return; }

@@ -240,6 +240,7 @@ namespace Gladiator.UI
         }
 
         public void HideBanner() { if (banner != null) banner.SetActive(false); }
+        static string BodyNoun(Fighter f) => f.DisplayName.ToUpperInvariant() + (f.IsAlive ? " (DESMAYADO)" : "");
 
         // ---- stamina
         public static readonly Color StaminaColor = new Color(0.95f, 0.78f, 0.18f);
@@ -356,6 +357,10 @@ namespace Gladiator.UI
             promptText.text = !string.IsNullOrEmpty(PromptOverride) ? PromptOverride
                 : nearby != null && player != null && player.IsAlive
                 ? (GameInput.UsingGamepad ? "(A) " : "[E] ") + "RECOGER " + nearby.Stats.Name.ToUpper()
+                : player != null && player.Hauling != null
+                ? (GameInput.UsingGamepad ? "(A) " : "[E] ") + "SOLTAR: " + BodyNoun(player.Hauling) + "    " + (GameInput.UsingGamepad ? "(ATAQUE) " : "[" + InputBindings.Short(GameAction.Light) + "] ") + "LANZAR"
+                : controller != null && controller.NearbyBody != null && player != null && player.IsAlive
+                ? (GameInput.UsingGamepad ? "(A) " : "[E] ") + "CARGAR: " + BodyNoun(controller.NearbyBody)
                 : controller != null && controller.NearbyHorse != null && player != null && player.IsAlive
                 ? (GameInput.UsingGamepad ? "(A) " : "[E] ") + (controller.NearbyHorse.Wagon ? (controller.NearbyHorse.RightSide(player) ? "SUBIR AL CARRO (ACOMPAÑANTE: MIRAR O ARCO)" : "SUBIR AL CARRO (CONDUCIR)") : controller.NearbyHorse.Rider != null ? "SUBIR A LA GRUPA" : "MONTAR A CABALLO")
                 : player != null && player.Mounted != null && player.MountAnim >= 1f

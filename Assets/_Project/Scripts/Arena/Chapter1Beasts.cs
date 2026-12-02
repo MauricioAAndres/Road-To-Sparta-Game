@@ -51,6 +51,7 @@ namespace Gladiator.Arena
             }
             var b = f.gameObject.AddComponent<BeastBody>();
             b.Is = kind;
+            f.BodyKg = kind == Kind.Bear ? 250f : 60f; // a bear is too heavy to lift
             if (boot != null) boot.Enemies.Add(f);
             return f;
         }
@@ -146,7 +147,17 @@ namespace Gladiator.Arena
             if (!f.IsAlive)
             {
                 if (!dead) { dead = true; Gladiator.Audio.AudioManager.At3D("wolf_growl", transform.position, 0.5f); }
-                body.SetPositionAndRotation(ground + Vector3.up * (Is == Kind.Bear ? 0.35f : 0.2f), Quaternion.AngleAxis(84f, dir) * Quaternion.LookRotation(dir));
+                if (f.HauledBy != null)
+                {
+                    // carried (a boar): across the shoulders, the belly on them, the legs hanging
+                    Transform h = f.HauledBy.transform;
+                    Vector3 hf = h.forward; hf.y = 0f; hf = hf.sqrMagnitude > 1e-4f ? hf.normalized : Vector3.forward;
+                    body.SetPositionAndRotation(h.position + Vector3.up * 0.98f - hf * 0.32f, Quaternion.LookRotation(Vector3.Cross(Vector3.up, hf)));
+                    foreach (var lg in legs) lg.localRotation = Quaternion.identity;
+                    return;
+                }
+                float lift = f.Rag != null && f.Rag.Active && f.Rag.Hips != null ? Mathf.Max(Is == Kind.Bear ? 0.35f : 0.2f, f.Rag.Hips.position.y - ground.y - 0.3f) : (Is == Kind.Bear ? 0.35f : 0.2f);
+                body.SetPositionAndRotation(ground + Vector3.up * lift, Quaternion.AngleAxis(84f, dir) * Quaternion.LookRotation(dir));
                 foreach (var lg in legs) lg.localRotation = Quaternion.Euler(20f, 0f, 0f);
                 return;
             }

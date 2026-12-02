@@ -1111,7 +1111,7 @@ namespace Gladiator.Character
         /// </summary>
         float guardBlend, overheadBlend;
 
-        float carryBlend, torchBlend, overBlend, hugBlend;
+        float carryBlend, torchBlend, overBlend, hugBlend, haulBlend;
         bool thrustGuard;
         Gladiator.Combat.WeaponSwap swap;
         bool swapLooked;
@@ -1139,6 +1139,14 @@ namespace Gladiator.Character
                 ReachArm(false, sh + body.forward * 0.36f * S - body.right * 0.08f * S - body.up * 0.14f * S, -body.right * 0.5f - body.up * 0.9f, torchBlend);
             }
             // arms full: both hands hold the crate or jar carried in front of the chest
+            // a fallen body over the right shoulder: the right hand holds it by the legs in front
+            var haul = Fighter != null ? Fighter.Hauling : null;
+            haulBlend = Mathf.MoveTowards(haulBlend, haul != null ? 1f : 0f, poseDt * 5f);
+            if (haulBlend > 0.01f)
+            {
+                Vector3 rs = b[SK.RightArm].position;
+                ReachArm(true, rs + body.forward * 0.3f * S - body.up * 0.24f * S - body.right * 0.04f * S, body.right * 0.7f - body.up * 0.7f, haulBlend); // round the back of his knees
+            }
             var load = Fighter != null ? Fighter.Carried : null;
             carryBlend = Mathf.MoveTowards(carryBlend, load != null ? 1f : 0f, poseDt * 6f);
             if (load != null && carryBlend > 0.01f)

@@ -600,6 +600,7 @@ namespace Gladiator.Arena
             ai.Aggression = 1.3f; ai.BlockChance = 0f; ai.DodgeChance = 0.3f; ai.DuckChance = 0f; ai.KickChance = 0f; ai.NoKicks = true;
             ai.TauntChance = 0f; ai.ComboChance = 0f; ai.PowerChargeChance = 0f; ai.HeavyChance = 0.15f;
             var wb = f.gameObject.AddComponent<WolfBody>();
+            f.BodyKg = 35f;
             if (alpha)
             {
                 // the leader of the pack: twice the life and twice the bite
@@ -607,6 +608,7 @@ namespace Gladiator.Arena
                 f.DamageMultiplier *= 2f;
                 ai.Aggression = 1.45f; ai.DodgeChance = 0.35f; ai.HeavyChance = 0.3f;
                 wb.Size = 1.45f;
+                f.BodyKg = 55f;
             }
             if (boot != null) boot.Enemies.Add(f);
             return f;
@@ -644,8 +646,19 @@ namespace Gladiator.Arena
             if (!f.IsAlive)
             {
                 if (!dead) { dead = true; if (life != null) life.Drive(0f, 1f); }
-                // over on its side
-                body.transform.SetPositionAndRotation(ground + Vector3.up * 0.18f, Quaternion.AngleAxis(84f, dir) * face);
+                if (f.HauledBy != null)
+                {
+                    // carried: across the shoulders, the belly on them, the head out to the right
+                    Transform h = f.HauledBy.transform;
+                    Vector3 hf = h.forward; hf.y = 0f; hf = hf.sqrMagnitude > 1e-4f ? hf.normalized : Vector3.forward;
+                    Vector3 side = Vector3.Cross(Vector3.up, hf);
+                    body.transform.SetPositionAndRotation(h.position + Vector3.up * (1.5f - 0.45f * Height * Size) - hf * 0.16f,
+                        Quaternion.LookRotation(side) * Quaternion.Inverse(Quaternion.LookRotation(fwd)));
+                    return;
+                }
+                // over on its side (up in the air when thrown)
+                float lift = f.Rag != null && f.Rag.Active && f.Rag.Hips != null ? Mathf.Max(0.18f, f.Rag.Hips.position.y - ground.y - 0.3f) : 0.18f;
+                body.transform.SetPositionAndRotation(ground + Vector3.up * lift, Quaternion.AngleAxis(84f, dir) * face);
                 return;
             }
             float speed = 0f;

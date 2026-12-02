@@ -40,6 +40,12 @@ namespace Gladiator.Combat
         public Vector3 Center => hips != null && chest != null ? (hips.position + chest.position) * 0.5f : transform.position;
         public Transform Hips => hips;
         public Transform Chest => chest;
+        /// <summary>Carried on someone's shoulder (<see cref="BodyCarry"/>): the pelvis pinned there, the rest hanging.</summary>
+        public bool Held => holder != null;
+        Transform holder;
+        Part pinned;
+        Vector3 pinFrom, spineLocal;
+        float holdT;
 
         class Part
         {
@@ -285,6 +291,7 @@ namespace Gladiator.Combat
         /// </summary>
         public void Release(float blend)
         {
+            holder = null; pinned = null;
             if (!Active) return;
             var b = rig.Bones;
             var rots = new Quaternion[SK.Count];
@@ -306,6 +313,67 @@ namespace Gladiator.Combat
             if (poser != null && blend > 0f) poser.BlendFrom(rots, hipsAt, blend);
         }
 
+        /// <summary>Lifted onto <paramref name="by"/>'s shoulder: the physics wakes (a body already at rest too), the pelvis goes up there.</summary>
+        public void Hold(Transform by)
+        {
+            if (!Active || by == null) return;
+            holder = by;
+            Settled = false;
+            since = Time.time;
+            pinned = null;
+            foreach (var p in parts)
+            {
+                foreach (var c in p.Colliders) c.enabled = true;
+                p.Body.detectCollisions = true;
+                p.Body.isKinematic = false;
+                p.Body.interpolation = RigidbodyInterpolation.Interpolate;
+                p.Body.WakeUp();
+                if (p.T == hips) pinned = p;
+            }
+            if (pinned == null && parts.Count > 0) pinned = parts[0];
+            if (pinned == null) { holder = null; return; }
+            pinned.Body.isKinematic = true;
+            pinFrom = pinned.Body.position;
+            Vector3 sp = chest != null ? chest.position - hips.position : pinned.T.up;
+            spineLocal = Quaternion.Inverse(pinned.Body.rotation) * (sp.sqrMagnitude > 1e-4f ? sp.normalized : Vector3.up);
+            holdT = 0f;
+        }
+
+        /// <summary>Let go (put down or thrown) with this speed.</summary>
+        public void Unhold(Vector3 velocity)
+        {
+            if (holder == null) return;
+            holder = null;
+            if (pinned != null) pinned.Body.isKinematic = false;
+            pinned = null;
+            foreach (var p in parts)
+            {
+                if (p.Body.isKinematic) continue;
+                p.Body.linearVelocity = velocity;
+                p.Body.angularVelocity = Vector3.zero;
+                p.Body.WakeUp();
+            }
+            since = Time.time;
+        }
+
+        void FixedUpdate()
+        {
+            if (holder == null || pinned == null || !Active) return;
+            Vector3 fw = holder.forward; fw.y = 0f;
+            if (fw.sqrMagnitude < 1e-4f) fw = Vector3.forward;
+            fw.Normalize();
+            Vector3 rt = Vector3.Cross(Vector3.up, fw);
+            // the pelvis on the right shoulder, the back and the head hanging down behind, the legs in front
+            Vector3 at = holder.position + Vector3.up * 1.42f + rt * 0.14f - fw * 0.04f;
+            holdT = Mathf.Min(1f, holdT + Time.fixedDeltaTime / 0.35f);
+            float k = holdT * holdT * (3f - 2f * holdT);
+            Vector3 want = (-fw * 0.7f - Vector3.up * 0.7f).normalized;
+            Quaternion r = pinned.Body.rotation;
+            Quaternion aligned = Quaternion.FromToRotation(r * spineLocal, want) * r;
+            pinned.Body.MovePosition(Vector3.Lerp(pinFrom, at, k));
+            pinned.Body.MoveRotation(Quaternion.Slerp(r, aligned, 0.25f + 0.75f * k));
+        }
+
         void FollowRoot()
         {
             Vector3 h = hips.position;
@@ -324,7 +392,7 @@ namespace Gladiator.Combat
                 FollowRoot();
                 bool dead = fighter != null && fighter.State == FighterState.Dead;
                 float t = Time.time - since;
-                if (dead && t > 2.5f)
+                if (dead && t > 2.5f && holder == null)
                 {
                     bool still = true;
                     foreach (var p in parts) if (!p.Body.IsSleeping() && p.Body.linearVelocity.sqrMagnitude > 0.01f) { still = false; break; }
