@@ -1736,6 +1736,29 @@ namespace Gladiator.Arena
             if (CR != null)
             {
                 Log($"carters: {CR.Carts.FindAll(c => c.Driver != null && c.Driver.OnBench).Count} on the benches of {CR.Carts.Count} carts ({string.Join(", ", CR.Carts.ConvertAll(c => c.Road))})");
+                // someone before the horses: the cart stops, and goes on once the way is clear
+                {
+                    var sc = CR.Carts.Find(c => c.Road == "camino-central");
+                    if (sc != null)
+                    {
+                        Chapter1Director.Put(pl, Chapter1Carts.Where(sc, Chapter1.Clock) + new Vector3(30f, 0f, 0f) + Vector3.up * (Chapter1Land.HeightAt(Chapter1Carts.Where(sc, Chapter1.Clock).x + 30f, Chapter1Carts.Where(sc, Chapter1.Clock).z) + 0.4f));
+                        yield return Wait(2f);
+                        Vector3 fw = sc.Root.forward; fw.y = 0f; fw.Normalize();
+                        Vector3 spot = sc.Root.position + fw * 7f; spot.y = Chapter1Land.HeightAt(spot.x, spot.z) + 0.4f;
+                        Chapter1Director.Put(pl, spot);
+                        yield return Wait(1f);
+                        Vector3 p0 = sc.Root.position; int s0 = sc.Stops;
+                        yield return Wait(3f);
+                        Log($"cart in the way: stopped={sc.Blocked} stops {sc.Stops - s0} (expected 1), it moved {Vector3.Distance(p0, sc.Root.position):0.0} m in 3 s (expected about 0), the player {Vector3.Distance(pl.transform.position, sc.Root.position):0.0} m from it");
+                        yield return View("r_carro_frenado", pl.transform.position + Vector3.Cross(Vector3.up, fw) * 7f + Vector3.up * 3f, sc.Root.position + fw * 3f);
+                        Vector3 off = sc.Root.position + Vector3.Cross(Vector3.up, fw) * 9f; off.y = Chapter1Land.HeightAt(off.x, off.z) + 0.4f;
+                        Chapter1Director.Put(pl, off);
+                        yield return Wait(1f);
+                        p0 = sc.Root.position;
+                        yield return Wait(3f);
+                        Log($"cart, the way clear: stopped={sc.Blocked} it moved {Vector3.Distance(p0, sc.Root.position):0.0} m in 3 s (expected some 4)");
+                    }
+                }
                 var pt = CR.Carts.Find(c => c.Road == "puerto-tebas");
                 if (pt != null)
                 {

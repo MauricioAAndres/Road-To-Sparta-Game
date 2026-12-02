@@ -77,6 +77,10 @@ namespace Gladiator.Arena
             public bool DriverDown;
             /// <summary>Hours of the clock it stood still (raided): it goes on from where it stopped.</summary>
             public float Delay;
+            /// <summary>Stopped: someone stands (or rides) before its horses.</summary>
+            public bool Blocked;
+            public int Stops;
+            public float BlockedFor, GoRound;
             // the raid on it (the host's game runs it)
             public Chapter1Foes.Group Raid;
             public string RaidCamp, Rolled;
@@ -405,7 +409,12 @@ namespace Gladiator.Arena
                 if (c.Root.gameObject.activeSelf != show) c.Root.gameObject.SetActive(show);
                 if (c.DriverDown && c.Driver != null && c.Driver.gameObject.activeSelf != show) c.Driver.gameObject.SetActive(show);
                 if (!show) { c.Placed = false; continue; }
-                bool still = c.Raid != null || c.DriverDown;
+                // someone in the way (before the horses): the team stops and waits till the road is clear (the host's game holds its clock back)
+                c.Blocked = c.Raid == null && !c.DriverDown && InTheWay(c);
+                c.BlockedFor = c.Blocked ? c.BlockedFor + dt : 0f;
+                if (c.BlockedFor > 12f) { c.GoRound = Time.time + 6f; c.BlockedFor = 0f; } // a man of the land who will not budge: it goes on, pushing him aside
+                if (host && c.Blocked) c.Delay += dt * Chapter1.MinutesPerSecond / 60f;
+                bool still = c.Raid != null || c.DriverDown || c.Blocked;
                 Place(c, clock, !c.Placed || c.Speed > 30f);
                 if (still) c.Speed = 0f;
                 foreach (var h in c.Horses) if (h != null) h.Drive(Mathf.Min(c.Speed, 4f), dt);
@@ -437,10 +446,31 @@ namespace Gladiator.Arena
             c.HoofPhase %= 1f;
         }
 
-        /// <summary>Men in front of the horses or beside the wheels step aside (the cart does not stop).</summary>
+        /// <summary>Someone before the horses, close enough to be trodden on (a man, a rider, a beast): the cart waits.</summary>
+        bool InTheWay(Cart c)
+        {
+            Vector3 fw = c.Root.forward; fw.y = 0f; if (fw.sqrMagnitude < 1e-4f) return false; fw.Normalize();
+            Vector3 side = Vector3.Cross(Vector3.up, fw);
+            Vector3 o = c.Root.position;
+            bool was = c.Blocked;
+            foreach (var f in Fighter.All)
+            {
+                if (f == null || !f.IsAlive || f.OnBench || f == c.Driver || !f.gameObject.activeInHierarchy) continue;
+                Vector3 to = f.transform.position - o; to.y = 0f;
+                float along = Vector3.Dot(to, fw), across = Vector3.Dot(to, side);
+                // the horses reach some 4.5 m ahead of the wagon's middle; a rider is wider
+                float reach = was ? 7.5f : 6.5f, half = f.Mounted != null ? 2.1f : 1.6f;
+                bool someone = f == player || f.GetComponent<Gladiator.Net.RemoteFighter>() != null;
+                if (!someone && Time.time < c.GoRound) continue;
+                if (along > 0.5f && along < reach && Mathf.Abs(across) < half) { if (!was) { c.Stops++; Debug.Log($"[CH1] the cart '{c.Road}' stops: {f.DisplayName} in the way"); } return true; }
+            }
+            return false;
+        }
+
+        /// <summary>Men beside the wheels step aside (before the horses the cart stops instead).</summary>
         void PushAside(Cart c)
         {
-            if (c.Speed < 0.3f) return;
+            if (c.Speed < 0.3f || c.Blocked) return;
             Vector3 fw = c.Root.forward; fw.y = 0f; fw.Normalize();
             Vector3 side = Vector3.Cross(Vector3.up, fw);
             Vector3 mid = c.Root.position + fw * 0.6f;
@@ -449,7 +479,7 @@ namespace Gladiator.Arena
                 if (f == null || !f.IsAlive || f.Mounted != null || f.OnBench || f == c.Driver || f.GetComponent<Gladiator.Net.RemoteFighter>() != null) continue;
                 Vector3 to = f.transform.position - mid; to.y = 0f;
                 float along = Vector3.Dot(to, fw), across = Vector3.Dot(to, side);
-                if (Mathf.Abs(along) > 3.6f || Mathf.Abs(across) > 1.6f) continue;
+                if ((along > 0.5f && Time.time >= c.GoRound) || along > 6.5f || along < -3.6f || Mathf.Abs(across) > 1.6f) continue; // (ahead of it: it waits, see InTheWay)
                 Vector3 away = side * (across >= 0f ? 1f : -1f);
                 f.Shove(away * 3.5f + fw * Mathf.Max(0f, c.Speed), 0.25f);
             }
