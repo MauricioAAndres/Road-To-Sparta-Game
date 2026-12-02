@@ -443,7 +443,7 @@ namespace Gladiator.Arena
                     float along = i * ux + j * uy, across = Math.Abs(-i * uy + j * ux), d = (float)Math.Sqrt(i * i + j * j);
                     float y = L.Height[k];
                     // the pool, round and a little deep
-                    if (d < 2.1f) { L.Height[k] = Math.Min(y, b - 1.6f + 1.2f * Smooth(1.0f, 2.1f, d)); continue; }
+                    if (d < 2.1f) { L.Height[k] = Math.Min(y, b - 1.6f + 1.9f * Smooth(1.0f, 2.1f, d)); continue; } // (its rim over the water, but where the stream runs out)
                     // behind the pool: the cliff and the high ground it falls from (a notch where the water comes over)
                     float back = Smooth(1.7f, 2.6f, along) * (1f - Smooth(18f, 26f, d));
                     // the sides: the horseshoe reaching round the pool

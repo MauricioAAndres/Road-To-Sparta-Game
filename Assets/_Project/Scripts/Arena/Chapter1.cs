@@ -2499,6 +2499,22 @@ namespace Gladiator.Arena
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1roads") >= 0) { yield return RoadsRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1village") >= 0) { yield return VillageRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1beasts") >= 0) { yield return BeastsRun(); Log("DONE"); Application.Quit(0); yield break; }
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1fixshots") >= 0)
+            {
+                var M = Chapter1Places.Marks;
+                Vector3 fp = Chapter1Land.FallsFoot;
+                { var sb = new System.Text.StringBuilder(); for (int a = 0; a < 8; a++) { Vector3 d = Quaternion.Euler(0f, a * 45f, 0f) * Vector3.forward; sb.Append($" {a * 45}:"); foreach (float r in new[] { 4f, 8f, 12f, 16f }) sb.Append($" {Chapter1Land.HeightAt(fp.x + d.x * r, fp.z + d.z * r) - fp.y:0.0}"); } var st = Chapter1Gen.Streams[0]; Log($"pool at {fp} (level {Chapter1Gen.FallsLevel:0.00}); ground minus the pool by bearing at 4/8/12/16 m:{sb}; stream levels {st.Level[0]:0.0} {st.Level[5]:0.0} {st.Level[10]:0.0} {st.Level[20]:0.0}; up the stream (back) {new Vector3(Chapter1Gen.FallsUX, 0f, -Chapter1Gen.FallsUY)}"); }
+                Chapter1Director.Put(pl, fp + new Vector3(25f, 3f, 0f));
+                yield return View("f_cascada", fp + new Vector3(14f, 4f, -10f), fp + new Vector3(0f, 1f, 0f));
+                yield return View("f_cascada_b", fp + new Vector3(-6f, 3f, -16f), fp + new Vector3(4f, 0f, 6f));
+                var h = M["hunters"]; Chapter1Director.Put(pl, h + new Vector3(10f, 0.5f, -10f));
+                yield return View("f_cazadores", h + new Vector3(4.5f, 2f, -3f), h + new Vector3(4.5f, 1.4f, 4.5f));
+                var s = Chapter1Gen.Streams[1]; var q = s.Line[60]; var sp = new Vector3(Chapter1Gen.WorldX(q[0]), s.Level[60], Chapter1Gen.WorldZ(q[1]));
+                Chapter1Director.Put(pl, sp + new Vector3(20f, 2f, 0f));
+                yield return View("f_rio", sp + new Vector3(8f, 2.2f, 8f), sp);
+                if (M.TryGetValue("crypt_deep_in", out var cd)) { Chapter1Foes.Instance?.SetUnder(cd); yield return View("f_cuartel", cd + new Vector3(-4f, 1.8f, -6f), cd + new Vector3(0f, 1f, 6f)); }
+                Log("fix shots"); Log("DONE"); Application.Quit(0); yield break;
+            }
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1mapshot") >= 0)
             {
                 // the map as the players see it, then with the plan drawn over it

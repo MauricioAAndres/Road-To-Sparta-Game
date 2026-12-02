@@ -599,8 +599,9 @@ namespace Gladiator.Arena
             Room(40f, 56f, 80f, 100f, ('W', 90f, 3f), ('N', 48f, 3f));
             for (int k = 0; k < 4; k++) { Box(stone, 54.5f, 0.45f, 82.5f + k * 3.2f, 2f, 0.9f, 2.4f, J(st * 1.05f)); Box(cloth, 54.5f, 0.95f, 82.5f + k * 3.2f, 1.7f, 0.08f, 2f, J(new Color(0.4f, 0.35f, 0.28f), 0.15f), 0f, false); }
             Model("weapon_rack", 41f, 84f, 1.6f, 90f); Model("weapon_rack", 41f, 96f, 1.6f, 90f);
-            for (int k = 0; k < 5; k++) Box(dark, 42f + k * 2.8f, 2.6f, 99.45f, 1f, 1f, 0.1f, J(new Color(0.42f, 0.32f, 0.2f), 0.12f), 0f, false, 0f, 45f);
+            for (int k = 0; k < 5; k++) { float sx = 42f + k * 2.8f; if (Mathf.Abs(sx - 48f) < 2.6f) continue; Box(dark, sx, 2.6f, 99.45f, 1f, 1f, 0.1f, J(new Color(0.42f, 0.32f, 0.2f), 0.12f), 0f, false, 0f, 45f); } // (not over the doorway to the corridor)
             Box(wood, 48f, 0.78f, 88f, 2.6f, 0.12f, 1.2f, J(Timber * 0.7f)); for (int k = 0; k < 4; k++) Box(plaster, 47f + k * 0.7f, 0.9f, 88f, 0.14f, 0.12f, 0.14f, J(new Color(0.55f, 0.35f, 0.25f)), 0f, false);
+            foreach (float lx in new[] { -1.15f, 1.15f }) foreach (float lz in new[] { -0.48f, 0.48f }) Box(wood, 48f + lx, 0.36f, 88f + lz, 0.12f, 0.72f, 0.12f, J(Timber * 0.6f), 0f, false); // its legs
             Torch(55.8f, 2.8f, 92f, -90f); Torch(40.2f, 2.8f, 92f, 90f);
             Mark("crypt_deep_in", 48f, 0f, 90f); Mark("cg3", 45f, 0.2f, 85f); Mark("cg4", 51f, 0.2f, 95f);
             // the corridor north into the mountain
@@ -840,9 +841,11 @@ namespace Gladiator.Arena
             Tent(-6.5f, 4f, 120f, 3.3f, new Color(0.62f, 0.5f, 0.36f));
             // the rack with the hides
             float ry = G(4.5f, 4.5f);
-            foreach (float s in new[] { -1.3f, 1.3f }) Box(wood, 4.5f + s, ry + 1.1f, 4.5f, 0.12f, 2.2f, 0.12f, J(Timber), 30f, false);
+            // the posts at the two ends of the crossbar (which runs at 30 degrees)
+            Vector3 rackDir = Quaternion.Euler(0f, 30f, 0f) * Vector3.right;
+            foreach (float s in new[] { -1.4f, 1.4f }) Box(wood, 4.5f + rackDir.x * s, G(4.5f + rackDir.x * s, 4.5f + rackDir.z * s) + 1.1f, 4.5f + rackDir.z * s, 0.12f, 2.2f, 0.12f, J(Timber), 30f, false);
             Box(wood, 4.5f, ry + 2.1f, 4.5f, 3f, 0.1f, 0.1f, J(Timber), 30f, false);
-            for (int k = 0; k < 3; k++) Box(cloth, 3.6f + k * 0.85f, ry + 1.5f, 4.5f - k * 0.5f, 0.7f, 1.1f, 0.05f, J(new Color(0.48f, 0.34f, 0.22f), 0.15f), 30f, false);
+            for (int k = 0; k < 3; k++) { float u = (k - 1) * 0.85f; Box(cloth, 4.5f + rackDir.x * u, ry + 1.5f, 4.5f + rackDir.z * u, 0.7f, 1.1f, 0.05f, J(new Color(0.48f, 0.34f, 0.22f), 0.15f), 30f, false); } // the hides hung from it
             for (int k = 0; k < 3; k++) { float x = R(-4f, 4f), z = R(-5f, -2f); Box(cloth, x, G(x, z) + 0.03f, z, R(0.9f, 1.3f), 0.05f, R(0.6f, 0.9f), J(new Color(0.5f, 0.38f, 0.26f), 0.15f), R(0f, 180f), false); }
             Model("crates_sacks", -3f, -4.5f, 1f, R(0f, 360f), null, G(-3f, -4.5f));
             // the three of them: two at the fire, Alkimos standing, looking up the road

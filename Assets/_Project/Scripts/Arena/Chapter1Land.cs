@@ -528,6 +528,21 @@ namespace Gladiator.Arena
             return m;
         }
 
+        /// <summary>How far from <paramref name="p"/> (on the water) along <paramref name="dir"/> the water's edge must reach to
+        /// end under the ground: out to where the land rises over the surface, and some way into the bank.</summary>
+        static float Shore(Chapter1Gen.Land L, Vector3 p, Vector3 dir, float from = 1.5f, float most = 16f, float none = -1f)
+        {
+            for (float d = from; d <= most; d += 0.5f)
+            {
+                Vector3 q = p + dir * d;
+                if (L.AtWorld(q.x, q.z) > p.y + 0.12f) return Mathf.Min(most, d + 1f);
+            }
+            return none > 0f ? none : most;
+        }
+
+        /// <summary>The pool's water: down in the basin the fall has dug (its rim stands over it all round but where the stream runs out).</summary>
+        static float PoolY => Chapter1Gen.FallsLevel - 1.25f;
+
         /// <summary>The waterfall's parts (the tests).</summary>
         public static Vector3 FallsTop, FallsFoot;
 
@@ -575,15 +590,21 @@ namespace Gladiator.Arena
                 {
                     var q = line[i]; var n = line[Mathf.Min(i + 1, line.Count - 1)]; var o = line[Mathf.Max(0, i - 1)];
                     Vector3 p = new Vector3(Chapter1Gen.WorldX(q[0]), Mathf.Max(0.04f, s.Level[i] - 0.22f), Chapter1Gen.WorldZ(q[1]));
+                    if (si == 0) p.y = Mathf.Min(p.y, PoolY); // out of the pool: never above it
                     if (i > 0) run += Vector3.Distance(new Vector3(p.x, 0f, p.z), new Vector3(prev.x, 0f, prev.z));
                     prev = p;
                     if (si == 0 && run < 2.5f) continue; // the pool is its own
-                    Vector3 dir = new Vector3(n[0] - o[0], 0f, -(n[1] - o[1])).normalized, side = Vector3.Cross(Vector3.up, dir) * 7.5f;
+                    Vector3 dir = new Vector3(n[0] - o[0], 0f, -(n[1] - o[1])).normalized, sideU = Vector3.Cross(Vector3.up, dir);
+                    // each edge just under the bank: out to where the ground stands above the water, and a little into it
+                    float wl = Shore(L, p, -sideU), wr = Shore(L, p, sideU);
                     float foam = si == 0 ? (1f - Mathf.InverseLerp(7f, 50f, run)) * 0.8f : 0f;
                     // where it meets the sea it fades into it
                     float alpha = Mathf.InverseLerp(0.05f, 0.5f, s.Level[i]) * 0.7f + 0.3f;
                     var col = new Color(foam, 1f, 0f, alpha);
-                    int l = m.Add(p - side, Vector3.up, new Vector2(run, 0f), col), r = m.Add(p + side, Vector3.up, new Vector2(run, 1f), col);
+                    Vector3 el = p - sideU * wl, er = p + sideU * wr;
+                    // where the land never rises over it (a low bank), the edge dips into the ground instead of hanging in the air
+                    el.y = Mathf.Min(el.y, L.AtWorld(el.x, el.z) - 0.1f); er.y = Mathf.Min(er.y, L.AtWorld(er.x, er.z) - 0.1f);
+                    int l = m.Add(el, Vector3.up, new Vector2(run, 0f), col), r = m.Add(er, Vector3.up, new Vector2(run, 1f), col);
                     if (pl >= 0) m.Quad(pl, l, r, pr);
                     pl = l; pr = r;
                 }
@@ -601,7 +622,7 @@ namespace Gladiator.Arena
             float ux = Chapter1Gen.FallsUX, uy = Chapter1Gen.FallsUY;
             Vector3 back = new Vector3(ux, 0f, -uy).normalized;            // up the stream, into the cliff (world)
             Vector3 across = Vector3.Cross(Vector3.up, back).normalized;
-            Vector3 pool = new Vector3(Chapter1Gen.WorldX(Chapter1Gen.FallsX), Chapter1Gen.FallsLevel - 0.22f, Chapter1Gen.WorldZ(Chapter1Gen.FallsY));
+            Vector3 pool = new Vector3(Chapter1Gen.WorldX(Chapter1Gen.FallsX), PoolY, Chapter1Gen.WorldZ(Chapter1Gen.FallsY));
             // the lip: where the notch's ground stands, just behind the pool
             Vector3 lipXZ = pool + back * 11.5f;
             float lipY = L.AtWorld(lipXZ.x, lipXZ.z) + 0.25f;
@@ -649,7 +670,9 @@ namespace Gladiator.Arena
             for (int sgi = 0; sgi <= Seg; sgi++)
             {
                 float an = sgi / (float)Seg * Mathf.PI * 2f;
-                Vector3 e = pool + new Vector3(Mathf.Cos(an), 0f, Mathf.Sin(an)) * Rad + Vector3.up * 0.04f;
+                Vector3 ed = new Vector3(Mathf.Cos(an), 0f, Mathf.Sin(an));
+                Vector3 e = pool + ed * Shore(L, pool + Vector3.up * 0.04f, ed, 3f, Rad, 3f) + Vector3.up * 0.04f; // its rim under the bank all round (where the stream runs out of it, short: the stream takes it on at its level)
+                e.y = Mathf.Min(e.y, L.AtWorld(e.x, e.z) - 0.1f); // where the ground falls away (the outlet), the rim runs down into it
                 int v = p.Add(e, Vector3.up, new Vector2(Rad, sgi / (float)Seg), new Color(0.3f, 1f, 0f, 0.8f));
                 if (prevV >= 0) p.Tri(ctr, prevV, v);
                 if (first < 0) first = v;
