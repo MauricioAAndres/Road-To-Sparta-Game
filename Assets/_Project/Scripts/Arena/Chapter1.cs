@@ -2680,6 +2680,31 @@ namespace Gladiator.Arena
                 yield return View("f_cascada_b", fp + new Vector3(-6f, 3f, -16f), fp + new Vector3(4f, 0f, 6f));
                 { Vector3 gt = Chapter1Places.Spot("gates"); Chapter1Director.Put(pl, gt + new Vector3(0f, 0.5f, 40f)); yield return Wait(1.5f); yield return View("f_puertas_estatuas", gt + new Vector3(0f, 6f, 34f), gt + new Vector3(0f, 3f, 0f)); }
                 { var sa = Chapter1Places.Spot("sanctuary"); Chapter1Director.Put(pl, sa + new Vector3(0f, 0.5f, -25f)); yield return Wait(1.5f); yield return View("f_altar_santuario", sa + new Vector3(2.5f, 2.6f, -11f), sa + new Vector3(0f, 1.2f, -14f)); }
+                {
+                    // a claimed horse: its cloth, curved; rearing by itself (the cloth with it), and with the player up (F)
+                    var hr = HorseRide.All.Find(h => h != null && !h.Wagon && h.Rider == null && h.Life != null);
+                    if (hr != null)
+                    {
+                        Vector3 hp = hr.transform.position; Chapter1Director.Put(pl, hp + new Vector3(5f, 0.4f, 0f)); yield return Wait(1f);
+                        hr.Claim(pl, new Color(0.7f, 0.12f, 0.1f), false);
+                        Vector3 sideV = hr.transform.right;
+                        yield return View("h1_manta", hp + sideV * 3.2f + Vector3.up * 2.2f, hp + Vector3.up * 1.2f);
+                        cam.enabled = false; cam.transform.position = hp + sideV * 4f + Vector3.up * 1.6f; cam.transform.rotation = Quaternion.LookRotation(hp + Vector3.up * 1.4f - cam.transform.position); yield return Wait(1f);
+                        hr.Life.Scare(hp + Vector3.forward); yield return Wait(0.75f); yield return Shot("h2_se_levanta_solo"); cam.enabled = true;
+                        yield return Wait(3f);
+                        Chapter1Director.Put(pl, hp + sideV * 1.5f + Vector3.up * 0.4f); yield return Wait(0.5f);
+                        bool up = pl.TryMount(hr, true);
+                        for (float t = 0f; t < 4f && pl.MountAnim < 1f; t += 0.1f) yield return Wait(0.1f);
+                        Vector3 hp2 = hr.transform.position;
+                        cam.enabled = false; cam.transform.position = hp2 + hr.transform.right * 4.5f + Vector3.up * 1.8f; cam.transform.rotation = Quaternion.LookRotation(hp2 + Vector3.up * 1.6f - cam.transform.position); yield return Wait(1f);
+                        hr.RearUp(); yield return Wait(0.6f);
+                        Log($"horse: mounted={up}, rearing={hr.Rearing}, the cloth turned {Quaternion.Angle(Quaternion.identity, hr.transform.Find("ClaimCloth").localRotation):0} deg");
+                        yield return Shot("h3_se_levanta_con_jinete"); cam.enabled = true;
+                        yield return Wait(2f);
+                        Log($"horse: after: rearing={hr.Rearing} cloth back to {Quaternion.Angle(Quaternion.identity, hr.transform.Find("ClaimCloth").localRotation):0} deg");
+                        pl.Dismount(); yield return Wait(2f);
+                    }
+                }
                 if (M.TryGetValue("falls_cave", out var gc)) { Vector3 bk2 = new Vector3(Chapter1Gen.FallsUX, 0f, -Chapter1Gen.FallsUY).normalized; Chapter1Director.Put(pl, M["falls_cave_way"] + Vector3.up * 0.5f); yield return Wait(1f); yield return Walk(gc + bk2 * 2f, 6f); Log($"grotto: walked in={walked} the player {Vector3.Distance(pl.transform.position, gc):0.0} m from its middle, {pl.transform.position.y - gc.y:0.0} m over its floor"); yield return View("f_gruta", gc - bk2 * 2.5f + Vector3.up * 1.6f, gc + bk2 * 3f + Vector3.up * 0.5f); yield return View("f_gruta_cofre", gc + bk2 * 1.2f + Vector3.Cross(Vector3.up, bk2) * 1.5f + Vector3.up * 0.9f, gc + bk2 * 3.4f + Vector3.up * 0.3f); yield return View("f_gruta_entrada", M["falls_cave_way"] - bk2 * 3f + Vector3.Cross(Vector3.up, bk2) * 5f + Vector3.up * 2f, gc); var ch = Chapter1Places.Things.Find(t => t.Kind == "chest" && t.Where == "falls_cave"); if (ch != null) Log($"grotto: the chest: {Chapter1Loot.Open(ch, pl)}"); }
                 { var us = System.Array.Find(Chapter1Gen.Streams, x => x.Upper); var s0 = us.Line[0]; Vector3 src = new Vector3(Chapter1Gen.WorldX(s0[0]), us.Level[0], Chapter1Gen.WorldZ(s0[1])); Log($"the river above: {us.Line.Count} points from {src} (level {us.Level[0]:0.0}) to the lip (level {us.Level[us.Level.Length - 1]:0.0})"); var mid = us.Line[us.Line.Count / 2]; Vector3 mp = new Vector3(Chapter1Gen.WorldX(mid[0]), us.Level[us.Line.Count / 2], Chapter1Gen.WorldZ(mid[1])); yield return View("f_rio_alto", mp + new Vector3(18f, 10f, 14f), mp); Vector3 e = src + new Vector3(60f, 0f, 0f); yield return View("f_rio_nace", new Vector3(e.x, Chapter1Land.HeightAt(e.x, e.z) + 8f, e.z), src + Vector3.up * 4f); }
                 var h = M["hunters"]; Chapter1Director.Put(pl, h + new Vector3(10f, 0.5f, -10f));

@@ -201,6 +201,9 @@ namespace Gladiator.Combat
                 if (GameInput.InteractPressed && fighter.MountAnim >= 1f) { if (fighter.RideSpeedNow < 3.5f) fighter.Dismount(); else fighter.LeapOff(); return; }
                 // still climbing into the saddle: no blows, spur or weapon changes until he sits
                 if (fighter.MountAnim < 1f) { fighter.Spur = false; fighter.SetCharge(false); fighter.SetBlock(false); return; }
+                // F in the saddle: the horse rears up (it stands still while it is up)
+                if (!fighter.Pillion && !fighter.Mounted.Wagon && GameInput.KickPressed) fighter.Mounted.RearUp();
+                if (fighter.Mounted.Rearing) { fighter.Move(Vector3.zero); fighter.Spur = false; }
                 if (fighter.Pillion)
                 {
                     // on the croup: the other one steers; this one turns in the seat to strike or shoot where he aims

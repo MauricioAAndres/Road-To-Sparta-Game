@@ -223,6 +223,9 @@ namespace Gladiator.Arena
             for (int k = 0; k < Chapter1Gen.WolfPacks.Length; k += 2) { Dot(Chapter1Gen.WolfPacks[k] - Chapter1Gen.PX0, Chapter1Gen.WolfPacks[k + 1] - Chapter1Gen.PY0, 4f, new Color32(30, 160, 60, 255), 0.95f); Ring(Chapter1Gen.WolfPacks[k] - Chapter1Gen.PX0, Chapter1Gen.WolfPacks[k + 1] - Chapter1Gen.PY0, 4f, 1.2f, white, 0.9f); }
             for (int k = 0; k < Chapter1Gen.BearDens.Length; k += 2) { Dot(Chapter1Gen.BearDens[k] - Chapter1Gen.PX0, Chapter1Gen.BearDens[k + 1] - Chapter1Gen.PY0, 5.5f, new Color32(110, 64, 30, 255), 0.95f); Ring(Chapter1Gen.BearDens[k] - Chapter1Gen.PX0, Chapter1Gen.BearDens[k + 1] - Chapter1Gen.PY0, 5.5f, 1.4f, white, 0.9f); }
             for (int k = 0; k < Chapter1Gen.BoarSpots.Length; k += 2) { Dot(Chapter1Gen.BoarSpots[k] - Chapter1Gen.PX0, Chapter1Gen.BoarSpots[k + 1] - Chapter1Gen.PY0, 4f, new Color32(150, 110, 200, 255), 0.95f); Ring(Chapter1Gen.BoarSpots[k] - Chapter1Gen.PX0, Chapter1Gen.BoarSpots[k + 1] - Chapter1Gen.PY0, 4f, 1.2f, white, 0.9f); }
+            // the skirmishes (mercenaries against Persians: a black and red pair), Pantites' camp (a red cross)
+            for (int k = 0; k < Chapter1Gen.Skirmishes.Length; k += 2) { float sx = Chapter1Gen.Skirmishes[k] - Chapter1Gen.PX0, sy = Chapter1Gen.Skirmishes[k + 1] - Chapter1Gen.PY0; Dot(sx - 3f, sy, 4f, new Color32(20, 20, 22, 255), 0.95f); Dot(sx + 3f, sy, 4f, red, 0.95f); Ring(sx, sy, 8f, 1.4f, white, 0.9f); }
+            foreach (var p in Chapter1Gen.Places) if (p.Id == "msgcamp") { float x = p.X - Chapter1Gen.PX0, y = p.Y - Chapter1Gen.PY0; Stroke(x - 7f, y - 7f, x + 7f, y + 7f, 3.4f, 3.4f, red, 1f); Stroke(x - 7f, y + 7f, x + 7f, y - 7f, 3.4f, 3.4f, red, 1f); }
             // the bridges
             var roads = Chapter1Roads.Instance;
             if (roads != null)

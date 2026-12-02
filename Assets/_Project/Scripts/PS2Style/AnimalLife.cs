@@ -84,6 +84,7 @@ namespace Gladiator.PS2Style
             a.roam = kind == Kind.Grazer ? roam : 0f;
             a.home = go.transform.position;
             a.mf = go.GetComponent<MeshFilter>();
+            { var bb = a.mf.sharedMesh.bounds; Vector3 fw0 = a.shape.Fwd; a.halfL = Mathf.Max(0.05f, Mathf.Abs(Vector3.Dot(bb.extents, new Vector3(Mathf.Abs(fw0.x), 0f, Mathf.Abs(fw0.z))))); }
             a.senseClock = Random.value * 0.3f;
             a.enabled = false; // till it is seen
             return a;
@@ -203,6 +204,24 @@ namespace Gladiator.PS2Style
 
         public bool Fleeing => doing == Doing.Flee;
         public bool Rearing => doing == Doing.Rear;
+        float halfL = 1f, rearNow;
+        /// <summary>How far up it stands now (0 on its four hooves, 1 reared): what goes on its back turns with it.</summary>
+        public float RearNow => rearNow;
+        /// <summary>The turn of its body for a rear of <paramref name="amount"/> (model space): about the hind hooves, nose up.</summary>
+        public Quaternion RearTurn(float amount, out Vector3 pivot)
+        {
+            pivot = -shape.Fwd * (0.75f * halfL);
+            return Quaternion.AngleAxis(-34f * amount, Vector3.Cross(Vector3.up, shape.Fwd));
+        }
+        /// <summary>Ridden: shows it reared <paramref name="t"/> of the way up (0..1); off again with 0 (Drive takes over).</summary>
+        public void RiddenRear(float t)
+        {
+            if (frames == null || mf == null) return;
+            int k = Mathf.Clamp(Mathf.RoundToInt(t * (RearFrames - 1)), 0, RearFrames - 1);
+            float u = k / (float)(RearFrames - 1); rearNow = u * u * (3f - 2f * u);
+            var m = frames.Rear[k];
+            if (!ReferenceEquals(m, shown)) { mf.sharedMesh = m; shown = m; }
+        }
         public Vector3 Home => home;
 
         void OnBecameVisible() { enabled = true; }
@@ -308,6 +327,7 @@ namespace Gladiator.PS2Style
             frameClock += dt;
             if (frameClock < (gallop ? 0.06f : 0.08f)) return;
             frameClock = 0f;
+            rearNow = 0f;
             Mesh m = speed < 0.4f ? frames.Graze[0]
                    : gallop ? frames.Run[Mathf.FloorToInt(walkPhase * RunFrames) % RunFrames]
                    : frames.Walk[Mathf.FloorToInt(walkPhase * WalkFrames) % WalkFrames];
@@ -393,10 +413,11 @@ namespace Gladiator.PS2Style
             if (frameClock < (doing == Doing.Flee ? 0.06f : 0.08f)) return;
             frameClock = 0f;
             Mesh m;
+            rearNow = 0f;
             if (doing == Doing.Flee)
                 m = frames.Run[Mathf.FloorToInt(walkPhase * RunFrames) % RunFrames];
             else if (doing == Doing.Rear)
-                m = frames.Rear[Mathf.Clamp(Mathf.RoundToInt(rearT * (RearFrames - 1)), 0, RearFrames - 1)];
+                { int k = Mathf.Clamp(Mathf.RoundToInt(rearT * (RearFrames - 1)), 0, RearFrames - 1); float u = k / (float)(RearFrames - 1); rearNow = u * u * (3f - 2f * u); m = frames.Rear[k]; }
             else if (doing == Doing.Walk && head < 0.3f)
                 m = frames.Walk[Mathf.FloorToInt(walkPhase * WalkFrames) % WalkFrames];
             else

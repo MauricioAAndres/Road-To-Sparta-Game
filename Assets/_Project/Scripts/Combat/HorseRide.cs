@@ -178,12 +178,29 @@ namespace Gladiator.Combat
             cloth = new GameObject("ClaimCloth");
             cloth.transform.SetParent(transform, false);
             // the model faces its -z: the seat is a little forward of the middle
-            PS2Spawn.Box(cloth.transform, "Blanket", Local(new Vector3(0.78f, 0.05f, 0.95f)), Local(new Vector3(0f, SaddleY - 0.02f, -0.05f)), mat);
-            for (int side = -1; side <= 1; side += 2)
+            // the blanket laid over the round of its back: strips round an arch, then down the flanks
+            const int N = 9; const float Rad = 0.4f, Arc = 72f;
+            float stripW = 2f * Rad * Mathf.Sin(Arc / (N - 1) * Mathf.Deg2Rad) * 1.08f;
+            for (int i = 0; i < N; i++)
             {
-                PS2Spawn.Box(cloth.transform, "Flank", Local(new Vector3(0.04f, 0.3f, 0.8f)), Local(new Vector3(side * 0.37f, SaddleY - 0.17f, -0.05f)), mat);
-                PS2Spawn.Box(cloth.transform, "Trim", Local(new Vector3(0.05f, 0.04f, 0.82f)), Local(new Vector3(side * 0.375f, SaddleY - 0.33f, -0.05f)), trim);
+                float a = Mathf.Lerp(-Arc, Arc, i / (float)(N - 1)), ar = a * Mathf.Deg2Rad;
+                Vector3 at = new Vector3(Mathf.Sin(ar) * Rad, SaddleY - 0.02f + (Mathf.Cos(ar) - 1f) * Rad, -0.05f);
+                PS2Spawn.Box(cloth.transform, "Blanket", Local(new Vector3(stripW, 0.05f, 0.95f)), Local(at), mat, Quaternion.Euler(0f, 0f, -a));
             }
+            float ex = Mathf.Sin(Arc * Mathf.Deg2Rad) * Rad, ey = SaddleY - 0.02f + (Mathf.Cos(Arc * Mathf.Deg2Rad) - 1f) * Rad;
+            // the flanks hang lower in the middle than at the ends: a rounded edge (in slices), its gold hem following it
+            const int Sl = 13; const float Len = 0.9f;
+            for (int side = -1; side <= 1; side += 2)
+                for (int k = 0; k < Sl; k++)
+                {
+                    float z = -0.05f - Len * 0.5f + Len * (k + 0.5f) / Sl, u = (k + 0.5f) / Sl * 2f - 1f;
+                    float h = 0.24f * (1f - 0.55f * u * u);
+                    PS2Spawn.Box(cloth.transform, "Flank", Local(new Vector3(0.035f, h, Len / Sl + 0.005f)), Local(new Vector3(side * (ex + 0.01f), ey - h * 0.5f + 0.01f, z)), mat);
+                    PS2Spawn.Box(cloth.transform, "Trim", Local(new Vector3(0.045f, 0.035f, Len / Sl + 0.005f)), Local(new Vector3(side * (ex + 0.012f), ey - h + 0.01f, z)), trim);
+                }
+            // the seat: a raised pommel before and a cantle behind (the model faces its -z), in the cloth's colour, edged in gold
+            PS2Spawn.Box(cloth.transform, "Pommel", Local(new Vector3(0.26f, 0.12f, 0.07f)), Local(new Vector3(0f, SaddleY + 0.06f, -0.46f)), trim, Quaternion.Euler(-18f, 0f, 0f));
+            PS2Spawn.Box(cloth.transform, "Cantle", Local(new Vector3(0.32f, 0.14f, 0.07f)), Local(new Vector3(0f, SaddleY + 0.07f, 0.34f)), mat, Quaternion.Euler(22f, 0f, 0f));
             if (announce) LocalOrder?.Invoke(f, this, "claim");
             Debug.Log($"[HORSE] {f.name} claimed a horse at {transform.position}");
         }
@@ -265,7 +282,10 @@ namespace Gladiator.Combat
             if (Physics.Raycast(p + Vector3.up * 2f, Vector3.down, out var hit, 5f, Ragdoll.WorldMask, QueryTriggerInteraction.Ignore)) p.y = hit.point.y;
             transform.SetPositionAndRotation(p, Quaternion.LookRotation(fw) * Quaternion.Euler(0f, 180f, 0f));
             Speed = callSpeed;
-            if (Life != null) Life.Drive(Speed, dt);
+            if (rearing > 0f && Life != null) { rearing = Mathf.Max(0f, rearing - dt); Life.RiddenRear(RearCurve(rearing)); }
+            else if (Life != null) Life.Drive(Speed, dt);
+            ClothFollows();
+            RiderFollows();
             Driven?.Invoke(Speed, dt);
         }
 
@@ -379,9 +399,52 @@ namespace Gladiator.Combat
             return Physics.Raycast(p + Vector3.up * 1.4f, Vector3.down, out var hit, 3f, Ragdoll.WorldMask, QueryTriggerInteraction.Ignore) && hit.normal.y > 0.55f ? hit.point.y : own;
         }
 
+        // ------------------------------------------------------------------ rearing (F in the saddle), and the cloth with it
+        float rearing;
+        Transform riderRig; Vector3 rigPos; Quaternion rigRot;
+        /// <summary>Up on its hind legs (F in the saddle): a second and a half, the rider with it.</summary>
+        public bool Rearing => rearing > 0f;
+        public void RearUp()
+        {
+            if (Wagon || Rider == null || rearing > 0f || Life == null) return;
+            rearing = RearTime;
+            riderRig = null;
+            var rig = Rider.GetComponentInChildren<Gladiator.Character.HumanoidRig>();
+            if (rig != null && rig.transform != Rider.transform) { riderRig = rig.transform; rigPos = riderRig.localPosition; rigRot = riderRig.localRotation; }
+            Gladiator.Audio.AudioManager.Instance?.Play("horse_neigh", transform.position + Vector3.up * 1.5f, 1f, 0.05f);
+            Debug.Log("[HORSE] rears up under its rider");
+        }
+        const float RearTime = 1.6f;
+
+        /// <summary>How far up it is <paramref name="left"/> seconds before the end: quickly up, a moment there, down.</summary>
+        static float RearCurve(float left) { float t = RearTime - left; return t < 0.35f ? t / 0.35f : left < 0.5f ? left / 0.5f : 1f; }
+
+        /// <summary>The cloth on its back turns with the body as it rears (the poses bend the mesh, not the horse).</summary>
+        void ClothFollows()
+        {
+            if (cloth == null || Life == null) return;
+            var q = Life.RearTurn(Life.RearNow, out Vector3 pivot);
+            cloth.transform.localRotation = q;
+            cloth.transform.localPosition = pivot - q * pivot;
+        }
+
+        /// <summary>The rider tips back with it, about its hind hooves (his body only: the man stays where he is).</summary>
+        void RiderFollows()
+        {
+            if (riderRig == null || Rider == null) return;
+            if (rearing <= 0f) { riderRig.localPosition = rigPos; riderRig.localRotation = rigRot; riderRig = null; return; }
+            var q = Life.RearTurn(Life.RearNow, out Vector3 pivot);
+            Vector3 pw = transform.TransformPoint(pivot);
+            Quaternion qw = transform.rotation * q * Quaternion.Inverse(transform.rotation);
+            Vector3 basePos = Rider.transform.TransformPoint(rigPos);
+            riderRig.position = pw + qw * (basePos - pw);
+            riderRig.rotation = qw * (Rider.transform.rotation * rigRot);
+        }
+
         void LateUpdate()
         {
-            if (Rider == null) { SeatPassenger(); return; }
+            ClothFollows();
+            if (Rider == null) { if (riderRig != null) { rearing = 0f; riderRig = null; } SeatPassenger(); return; }
             if (Rider.Mounted != this) { Release(); return; }
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
@@ -392,7 +455,10 @@ namespace Gladiator.Combat
             float measured = d.magnitude / dt;
             if (measured > 30f) measured = Speed; // a jump of the rider (teleported): not a speed
             Speed = Mathf.Lerp(Speed, measured, 1f - Mathf.Exp(-8f * dt));
-            if (Life != null) Life.Drive(Speed, dt);
+            if (rearing > 0f && Life != null) { rearing = Mathf.Max(0f, rearing - dt); Life.RiddenRear(RearCurve(rearing)); }
+            else if (Life != null) Life.Drive(Speed, dt);
+            ClothFollows();
+            RiderFollows();
             Driven?.Invoke(Speed, dt);
             if (Speed > 5f) Trample();
         }
