@@ -32,7 +32,7 @@ namespace Gladiator.UI
         float t, menuT;
 
         System.Action onContinue, onCreate, onPrologue, onRoad, onOptions;
-        bool hasSave, confirmNew;
+        bool hasSave, confirmNew, confirmNew2;
 
         /// <summary>Puts the title up (once per run; never in the scripted tests unless asked with -titletest).
         /// <paramref name="onRoad"/> starts or continues chapter I (its save decides); <paramref name="onOptions"/>: OPCIONES.</summary>
@@ -133,9 +133,18 @@ namespace Gladiator.UI
                 }
                 Leave(onRoad);
             } });
-            // chapter II: once chapter I is over (or a Thebes game is saved)
-            if (Gladiator.Progression.ChapterSave.Opened >= 2 || Gladiator.Progression.ChapterSave.HasChapter2)
-                entries.Add(new Entry { Label = "CAPITULO II", Act = () => Leave(() => Gladiator.Arena.Thebes.Continue()) });
+            // chapter II, always: a new one from the wall, Pantites and his three below the rope (a game of it under way:
+            // the first press warns, the second starts it again; CONTINUAR goes on with it)
+            entries.Add(new Entry { Label = "CAPITULO II", Act = () =>
+            {
+                if (Gladiator.Progression.ChapterSave.HasChapter2 && !confirmNew2)
+                {
+                    confirmNew2 = true;
+                    help.text = "YA TIENES UNA PARTIDA EN TEBAS: PULSA OTRA VEZ PARA EMPEZAR DESDE LA MURALLA (O ELIGE CONTINUAR)";
+                    return;
+                }
+                Leave(() => Gladiator.Arena.Thebes.FromMenu());
+            } });
             entries.Add(new Entry { Label = "CONTINUAR", Act = () =>
             {
                 if (Gladiator.Progression.ChapterSave.HasChapter2) Leave(() => Gladiator.Arena.Thebes.Continue());
@@ -196,7 +205,7 @@ namespace Gladiator.UI
                 rows[i].color = on ? new Color(1f, 0.82f, 0.32f) : new Color(0.93f, 0.88f, 0.78f, 0.85f);
                 rows[i].fontSize = on ? 40 : 36;
             }
-            confirmNew = false;
+            confirmNew = false; confirmNew2 = false;
             help.text = GameInput.UsingGamepad ? "(CRUCETA) ELEGIR      (A) ACEPTAR" : "W / S  ELEGIR      ENTER  ACEPTAR";
         }
 

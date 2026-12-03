@@ -355,6 +355,8 @@ namespace Gladiator.UI
 
             var nearby = controller != null ? controller.NearbyWeapon : null;
             promptText.text = !string.IsNullOrEmpty(PromptOverride) ? PromptOverride
+                : controller != null && controller.NearbyVictim != null && player != null && player.IsAlive
+                ? (GameInput.UsingGamepad ? "(A) " : "[E] ") + "ABATIR    " + (GameInput.UsingGamepad ? "(A) " : "[E] ") + "MANTENIDO: EJECUTAR"
                 : nearby != null && player != null && player.IsAlive
                 ? (GameInput.UsingGamepad ? "(A) " : "[E] ") + "RECOGER " + nearby.Stats.Name.ToUpper()
                 : player != null && player.Hauling != null

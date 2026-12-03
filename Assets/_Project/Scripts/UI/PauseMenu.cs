@@ -157,18 +157,15 @@ namespace Gladiator.UI
                     {
                         var nsC = NetSession.Instance;
                         if (nsC != null && nsC.InGame) { note.text = "En linea: el anfitrion elige el capitulo en MULTIJUGADOR (la sala)."; return; }
-                        if (!Gladiator.Progression.ChapterSave.HasChapter2 && Gladiator.Progression.ChapterSave.Opened < 2) { note.text = Gladiator.Progression.ChapterSave.Chapter2Note; return; }
                         Close();
-                        Gladiator.Arena.Thebes.Continue();
+                        if (Gladiator.Progression.ChapterSave.HasChapter2) Gladiator.Arena.Thebes.Continue(); else Gladiator.Arena.Thebes.FromMenu();
                     });
                     if (Gladiator.Progression.ChapterSave.HasChapter2) Add("CAPITULO II: EMPEZAR DE NUEVO", () =>
                     {
                         var nsC = NetSession.Instance;
                         if (nsC != null && nsC.InGame) { note.text = "En linea: el anfitrion elige el capitulo en MULTIJUGADOR (la sala)."; return; }
-                        var old = Gladiator.Progression.ChapterSave.LoadChapter2();
-                        Gladiator.Progression.ChapterSave.ClearChapter2();
                         Close();
-                        Gladiator.Arena.Thebes.StartOffline(old != null ? old.Way : "cart");
+                        Gladiator.Arena.Thebes.FromMenu(); // from the wall, by the rope
                     });
                     {
                         // the level's points, one at a time, right here (the pad has no I key)

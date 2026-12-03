@@ -34,10 +34,12 @@ namespace Gladiator.Arena
         public static bool Night => Hour >= 20.5f || Hour < 5.5f;
         /// <summary>Going on from the save (else from the wall).</summary>
         public static bool Resume;
+        /// <summary>From the menu's "CAPITULO II": on the wall walk by the rope, Pantites and his three below it.</summary>
+        public static bool FromWall;
         public static ThebesDirector Director => ThebesDirector.Instance;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { Active = false; Day = 1; Hour = ArriveHour; Way = "cart"; Resume = false; Villager = false; }
+        static void ResetStatics() { Active = false; Day = 1; Hour = ArriveHour; Way = "cart"; Resume = false; Villager = false; FromWall = false; }
         /// <summary>The clothes over the wall, as the inventory calls them.</summary>
         public static string Cloth => Villager ? "ropa_aldeano" : "ropa_mercenario";
 
@@ -45,13 +47,14 @@ namespace Gladiator.Arena
         public static void SetClock(double c) { Day = (int)(c / 24.0); Hour = (float)(c - Day * 24.0); }
 
         /// <summary>Offline: chapter II from the wall (the way chosen), or from its save.</summary>
-        public static void StartOffline(string way, bool resume = false)
+        public static void StartOffline(string way, bool resume = false, bool fromWall = false)
         {
             Prologue.Active = false; Journey.Active = false; Chapter1.Active = false;
             Active = true;
             Way = System.Array.IndexOf(Ways, way) >= 0 ? way : "cart";
             Day = 1; Hour = ArriveHour;
             Resume = resume;
+            FromWall = fromWall && !resume;
             GameManager.Ensure().DayCycle.GoToArena(EncounterType.Waves);
         }
 
@@ -63,16 +66,30 @@ namespace Gladiator.Arena
             StartOffline(s != null ? s.Way : "cart", s != null);
         }
 
+        /// <summary>The menu's "CAPITULO II" (to try it out): a new chapter II from the wall walk, the rope about to go down
+        /// to Pantites and his three; mercenaries' clothes, and the mercenaries' dagger in the pack. A game of it saved is
+        /// wiped.</summary>
+        public static void FromMenu()
+        {
+            ChapterSave.ClearChapter2();
+            Villager = false;
+            Gladiator.Combat.Pack.Reset();
+            Gladiator.Combat.Pack.Receive(Gladiator.Combat.Pack.KeyOf(Gladiator.Combat.WeaponLibrary.Dagger));
+            Debug.Log("[TEB] chapter II from the menu: on the wall by the rope");
+            StartOffline("cart", false, true);
+        }
+
         public static Vector3 StartPos
         {
             get
             {
                 var M = ThebesCity.Marks;
+                if (FromWall && M.TryGetValue("rope", out var r)) return r;
                 if (Resume) { var s = ChapterSave.LoadChapter2(); if (s != null && s.Facts.Contains("tavern") && M.TryGetValue("tavern_in", out var t)) return t; }
                 return M.TryGetValue("arrive_" + Way, out var a) ? a : ThebesGen.At(652f, 196f, 0.2f);
             }
         }
-        public static Vector3 StartFacing => ThebesCity.Faces.TryGetValue("arrive_" + Way, out var f) ? f : Vector3.forward;
+        public static Vector3 StartFacing => FromWall ? Vector3.forward : ThebesCity.Faces.TryGetValue("arrive_" + Way, out var f) ? f : Vector3.forward;
 
         public static void Build(Transform parent)
         {
@@ -186,6 +203,8 @@ namespace Gladiator.Arena
 
         IEnumerator Opening()
         {
+            // from the menu: straight to the rope, on the wall walk
+            if (Thebes.FromWall && !Has("rope")) { yield return new WaitForSeconds(0.4f); if (!Has("rope") && !InScene) yield return RopeScene(); yield break; }
             yield return new WaitForSeconds(1.2f);
             if (Has("tavern"))
             {
@@ -366,12 +385,11 @@ namespace Gladiator.Arena
 
         void Tavern()
         {
-            if (!Has("rope") || Has("tavern") || !ThebesCity.InTavern(player.transform.position)) return;
-            // the four must be with him
-            int with = 0;
-            foreach (var f in watch.Group) if (f != null && (f.transform.position - player.transform.position).magnitude < 22f) with++;
-            if (with < watch.Group.Count) { if ((warnT -= Time.deltaTime) <= 0f) { warnT = 2f; hud?.ShowMessage("ESPERA A PANTITES Y A LOS SUYOS", 1.8f); } return; }
-            Act("tavern");
+            if (!Has("rope") || Has("tavern")) return;
+            // the mission is done when Pantites is in the tavern
+            var pan = watch.Group.Count > 0 ? watch.Group[0] : null;
+            if (pan != null && ThebesCity.InTavern(pan.transform.position)) { Act("tavern"); return; }
+            if (ThebesCity.InTavern(player.transform.position)) { if ((warnT -= Time.deltaTime) <= 0f) { warnT = 2f; hud?.ShowMessage("ESPERA A PANTITES Y A LOS SUYOS", 1.8f); } }
         }
 
         // ------------------------------------------------------------------ the scenes
@@ -462,6 +480,8 @@ namespace Gladiator.Arena
             InScene = false;
             Debug.Log("[TEB] the rope: the group is over the wall, following; chapter II begins");
         }
+        /// <summary>"MISION CUMPLIDA": Pantites reached the tavern.</summary>
+        public bool MissionDone { get; private set; }
         /// <summary>The "CAPITULO II: TEBAS" title has been shown (the tests).</summary>
         public bool ChapterTwoShown { get; private set; }
 
@@ -472,7 +492,6 @@ namespace Gladiator.Arena
             facts.Add("tavern");
             var pc = Freeze();
             yield return Fade(1f, 0.8f);
-            hud?.ShowBanner("LA TABERNA DE ISMENIAS", "DENTRO DE TEBAS, SIN QUE NADIE OS VEA", new Color(1f, 0.8f, 0.25f));
             watch.Mode = ThebesWatch.GroupMode.Tavern;
             watch.SeatGroup();
             Put(player, ThebesCity.Marks["tavern_in"] + Vector3.right * SlotOffset() * 1.2f);
@@ -480,7 +499,12 @@ namespace Gladiator.Arena
             watch.Calm();
             yield return new WaitForSeconds(1.2f);
             yield return Fade(0f, 0.8f);
-            hud?.HideBanner();
+            // in sight again: the mission done
+            hud?.ShowBanner("MISION CUMPLIDA", "PANTITES HA LLEGADO A LA TABERNA DE ISMENIAS SIN QUE OS VEA LA GUARDIA", new Color(1f, 0.8f, 0.25f));
+            bannerOff = Time.time + 4.5f;
+            Gladiator.Audio.AudioManager.Flat2D("horn_start", 0.25f);
+            MissionDone = true;
+            Debug.Log("[TEB] mission done: Pantites in the tavern");
             yield return Talk("ISMENIAS, EL TABERNERO", "PASAD, PASAD. NADIE OS HA VISTO ENTRAR... AQUI ESTAIS A SALVO: LOS PERSAS BEBEN MI VINO, PERO NO MIRAN DEBAJO DE MIS MESAS.");
             yield return Talk("PANTITES", "DOS DIAS, ESPARTANO. ANTES DE LA TERCERA NOCHE LOS PERSAS CIERRAN LA CIUDAD. CON ESA ROPA PUEDES ANDAR POR LAS CALLES DE DIA.");
             yield return Talk("PANTITES", "CUANDO ESTEMOS LISTOS, SALDREMOS POR LA PUERTA ELECTRA, AL SUR, CON LOS CARROS DEL ALBA. AHORA, A DORMIR.");
@@ -736,12 +760,88 @@ namespace Gladiator.Arena
         }
         bool walked;
 
+        /// <summary>"-ch2wall": chapter II as the menu starts it: on the wall walk by the rope, the four up it and the title;
+        /// a dagger in the pack; a sentry knocked out from behind (crouching, a tap of E) and another killed (E held),
+        /// nobody raising the alarm; Pantites in the tavern: the mission done.</summary>
+        IEnumerator WallRun()
+        {
+            var M = ThebesCity.Marks;
+            Log($"wall: from the menu={Thebes.FromWall}; the player {(pl.transform.position - M["rope"]).magnitude:0.0} m from the rope; dagger={Takedown.HasDagger(pl)} pack [{string.Join(", ", Pack.Items)}] wearing {Pack.Wearing}");
+            float t0 = Time.realtimeSinceStartup;
+            while (!D.ChapterTwoShown && Time.realtimeSinceStartup - t0 < 60f) yield return null;
+            yield return Wait(1f);
+            foreach (var c in FindObjectsByType<PlayerController>(FindObjectsSortMode.None)) c.enabled = false;
+            int with = 0; foreach (var f in Wt.Group) if (f != null && (f.transform.position - pl.transform.position).magnitude < 12f) with++;
+            Log($"wall: the rope thrown={D.Has("rope")} the title shown={D.ChapterTwoShown}; the player {(pl.transform.position - M["rope_foot"]).magnitude:0.0} m from the rope's foot; {with} of {Wt.Group.Count} with him ({Wt.Mode}); first of the four: {(Wt.Group.Count > 0 ? Wt.Group[0].DisplayName : "-")}");
+            cam.SnapToTarget();
+            yield return Shot("w1_capitulo2_desde_el_menu");
+            // the takedowns: on two sentries, from behind, crouching
+            Thebes.Hour = 23f;
+            int caught0 = D.Caught;
+            var sentries = Wt.Guards.FindAll(g => g.Sentry && g.F != null && g.F.IsAlive && !Wt.Guards.Exists(o => o != g && o.F != null && (o.Post - g.Post).magnitude < 35f && (o.Sentry || o.Path != null && System.Array.Exists(o.Path, q => (q - g.Post).magnitude < 35f)))); // alone: no other guard in sight of the deed
+            Log($"takedown: {sentries.Count} sentries");
+            for (int k = 0; k < 2 && k < sentries.Count; k++)
+            {
+                var g = sentries[k == 0 ? 0 : sentries.Count - 1];
+                bool kill = k == 1;
+                pl.SetCrouch(true);
+                ThebesDirector.Put(pl, g.F.transform.position - g.F.transform.forward * 15f); // out of his sight (7.5 m crouching at night)
+                yield return Wait(1.2f); // awake (near), back at his post
+                Vector3 fw = g.F.transform.forward; fw.y = 0f; fw.Normalize();
+                ThebesDirector.Put(pl, g.F.transform.position - fw * 1.3f);
+                pl.SetFacing(fw);
+                pl.SetCrouch(true);
+                yield return Wait(0.5f);
+                var who = Takedown.Target(pl);
+                var hud = FindAnyObjectByType<GameHUD>();
+                Log($"takedown {k}: behind {g.F.DisplayName} ({g.Id}) at {(g.F.transform.position - pl.transform.position).magnitude:0.0} m, crouching={pl.Crouching}: the target {(who != null ? who.DisplayName : "none")} (expected him); his doubt {g.Suspicion:0.00}");
+                FindAnyObjectByType<GameHUD>()?.HideBanner();
+                caught0 = D.Caught;
+                bool done = who == g.F && Takedown.Do(pl, who, kill);
+                yield return Wait(0.3f);
+                if (k == 0) { cam.SnapToTarget(); yield return Shot("w2_abatido"); }
+                yield return Wait(1.5f);
+                if (k == 1) { cam.SnapToTarget(); yield return Shot("w3_ejecutado"); }
+                Log($"takedown {k} ({(kill ? "held: execute" : "tap: knock out")}): done={done} knocked out={g.F.KnockedOut} alive={g.F.IsAlive} (expected {(kill ? "dead" : "out cold")}); roused={g.Roused}; found by the watch {D.Caught - caught0} (expected 0)");
+                // a standing man is not taken from behind; nor from the front
+                if (k == 0)
+                {
+                    pl.SetCrouch(false);
+                    yield return Wait(0.3f);
+                    Log($"takedown: standing up, the target {(Takedown.Target(pl) != null ? "someone" : "none")} (expected none)");
+                }
+                pl.SetCrouch(false);
+                yield return Wait(0.5f);
+            }
+            // nor without a dagger
+            {
+                var keep = new List<string>(Pack.Items);
+                Pack.Items.Clear();
+                Log($"takedown: without the dagger={!Takedown.HasDagger(pl)} (expected true)");
+                Pack.Items.AddRange(keep);
+            }
+            // the tavern: the player in first, the mission not done; Pantites in: done
+            Thebes.Hour = 23.5f;
+            ThebesDirector.Put(pl, M["tavern_in"]);
+            var pan = Wt.Group[0];
+            ThebesWatch.Place(pan, M["poterna_in"]);
+            yield return Wait(2f);
+            Log($"tavern: the player inside, Pantites at the postern: done={D.MissionDone} (expected False)");
+            ThebesWatch.Place(pan, M["tavern_in"] + Vector3.right * 1.5f);
+            for (float t = 0f; t < 10f && !D.MissionDone; t += 0.25f) yield return Wait(0.25f);
+            yield return Wait(0.6f);
+            yield return Shot("w4_mision_cumplida");
+            Log($"tavern: Pantites inside: mission done={D.MissionDone} the tavern={D.Has("tavern")} (expected True)");
+            for (float t = 0f; t < 40f && D.InScene; t += 0.5f) yield return Wait(0.5f);
+            Log($"tavern: after the scene day {Thebes.Day} {Journey.Clock(Thebes.Hour)}; saved={ChapterSave.HasChapter2}");
+        }
+
         IEnumerator Start()
         {
             yield return Wait(1.5f);
             ChapterSave.ClearTest();
             float t0 = Time.realtimeSinceStartup;
-            Thebes.StartOffline("cart");
+            if (Arg("-ch2wall")) Thebes.FromMenu(); else Thebes.StartOffline("cart");
             while (ThebesDirector.Instance == null && Time.realtimeSinceStartup - t0 < 90f) yield return null;
             yield return Wait(3f);
             var boot = FindAnyObjectByType<ArenaBootstrap>();
@@ -750,6 +850,7 @@ namespace Gladiator.Arena
             D = ThebesDirector.Instance; Wt = ThebesWatch.Instance;
             if (pl == null || cam == null || D == null) { Log("FAIL no player"); Application.Quit(1); yield break; }
             Log($"loaded in {Time.realtimeSinceStartup - t0:0.0} s; player at {pl.transform.position} ground {ThebesGen.HeightAt(pl.transform.position.x, pl.transform.position.z):0.00} grounded={pl.IsGrounded}; {ThebesCity.Houses} houses, {ThebesCity.Towers} towers, {ThebesLand.Trees} trees, {Wt.Guards.Count} guards; day {Thebes.Day} {Journey.Clock(Thebes.Hour)} night={Thebes.Night}");
+            if (Arg("-ch2wall")) { yield return WallRun(); Log("DONE"); Application.Quit(0); yield break; }
             yield return Wait(4f);
             Log($"after a while: at {pl.transform.position} grounded={pl.IsGrounded}; {Region()}");
             yield return Shot("01_llegada_carro");

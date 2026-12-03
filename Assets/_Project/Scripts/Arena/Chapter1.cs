@@ -1752,6 +1752,16 @@ namespace Gladiator.Arena
                 Down(sk.Persians); yield return Wait(1.5f);
                 Log($"main: the Persians down: fact skirm0_mercs={Q.Has("skirm0_mercs")}");
                 if (merc != null) { yield return TalkTo(merc); Pick("KLEANDROS"); yield return Wait(0.3f); Log($"main: back with Kleandros: disguise={Q.Has("disguise")} the quest done={Q.Done("mercs")}: {Chapter1Things.MenuText}"); Gladiator.UI.ChoiceMenu.Instance?.Close(); }
+                if (merc != null)
+                {
+                    // his dagger (the takedowns from behind)
+                    Chapter1Loot.Drachmas += 40;
+                    yield return TalkTo(merc); Pick("VENDES"); yield return Wait(0.3f);
+                    bool offered = Chapter1Things.MenuText.Contains("DAGA");
+                    Pick("DAGA"); yield return Wait(0.3f);
+                    Log($"main: Kleandros sells a dagger: offered={offered} bought={Takedown.HasDagger(pl)} pack [{string.Join(", ", Pack.Items)}]: {Chapter1Things.MenuText}");
+                    Gladiator.UI.ChoiceMenu.Instance?.Close();
+                }
             }
             else Log("main: FAIL no skirmish");
             // the naphtha and the river's grate

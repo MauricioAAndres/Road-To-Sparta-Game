@@ -749,6 +749,9 @@ namespace Gladiator.Arena
                     Debug.Log("[CH1] bought the mercenary's clothes");
                     TradeMerc(man, "AHI LA TIENES: CAPA GRIS Y TUNICA REMENDADA. CON ESO, NADIE TE MIRARA DOS VECES.");
                 } });
+            // the dagger: what a takedown from behind needs (crouching, E)
+            if (!Takedown.HasDagger(player))
+                opts.Add(new ChoiceMenu.Option { Label = "DAGA - " + DaggerPrice + " DRACMAS", OnChoose = () => TradeMerc(man, BuyDagger()) });
             opts.Add(new ChoiceMenu.Option { Label = "VENDAJE - 12 DRACMAS", OnChoose = () => TradeMerc(man, Buy("bandage", "VENDAJE", 12)) });
             opts.Add(new ChoiceMenu.Option { Label = "NADA MAS.", OnChoose = () => Converse(man, "COMO QUIERAS.") });
             ChoiceMenu.Ensure().Open(man.DisplayName.ToUpperInvariant() + "   (TIENES " + Chapter1Loot.Drachmas + " DRACMAS)", opts, () => Converse(man, "COMO QUIERAS."), said);
@@ -909,6 +912,21 @@ namespace Gladiator.Arena
             return id == "food" ? "BUEN PROVECHO. (RECUPERAS FUERZAS)" : id == "potion" || id == "bandage" ? "AQUI TIENES: " + label + ". (" + Supplies.PotionLabel + ", " + Supplies.BandageLabel + ")" : "AHI LO TIENES, A TUS PIES: " + label + ".";
         }
         public int Bought { get; private set; }
+
+        public const int DaggerPrice = 30;
+        /// <summary>The mercenaries' dagger, into the pack (or at the feet when it does not fit).</summary>
+        public string BuyDagger()
+        {
+            if (Chapter1Loot.Drachmas < DaggerPrice) return "SIN DRACMAS NO HAY DAGA, ESPARTANO. TE FALTAN " + (DaggerPrice - Chapter1Loot.Drachmas) + ".";
+            string key = Pack.KeyOf(WeaponLibrary.Dagger);
+            string why = Pack.CannotTake(key);
+            if (why != null) return "NO TE CABE EN LA MOCHILA (" + why + "). HAZ SITIO Y VUELVE.";
+            Pack.Receive(key);
+            Chapter1Loot.Drachmas -= DaggerPrice;
+            Bought++;
+            Debug.Log($"[CH1] bought the dagger for {DaggerPrice} drachmas (left {Chapter1Loot.Drachmas})");
+            return "UNA BUENA DAGA, CORTA Y SILENCIOSA. VA EN TU MOCHILA. AGACHADO (" + InputBindings.Short(GameAction.Crouch) + ") Y POR LA ESPALDA: [E] LOS DUERME, Y [E] MANTENIDO NO SE LEVANTAN MAS.";
+        }
 
         // ------------------------------------------------------------------ the conversation (a menu of things to say)
         Fighter talkWith;

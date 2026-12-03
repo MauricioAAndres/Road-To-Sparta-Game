@@ -345,8 +345,10 @@ namespace Gladiator.Combat
             fighter.SetCrouch(GameInput.CrouchHeld);
 
             bool hauling = fighter.Hauling != null;
-            NearbyWeapon = hauling ? null : Weapon.FindNearestGround(transform.position, Fighter.PickupRadius);
-            bool picked = NearbyWeapon != null && GameInput.InteractPressed && fighter.TryPickup(NearbyWeapon);
+            // crouching behind a foe, a dagger on you: E taps to knock him out, held to kill him
+            bool tookDown = Takedowns();
+            NearbyWeapon = hauling || tookDown ? null : Weapon.FindNearestGround(transform.position, Fighter.PickupRadius);
+            bool picked = tookDown || NearbyWeapon != null && GameInput.InteractPressed && fighter.TryPickup(NearbyWeapon);
             // a body on the shoulder: E puts it down
             if (hauling && GameInput.InteractPressed) { BodyCarry.Drop(fighter); picked = true; }
             // no weapon there: a fallen body to lift onto the shoulder
@@ -368,6 +370,35 @@ namespace Gladiator.Combat
         }
 
         /// <summary>On the croup: where he aims (the shoulder camera's look or the lock-on, the right stick, the mouse).</summary>
+        /// <summary>The foe a takedown can be done on now (the HUD's line), and the one E is being held on.</summary>
+        public Fighter NearbyVictim { get; private set; }
+        Fighter takeOn; float takeHeld;
+
+        /// <summary>E on a foe from behind: a tap knocks him out when let go, held long enough kills him. True while
+        /// E is about that (nothing else takes it).</summary>
+        bool Takedowns()
+        {
+            if (takeOn != null)
+            {
+                if (!Takedown.Victim(fighter, takeOn) || !Takedown.CanDo(fighter)) { takeOn = null; return false; }
+                if (GameInput.InteractHeld)
+                {
+                    takeHeld += Time.deltaTime;
+                    if (takeHeld >= Takedown.HoldToKill) { Takedown.Do(fighter, takeOn, true); takeOn = null; }
+                    return true;
+                }
+                Takedown.Do(fighter, takeOn, false);
+                takeOn = null;
+                return true;
+            }
+            NearbyVictim = Takedown.Target(fighter);
+            if (NearbyVictim != null && GameInput.InteractPressed) { takeOn = NearbyVictim; takeHeld = 0f; return true; }
+            return false;
+        }
+
+        /// <summary>Tests: the takedown as E would do it (a tap, or held).</summary>
+        public bool DebugTakedown(bool kill) { var t = Takedown.Target(fighter); return t != null && Takedown.Do(fighter, t, kill); }
+
         Vector3 PillionAim(Vector3 fwd, Vector3 right)
         {
             Vector3 face = Vector3.zero;

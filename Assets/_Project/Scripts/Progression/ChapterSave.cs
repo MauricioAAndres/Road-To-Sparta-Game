@@ -115,7 +115,7 @@ namespace Gladiator.Progression
         }
 
         /// <summary>The menus' line for chapter II.</summary>
-        public static string Chapter2Label => HasChapter2 ? "CAPITULO II: CONTINUAR" : Opened >= 2 ? "CAPITULO II: TEBAS" : "CAPITULO II  (TERMINA EL CAPITULO I)";
+        public static string Chapter2Label => HasChapter2 ? "CAPITULO II: CONTINUAR" : "CAPITULO II: TEBAS";
         public static string Chapter2Note => Opened >= 2 ? "Tebas: entra de noche con Pantites y sus hoplitas, y sal antes de la tercera noche."
                                                          : "Llega a las puertas de Tebas para terminar el capitulo I y abrir el capitulo II.";
     }

@@ -174,6 +174,7 @@ namespace Gladiator.Arena
                 if (f.gameObject.activeSelf != near) f.gameObject.SetActive(near);
                 if (!near) continue;
                 if (g.Roused) continue; // fighting: its own wits
+                if (f.KnockedOut) continue; // out cold where he fell (taken from behind)
                 Vector3 target, face;
                 if (g.Sentry)
                 {
@@ -230,6 +231,7 @@ namespace Gladiator.Arena
                 g.Suspicion = 0f; g.Looking = Vector3.zero;
                 if (g.F == null) continue;
                 if (!g.F.IsAlive) continue;
+                if (g.F.KnockedOut) g.F.WakeUp(0f);
                 g.Roused = false;
                 var ai = g.F.GetComponent<EnemyAI>(); if (ai != null) ai.enabled = false;
                 g.F.Health.Heal(g.F.Health.Max);
@@ -263,6 +265,7 @@ namespace Gladiator.Arena
             foreach (var g in Guards)
             {
                 if (g.F == null || !g.F.IsAlive || !g.F.gameObject.activeSelf || g.Roused) continue;
+                if (g.F.KnockedOut) { g.Suspicion = 0f; continue; } // out cold: sees nothing
                 Vector3 eye = g.F.transform.position + Vector3.up * 1.6f, fw = g.F.transform.forward;
                 bool seen = false;
                 foreach (var t in watched)
@@ -272,7 +275,7 @@ namespace Gladiator.Arena
                     float range = Range(t, night);
                     if (dist > range) continue;
                     float ang = Vector3.Angle(fw, new Vector3(d.x, 0f, d.z));
-                    bool heard = dist < (t.Crouching ? 1.4f : 2.6f);
+                    bool heard = dist < (t.Crouching ? 1.0f : 2.6f); // crouching, close behind him he still hears nothing (a takedown)
                     if (ang > 62f && !heard) continue;
                     if (!heard && Blocked(eye, tp, t)) continue;
                     seen = true;
