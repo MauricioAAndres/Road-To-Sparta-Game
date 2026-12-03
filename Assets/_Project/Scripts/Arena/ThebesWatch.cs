@@ -175,6 +175,7 @@ namespace Gladiator.Arena
                 if (!near) continue;
                 if (g.Roused) continue; // fighting: its own wits
                 if (f.KnockedOut) continue; // out cold where he fell (taken from behind)
+                if (Takedown.Helping(f)) continue; // going to wake a comrade knocked out
                 Vector3 target, face;
                 if (g.Sentry)
                 {
@@ -437,6 +438,10 @@ namespace Gladiator.Arena
             {
                 var f = w.F; if (f == null || !f.gameObject.activeSelf) continue;
                 if ((f.transform.position - me).sqrMagnitude > 150f * 150f) { f.Move(Vector3.zero); continue; }
+                // a cart coming: out of its way till it has passed
+                var tr = ThebesTraffic.Instance;
+                Vector3 dv = tr != null ? tr.Dodge(f) : Vector3.zero;
+                if (dv != Vector3.zero) { f.WalkMode = false; f.Move(dv); f.SetFacing(-dv); continue; }
                 if (w.Stall || w.Path.Length < 2) { f.Move(Vector3.zero); continue; }
                 if (w.Pause > 0f) { w.Pause -= dt; f.Move(Vector3.zero); continue; }
                 int next = Mathf.Clamp(Mathf.RoundToInt(w.At) + w.Dir, 0, w.Path.Length - 1);

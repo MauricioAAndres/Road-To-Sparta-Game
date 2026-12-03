@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Gladiator.Combat
@@ -17,6 +18,8 @@ namespace Gladiator.Combat
         public const float OutCold = 75f;
 
         public static int KnockedOut { get; private set; }
+        /// <summary>On his way to wake a comrade (his own walk is the waking's, not his patrol's).</summary>
+        public static bool Helping(Fighter f) => TakedownWake.Helpers.Contains(f);
         public static int Executed { get; private set; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -97,10 +100,143 @@ namespace Gladiator.Combat
                 bool down = f.KnockDown(dir, OutCold);
                 if (!down) return false;
                 KnockedOut++;
+                TakedownWake.Add(f); // his comrades may wake him
                 if (Audio.AudioManager.Instance != null) Audio.AudioManager.Instance.Play("pickup", by.transform.position, 0.7f, 0.05f, 0.5f);
                 Debug.Log($"[TAKEDOWN] {by.DisplayName} knocks {f.DisplayName} out cold from behind ({OutCold:0} s)");
             }
             return true;
         }
     }
+    /// <summary>
+    /// The men knocked out from behind are not left lying there: a comrade of theirs (the same side, his own wits, on his
+    /// feet) who sees one within <see cref="Sees"/> m goes to him, kneels and shakes him awake. Online the host's game
+    /// (it runs the foes).
+    /// </summary>
+    public class TakedownWake : MonoBehaviour
+    {
+        public const float Sees = 18f, Shake = 2.5f;
+
+        class Down { public Fighter F; public Fighter Helper; public bool HadWits; public float Kneel, LookT; }
+        readonly List<Down> down = new List<Down>();
+        static TakedownWake instance;
+        public static readonly HashSet<Fighter> Helpers = new HashSet<Fighter>();
+        public static int Woken { get; private set; }
+        public static string LastWoken { get; private set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() { instance = null; Helpers.Clear(); Woken = 0; LastWoken = null; }
+
+        public static void Add(Fighter f)
+        {
+            if (f == null) return;
+            if (instance == null) instance = new GameObject("TakedownWake").AddComponent<TakedownWake>();
+            foreach (var d in instance.down) if (d.F == f) return;
+            instance.down.Add(new Down { F = f, LookT = 1.5f });
+        }
+
+        /// <summary>Who is the nearest helper on the way to <paramref name="f"/> (null: nobody yet).</summary>
+        public static Fighter HelperOf(Fighter f)
+        {
+            if (instance == null) return null;
+            foreach (var d in instance.down) if (d.F == f) return d.Helper;
+            return null;
+        }
+
+        void OnDestroy() { if (instance == this) instance = null; foreach (var d in down) Let(d); }
+
+        static Vector3 Body(Fighter f) => f.Rag != null && f.Rag.Active ? f.Rag.Center : f.transform.position;
+
+        void Let(Down d)
+        {
+            var h = d.Helper;
+            d.Helper = null;
+            if (h == null) return;
+            Helpers.Remove(h);
+            if (h.IsAlive) { h.SetCrouch(false); h.Move(Vector3.zero); }
+            var ai = h.GetComponent<EnemyAI>();
+            if (ai != null && d.HadWits) ai.enabled = true;
+        }
+
+        static bool CanHelp(Fighter h, Fighter victim)
+        {
+            if (h == null || h == victim || !h.gameObject.activeInHierarchy || !h.IsAlive || h.KnockedOut || h.Ragdolled) return false;
+            if (h.TeamId != victim.TeamId || Helpers.Contains(h) || h.Mounted != null || h.Hauling != null || h.InActivity) return false;
+            if (h.GetComponent<EnemyAI>() == null || h.GetComponent<Gladiator.Net.RemoteFighter>() != null) return false;
+            return true;
+        }
+
+        void Update()
+        {
+            var ns = Gladiator.Net.NetSession.Instance;
+            if (ns != null && ns.Active && !ns.IsHost) return;
+            float dt = Time.deltaTime;
+            for (int i = down.Count - 1; i >= 0; i--)
+            {
+                var d = down[i];
+                var f = d.F;
+                // up by himself, dead, gone, or on someone's shoulder: nothing to do
+                if (f == null || !f.IsAlive || !f.KnockedOut || !f.gameObject.activeInHierarchy)
+                {
+                    Let(d); down.RemoveAt(i); continue;
+                }
+                if (f.HauledBy != null) { Let(d); continue; }
+                Vector3 body = Body(f);
+                if (d.Helper == null)
+                {
+                    if ((d.LookT -= dt) > 0f) continue;
+                    d.LookT = 0.5f;
+                    Fighter best = null; float bd = Sees;
+                    foreach (var h in Fighter.All)
+                    {
+                        if (!CanHelp(h, f)) continue;
+                        Vector3 to = body - h.transform.position; to.y = 0f;
+                        float m = to.magnitude;
+                        if (m >= bd) continue;
+                        // in plain sight of him (not through a wall)
+                        Vector3 eye = h.transform.position + Vector3.up * 1.6f;
+                        Vector3 tgt = body + Vector3.up * 0.3f;
+                        if (Physics.Linecast(eye, tgt, out var hit, Ragdoll.GroundMask, QueryTriggerInteraction.Ignore) && (hit.point - tgt).magnitude > 0.8f) continue;
+                        bd = m; best = h;
+                    }
+                    if (best == null) continue;
+                    d.Helper = best; d.Kneel = 0f;
+                    Helpers.Add(best);
+                    var ai = best.GetComponent<EnemyAI>();
+                    d.HadWits = ai != null && ai.enabled;
+                    if (ai != null) ai.enabled = false;
+                    Debug.Log($"[TAKEDOWN] {best.DisplayName} sees {f.DisplayName} lying there ({bd:0.0} m) and goes to wake him");
+                    continue;
+                }
+                var w = d.Helper;
+                if (!CanHelpStill(w)) { Let(d); continue; }
+                Vector3 go = body - w.transform.position; go.y = 0f;
+                if (go.magnitude > 1.3f)
+                {
+                    d.Kneel = 0f;
+                    w.SetCrouch(false);
+                    w.WalkMode = false;
+                    w.Move(go.normalized);
+                    w.SetFacing(go);
+                    continue;
+                }
+                w.Move(Vector3.zero);
+                w.SetFacing(go);
+                w.SetCrouch(true);
+                d.Kneel += dt;
+                if (d.Kneel < Shake) continue;
+                f.WakeUp(0.6f);
+                Woken++; LastWoken = f.DisplayName;
+                Debug.Log($"[TAKEDOWN] {w.DisplayName} wakes {f.DisplayName}");
+                var hud = FindAnyObjectByType<Gladiator.UI.GameHUD>();
+                var pcl = FindAnyObjectByType<PlayerController>(); var me = pcl != null ? pcl.GetComponent<Fighter>() : null;
+                if (hud != null && me != null && (me.transform.position - f.transform.position).magnitude < 45f)
+                    hud.ShowMessage(w.DisplayName.ToUpperInvariant() + " DESPIERTA A " + f.DisplayName.ToUpperInvariant(), 2.5f);
+                Let(d);
+                down.RemoveAt(i);
+            }
+        }
+
+        static bool CanHelpStill(Fighter h) => h != null && h.gameObject.activeInHierarchy && h.IsAlive && !h.KnockedOut && !h.Ragdolled && h.Mounted == null;
+    }
+
 }

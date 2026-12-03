@@ -155,6 +155,7 @@ namespace Gladiator.Arena
             p.Health.Unkillable = true;
             p.SetFacing(Thebes.StartFacing);
             watch = ThebesWatch.Attach(gameObject, p, GetComponent<ArenaBootstrap>());
+            ThebesTraffic.Attach(gameObject, p, this, watch); // the carts, the horses and the people of the streets (once in the tavern)
             watch.OnFound = (g, who) => { if (!InScene && !Leaving) { Net?.Send("TBSEEN", g.F.DisplayName); StartCoroutine(Reset("¡OS HAN DESCUBIERTO!", g.F.DisplayName.ToUpperInvariant() + " DA LA VOZ DE ALARMA", false)); } };
             ThebesMap.Attach(gameObject, h);
             // the inventory's MISION: the rope until it is thrown over the wall
@@ -767,6 +768,7 @@ namespace Gladiator.Arena
         {
             var M = ThebesCity.Marks;
             Log($"wall: from the menu={Thebes.FromWall}; the player {(pl.transform.position - M["rope"]).magnitude:0.0} m from the rope; dagger={Takedown.HasDagger(pl)} pack [{string.Join(", ", Pack.Items)}] wearing {Pack.Wearing}");
+            yield return Ms(2f); Log($"perf: at the start {msNow:0.0} ms a frame");
             float t0 = Time.realtimeSinceStartup;
             while (!D.ChapterTwoShown && Time.realtimeSinceStartup - t0 < 60f) yield return null;
             yield return Wait(1f);
@@ -834,7 +836,167 @@ namespace Gladiator.Arena
             Log($"tavern: Pantites inside: mission done={D.MissionDone} the tavern={D.Has("tavern")} (expected True)");
             for (float t = 0f; t < 40f && D.InScene; t += 0.5f) yield return Wait(0.5f);
             Log($"tavern: after the scene day {Thebes.Day} {Journey.Clock(Thebes.Hour)}; saved={ChapterSave.HasChapter2}");
+            yield return Ms(2f); Log($"perf: after the tavern (day {Thebes.Day} {Journey.Clock(Thebes.Hour)}) {msNow:0.0} ms a frame, the streets built={ThebesTraffic.Instance != null && ThebesTraffic.Instance.Ready}");
+            // a comrade wakes the one knocked out: the pair outside the Proitide gate
+            {
+                var a = Wt.Guards.Find(g => g.Id == "g_proitide0");
+                var b = Wt.Guards.Find(g => g.Id == "g_proitide1");
+                if (a != null && b != null && a.F.IsAlive && b.F.IsAlive)
+                {
+                    pl.SetCrouch(true);
+                    ThebesDirector.Put(pl, a.F.transform.position - a.Face * 15f);
+                    yield return Wait(1.2f);
+                    Vector3 fw = a.F.transform.forward; fw.y = 0f; fw.Normalize();
+                    ThebesDirector.Put(pl, a.F.transform.position - fw * 1.3f);
+                    pl.SetFacing(fw);
+                    yield return Wait(0.5f);
+                    int woken0 = TakedownWake.Woken;
+                    bool done = Takedown.Target(pl) == a.F && Takedown.Do(pl, a.F, false);
+                    // the player away (the helper would turn to him)
+                    pl.SetCrouch(false);
+                    ThebesDirector.Put(pl, M["tavern_in"]);
+                    Fighter helper = null;
+                    for (float t = 0f; t < 4f && (helper = TakedownWake.HelperOf(a.F)) == null; t += 0.25f) yield return Wait(0.25f);
+                    for (float t = 0f; t < 20f && TakedownWake.Woken == woken0; t += 0.25f) yield return Wait(0.25f);
+                    Log($"wake: {a.F.DisplayName} knocked out={done}; {(helper != null ? helper.DisplayName + " (" + (helper == b.F ? "his pair" : "another") + ")" : "nobody")} went to him; woken={TakedownWake.Woken > woken0} (expected True), on his feet={!a.F.KnockedOut && a.F.IsAlive}; the helper back to his wits={(helper != null && !Takedown.Helping(helper))}");
+                }
+                else Log("wake: FAIL no pair at the Proitide gate");
+            }
+            yield return Traffic();
         }
+
+        /// <summary>The streets after the tavern: the horses, the carts by the gates and the stops, the people walking,
+        /// one of them stepping out of a cart's way.</summary>
+        IEnumerator Traffic()
+        {
+            var T = ThebesTraffic.Instance;
+            if (T == null) { Log("traffic: FAIL no traffic"); yield break; }
+            for (float t = 0f; t < 30f && (!T.Ready || T.Carts.Count == 0); t += 0.5f) yield return Wait(0.5f);
+            Thebes.Hour = 10f;
+            yield return Wait(2f);
+            var M = ThebesCity.Marks;
+            Log($"traffic: the plan {T.OpenCells} cells with room; horses {T.Horses.Count}, {T.ByTheTavern} by the tavern (expected 4); carts {T.Carts.Count} (expected 4); walkers {T.Walkers.Count}; A* searches {T.Searches}; day={!Thebes.Night}");
+            // each cart: in and out by gates (its ends outside the wall), by every stop, through no house
+            var half = new Vector3(0.7f, 0.6f, 0.7f);
+            foreach (var c in T.Carts)
+            {
+                Vector3 a = c.Path[0], b = c.Path[c.Path.Count - 1];
+                int hit = 0, samples = 0;
+                for (int i = 1; i < c.Path.Count; i++)
+                {
+                    float len = (c.Path[i] - c.Path[i - 1]).magnitude;
+                    for (float s = 0f; s < len; s += 1f)
+                    {
+                        Vector3 p = Vector3.Lerp(c.Path[i - 1], c.Path[i], s / len);
+                        float h = ThebesGen.HeightAt(p.x, p.z);
+                        samples++;
+                        if (Physics.CheckBox(new Vector3(p.x, h + 1.4f, p.z), half, Quaternion.identity, Ragdoll.GroundMask & ~(1 << 2), QueryTriggerInteraction.Ignore))
+                        {
+                            bool own = false;
+                            foreach (var col in Physics.OverlapBox(new Vector3(p.x, h + 1.4f, p.z), half, Quaternion.identity, Ragdoll.GroundMask, QueryTriggerInteraction.Ignore))
+                                if (col.transform.root.name.StartsWith("Cart_") || col.transform.root.name == "ThebesHorses") own = true;
+                            if (!own) { hit++; if (hit <= 3) foreach (var col in Physics.OverlapBox(new Vector3(p.x, h + 1.4f, p.z), half, Quaternion.identity, Ragdoll.GroundMask, QueryTriggerInteraction.Ignore)) Log($"traffic: {c.Name} touches {col.transform.parent?.name}/{col.name} at plan ({ThebesGen.PX(p.x):0},{ThebesGen.PY(p.z):0}) {ThebesDirector.Region(p)}"); }
+                        }
+                    }
+                }
+                Log($"traffic: {c.Name}: {c.Length:0} m, round {c.Cycle / 60f:0} min; starts outside the wall={ThebesGen.CityDepth(ThebesGen.PX(a.x), ThebesGen.PY(a.z)) < 0f} ends outside={ThebesGen.CityDepth(ThebesGen.PX(b.x), ThebesGen.PY(b.z)) < 0f}; stops [{string.Join(" > ", c.StopNames)}]; through something solid at {hit} of {samples} metres (expected 0)");
+            }
+            // the horses by the tavern
+            {
+                Vector3 door = M["tavern_door"];
+                cam.enabled = false;
+                cam.transform.position = door + new Vector3(-3f, 5f, 9f);
+                cam.transform.rotation = Quaternion.LookRotation(door + new Vector3(8f, 0f, -3f) - cam.transform.position);
+                yield return Wait(1f);
+                yield return Shot("w5_caballos_taberna");
+                cam.enabled = true;
+            }
+            // a cart on its way: a picture, and a man put before its horses steps aside
+            ThebesTraffic.Cart moving = null;
+            for (float t = 0f; t < 120f && moving == null && T.Carts.Count > 0; t += 0.5f)
+            {
+                foreach (var c in T.Carts) if (c.Root != null && c.Root.gameObject.activeSelf && c.Speed > 1f && ThebesGen.InCity(c.Root.position)) { moving = c; break; }
+                if (moving == null)
+                {
+                    // near the next cart (they are shown near the player)
+                    var c0 = T.Carts[(int)(t * 2f) % T.Carts.Count];
+                    ThebesDirector.Put(pl, ThebesTraffic.Where(c0) + Vector3.up * 0.2f + Vector3.right * 6f);
+                    yield return Wait(0.5f);
+                }
+            }
+            if (moving == null) { Log("traffic: FAIL no cart moving in the city"); yield break; }
+            Vector3 cp = moving.Root.position, cf = moving.Root.forward;
+            ThebesDirector.Put(pl, cp - Vector3.Cross(Vector3.up, cf) * 7f + Vector3.up * 0.3f);
+            yield return Wait(0.5f);
+            cam.enabled = false;
+            cam.transform.position = moving.Root.position + cf * 12f + Vector3.up * 4f + Vector3.Cross(Vector3.up, cf) * 5f;
+            cam.transform.rotation = Quaternion.LookRotation(moving.Root.position + Vector3.up - cam.transform.position);
+            yield return Wait(0.6f);
+            yield return Shot("w6_carro_en_la_calle");
+            cam.enabled = true;
+            Log($"traffic: {moving.Name} moving at {moving.Speed:0.0} m/s in {ThebesDirectorRegion(moving.Root.position)}");
+            ThebesTraffic.Walker wk = T.Walkers.Find(x => x.F != null && x.F.gameObject.activeSelf);
+            if (wk != null)
+            {
+                Vector3 fw = moving.Root.forward; fw.y = 0f; fw.Normalize();
+                ThebesWatch.Place(wk.F, moving.Root.position + fw * 7f);
+                Vector3 side = Vector3.Cross(Vector3.up, fw);
+                float s0 = moving.Speed;
+                int stops0 = moving.Stops;
+                yield return Wait(0.3f);
+                float across0 = Mathf.Abs(Vector3.Dot(wk.F.transform.position - moving.Root.position, side));
+                yield return Wait(2.5f);
+                Vector3 to = wk.F.transform.position - moving.Root.position;
+                float across = Mathf.Abs(Vector3.Dot(to, side));
+                yield return Wait(4f);
+                Log($"traffic: {wk.F.DisplayName} put before the horses ({across0:0.0} m off its line): after 2.5 s {across:0.0} m off (expected > 2); the cart at {moving.Speed:0.0} m/s again (was {s0:0.0}), stopped {moving.Stops - stops0} times");
+            }
+            // the people walking: how many moved in 15 s
+            var was = new Dictionary<Fighter, Vector3>();
+            ThebesDirector.Put(pl, ThebesGen.At(745f, 790f, 0.3f));
+            yield return Wait(1f);
+            foreach (var w in T.Walkers) if (w.F != null && w.F.gameObject.activeSelf) was[w.F] = w.F.transform.position;
+            yield return Wait(15f);
+            int moved = 0, near = 0;
+            foreach (var kv in was) { if ((kv.Value - pl.transform.position).magnitude < 150f) near++; if ((kv.Key.transform.position - kv.Value).magnitude > 3f) moved++; }
+            Log($"traffic: walkers out {was.Count}, within 150 m {near}, moved more than 3 m in 15 s: {moved}; folk in all {Wt.Folk.Count}; dodges so far {T.Dodges}; the longest walker search {T.WalkSearchMs:0.0} ms");
+            cam.enabled = false;
+            cam.transform.position = ThebesGen.At(700f, 760f, 16f);
+            cam.transform.rotation = Quaternion.LookRotation(ThebesGen.At(745f, 810f, 0f) - cam.transform.position);
+            yield return Wait(0.8f);
+            yield return Shot("w7_gente_agora");
+            cam.enabled = true;
+            // what the streets cost a frame
+            {
+                yield return Ms(2f); float all = msNow;
+                T.enabled = false; yield return Ms(2f); float noT = msNow; T.enabled = true;
+                foreach (var w in T.Walkers) if (w.F != null) w.F.gameObject.SetActive(false);
+                T.enabled = false; yield return Ms(2f); float noW = msNow; T.enabled = true;
+                foreach (var c in T.Carts) if (c.Root != null) c.Root.gameObject.SetActive(false);
+                T.enabled = false; yield return Ms(2f); float noC = msNow; T.enabled = true;
+                foreach (var h in T.Horses) if (h != null) h.gameObject.SetActive(false);
+                yield return Ms(2f); float noH = msNow;
+                foreach (var h in T.Horses) if (h != null) h.gameObject.SetActive(true);
+                Wt.enabled = false; yield return Ms(2f); float noWt = msNow; Wt.enabled = true;
+                Log($"perf: all {all:0.0} ms a frame; the traffic script off {noT:0.0}; and the walkers hidden {noW:0.0}; and the carts {noC:0.0}; horses hidden {noH:0.0}; the watch off {noWt:0.0}");
+                {
+                    float h0 = Thebes.Hour;
+                    Thebes.Hour = 23.5f; yield return Ms(2f); float night = msNow; Thebes.Hour = h0;
+                    var others = new List<GameObject>();
+                    foreach (var f in FindObjectsByType<Fighter>(FindObjectsSortMode.None)) if (f != pl && f.gameObject.activeSelf) { others.Add(f.gameObject); f.gameObject.SetActive(false); }
+                    yield return Ms(2f); float alone = msNow;
+                    foreach (var o in others) if (o != null) o.SetActive(true);
+                    ThebesDirector.Put(pl, M["tavern_in"]); yield return Ms(2f); float inside = msNow;
+                    ThebesDirector.Put(pl, ThebesGen.At(745f, 790f, 0.3f));
+                    Log($"perf: at night {night:0.0} ms; without the {others.Count} other fighters {alone:0.0}; in the tavern {inside:0.0}");
+                }
+                if (Arg("-ch2perf2")) yield return Perf();
+            }
+            // the carts at their stops for a while (the log)
+            foreach (var c in T.Carts) Log($"traffic: {c.Name} now at {(c.Where != "" ? c.Where : "on its way")} ({ThebesDirectorRegion(ThebesTraffic.Where(c))})");
+        }
+
+        static string ThebesDirectorRegion(Vector3 p) => ThebesDirector.Region(p);
 
         IEnumerator Start()
         {

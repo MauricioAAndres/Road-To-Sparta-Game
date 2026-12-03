@@ -16,6 +16,26 @@ namespace Gladiator.Arena
     public static class ThebesCity
     {
         public static Transform Root { get; private set; }
+        /// <summary>A gate of the city's wall: its two leaves (on their hinges) and what bars the way while shut.</summary>
+        public class GateRig
+        {
+            public string Id; public BoxCollider Col; public float Open;
+            public readonly List<Transform> Hinges = new List<Transform>();
+            public readonly List<Quaternion> Shut = new List<Quaternion>(), Opened = new List<Quaternion>();
+        }
+        public static readonly Dictionary<string, GateRig> Gates = new Dictionary<string, GateRig>();
+
+        /// <summary>The gates swing open (or shut) a little more: <paramref name="secs"/> 0 at once.</summary>
+        public static void SwingGates(bool open, float secs, float dt)
+        {
+            foreach (var r in Gates.Values)
+            {
+                float to = open ? 1f : 0f;
+                r.Open = secs <= 0f ? to : Mathf.MoveTowards(r.Open, to, dt / secs);
+                for (int i = 0; i < r.Hinges.Count; i++) if (r.Hinges[i] != null) r.Hinges[i].rotation = Quaternion.Slerp(r.Shut[i], r.Opened[i], Mathf.SmoothStep(0f, 1f, r.Open));
+                if (r.Col != null) r.Col.enabled = r.Open < 0.5f;
+            }
+        }
         static Transform cols, models;
         public static readonly Dictionary<string, Vector3> Marks = new Dictionary<string, Vector3>();
         public static readonly Dictionary<string, Vector3> Faces = new Dictionary<string, Vector3>();
@@ -37,6 +57,7 @@ namespace Gladiator.Arena
         {
             float t0 = Time.realtimeSinceStartup;
             Marks.Clear(); Faces.Clear(); Lights.Clear(); chunks.Clear();
+            Gates.Clear();
             Houses = 0; Towers = 0;
             rng = new System.Random(1702);
             var go = new GameObject("ThebesCity"); go.transform.SetParent(parent, false); Root = go.transform;
@@ -709,15 +730,32 @@ namespace Gladiator.Arena
             Vector3 lm = mid; lm.y = (arch + top) * 0.5f;
             Solid(k.Stone, lm, new Vector3(thick + 0.6f, top - arch, g.Width + 0.4f), yaw, J(WallStone));
             Box(k.Stone, mid + Vector3.up * (arch + 0.3f) + inward * (thick * 0.5f + 0.1f), new Vector3(0.4f, 0.6f, g.Width + 1.2f), yaw, J(Marble));
-            foreach (float s in new[] { -1f, 1f }) Box(k.Wood, mid + dir * s * g.Width * 0.25f + Vector3.up * (gy + 3.2f), new Vector3(0.45f, 6.4f, g.Width * 0.5f - 0.04f), yaw, J(Door));
-            Col(mid + Vector3.up * (gy + 3.2f), new Vector3(0.6f, 6.4f, g.Width), yaw);
-            for (int i = 0; i < 5; i++) Box(k.Iron, mid + Vector3.up * (gy + 0.8f + i * 1.3f) + inward * 0.26f, new Vector3(0.08f, 0.14f, g.Width - 0.2f), yaw, Iron);
+            // the leaves, each on its hinge (they swing open inwards by day once the city has its carts going), the bar across
+            var rig = new GateRig { Id = g.Id, Col = Col(mid + Vector3.up * (gy + 3.2f), new Vector3(0.6f, 6.4f, g.Width), yaw) };
+            var wood = PS2Materials.Get("gate_leaf", PS2Textures.Wood, Door);
+            var iron = PS2Materials.Get("metal_dark", PS2Textures.Metal, new Color(0.45f, 0.45f, 0.5f));
+            foreach (float s in new[] { -1f, 1f })
+            {
+                var hinge = new GameObject("GateLeaf_" + g.Id).transform;
+                hinge.SetParent(Root, false);
+                hinge.SetPositionAndRotation(mid + dir * s * (g.Width * 0.5f) + Vector3.up * (gy + 3.2f), Quaternion.Euler(0f, yaw, 0f));
+                float lw = g.Width * 0.5f - 0.04f;
+                PS2Spawn.Box(hinge, "Leaf", new Vector3(0.45f, 6.4f, lw), new Vector3(0f, 0f, -s * lw * 0.5f), wood);
+                Vector3 inLocal = hinge.InverseTransformDirection(inward);
+                for (int i = 0; i < 5; i++) PS2Spawn.Box(hinge, "Band", new Vector3(0.08f, 0.14f, lw - 0.1f), new Vector3(inLocal.x * 0.26f, -2.4f + i * 1.3f, -s * lw * 0.5f), iron);
+                rig.Hinges.Add(hinge);
+                rig.Shut.Add(hinge.rotation);
+                // open: the leaf (from the hinge to the middle) turned to lie along the inside of the wall
+                float ang = Vector3.SignedAngle(-s * dir, inward, Vector3.up) * 0.92f;
+                rig.Opened.Add(Quaternion.Euler(0f, ang, 0f) * hinge.rotation);
+            }
+            Gates[g.Id] = rig;
             // the guards, and where one is let out (the inside, before the leaves)
             Mark("g_" + g.Id + "0", c.x - inward.x * 6f + dir.x * 3f, c.y + inward.z * 6f - dir.z * 3f, 0.1f, -inward);
             Mark("g_" + g.Id + "1", c.x - inward.x * 6f - dir.x * 3f, c.y + inward.z * 6f + dir.z * 3f, 0.1f, -inward);
             Mark("g_" + g.Id + "_in0", c.x + inward.x * 7f + dir.x * 3.5f, c.y - inward.z * 7f - dir.z * 3.5f, 0.1f, inward);
             Mark(g.Id + "_in", c.x + inward.x * 10f, c.y - inward.z * 10f, 0.2f, -inward);
-            Brazier(c.x - inward.x * 4f, c.y + inward.z * 4f);
+            Brazier(c.x - inward.x * 4f + dir.x * 4f, c.y + inward.z * 4f - dir.z * 4f); // to one side: the carts come through the middle
         }
 
         // ------------------------------------------------------------------ the city's heart

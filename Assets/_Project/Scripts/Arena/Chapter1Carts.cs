@@ -220,11 +220,11 @@ namespace Gladiator.Arena
         }
 
         /// <summary>The bench's height over the ground and where it is along the wagon (from its root), the wheels' size.</summary>
-        const float BenchY = 1.38f, BenchZ = -0.58f, WheelR = 0.52f;
+        public const float BenchY = 1.38f, BenchZ = -0.58f, WheelR = 0.52f;
 
         /// <summary>A cart and its horse(s) in the shafts: the cart behind, the horses in front (the root faces where it
         /// goes, +z, and stands on the ground at the cart's middle).</summary>
-        static Transform Rig(string name, int horses, Color coat, List<AnimalLife> lives, List<Transform> wheels = null)
+        public static Transform Rig(string name, int horses, Color coat, List<AnimalLife> lives, List<Transform> wheels = null)
         {
             var root = new GameObject(name).transform;
             BuildWagon(root, horses, wheels);
@@ -311,7 +311,7 @@ namespace Gladiator.Arena
         }
 
         /// <summary>Boxes that stand in the way: the wagon's body and each horse.</summary>
-        static Collider[] Solid(Transform root, int horses)
+        public static Collider[] Solid(Transform root, int horses)
         {
             var list = new List<Collider>();
             BoxCollider Box(string n, Vector3 c, Vector3 s)
