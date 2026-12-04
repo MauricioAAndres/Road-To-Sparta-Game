@@ -13,7 +13,7 @@ namespace Gladiator.Arena
     /// the armourer, the carpenter, the baths, the barracks, the jail, the temple of Artemis, the Cadmea on its hill and the
     /// temple of Apollo outside. All in boxes and gables (merged by kind and by part of the city, one collider each piece).
     /// </summary>
-    public static class ThebesCity
+    public static partial class ThebesCity
     {
         public static Transform Root { get; private set; }
         /// <summary>A gate of the city's wall: its two leaves (on their hinges) and what bars the way while shut.</summary>
@@ -761,28 +761,6 @@ namespace Gladiator.Arena
         }
 
         // ------------------------------------------------------------------ the city's heart
-        static void Agora()
-        {
-            var lot = ThebesGen.LotOf("agora");
-            Pave(lot.C.x - lot.Half.x, lot.C.y - lot.Half.y, lot.C.x + lot.Half.x, lot.C.y + lot.Half.y, new Color(0.8f, 0.76f, 0.68f), 0.12f);
-            Stoa(lot.C.x, lot.C.y - lot.Half.y + 6f, 180f, 150f, 9f);  // the north side, looking south
-            Stoa(lot.C.x - lot.Half.x + 6f, lot.C.y + 10f, 90f, 90f, 9f); // the west side, looking east
-            // the statue in the middle, on its pedestal; a fountain; benches; plane trees
-            float X = lot.C.x, Y = lot.C.y, y = G(X, Y);
-            Solid(k.Stone, W(X, y + 1.1f, Y), new Vector3(3.2f, 2.2f, 3.2f), 0f, J(Marble));
-            Box(k.Stone, W(X, y + 2.3f, Y), new Vector3(3.6f, 0.3f, 3.6f), 0f, J(Marble));
-            Model("statue_athena", X, Y, 4.2f, 180f, null, y + 2.45f);
-            float fx = X + 40f, fy = Y + 30f, f0 = G(fx, fy);
-            Solid(k.Stone, W(fx, f0 + 0.45f, fy), new Vector3(7f, 0.9f, 7f), 0f, J(WallStone * 1.05f));
-            var water = ThebesLand.WaterMat();
-            var bw = new MeshBuilder(); bw.AddBox(W(fx, f0 + 0.86f, fy), new Vector3(6.2f, 0.04f, 6.2f), Quaternion.identity, new Color(0.3f, 0f, 0f, 1f));
-            PS2Spawn.Mesh(Root, "Fountain", bw.Build("teb_fountain"), Vector3.zero, water);
-            Box(k.Stone, W(fx, f0 + 1.6f, fy), new Vector3(0.7f, 1.6f, 0.7f), 0f, J(Marble));
-            for (int i = 0; i < 6; i++) { float bx = X - 60f + i * 22f, by = Y + 50f; Solid(k.Stone, W(bx, G(bx, by) + 0.25f, by), new Vector3(2.6f, 0.5f, 0.7f), 0f, J(Marble * 0.95f)); }
-            ThebesLand.Tree("oak_tree", X - 70f, Y + 40f, 9f); ThebesLand.Tree("oak_tree", X + 70f, Y + 45f, 9.5f); ThebesLand.Tree("oak_tree", X - 20f, Y + 60f, 8.5f);
-            Model("greek_altar", X - 30f, Y - 20f, 1.2f, 0f);
-            Mark("agora", X, Y + 8f);
-        }
 
         static void Market()
         {

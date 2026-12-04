@@ -448,14 +448,18 @@ namespace Gladiator.Arena
                 int many = r.Width >= 7f ? 3 : 1;
                 for (int i = 0; i < many; i++) { var pts = new Vector3[r.Pts.Length]; for (int k = 0; k < pts.Length; k++) pts[k] = P(r.Pts[k].x + (i - 1) * 1.6f, r.Pts[k].y); One(pts, false); }
             }
-            var ag = ThebesGen.LotOf("agora");
-            for (int i = 0; i < 8; i++)
+            // the agora's people walk its aisles (between the stalls, not through them)
+            for (int wi = 0; wi < ThebesCity.AgoraWalks.Count; wi++)
             {
-                var pts = new Vector3[4];
-                for (int k = 0; k < 4; k++) pts[k] = P(ag.C.x + (float)(rng.NextDouble() * 2 - 1) * ag.Half.x * 0.8f, ag.C.y + (float)(rng.NextDouble() * 2 - 1) * ag.Half.y * 0.6f);
+                var wpath = ThebesCity.AgoraWalks[wi];
+                var pts = new Vector3[wpath.Length];
+                for (int k = 0; k < pts.Length; k++) pts[k] = P(wpath[k].x, wpath[k].y);
                 One(pts, false);
+                if (wi < 4) One(pts, false); // the busiest aisles: two at a time
             }
             for (int i = 0; i < 14; i += 2) if (ThebesCity.Marks.TryGetValue("stall" + i, out var s)) One(new[] { s }, true);
+            // a keeper behind every other stall of the agora's
+            for (int i = 0; i < ThebesCity.AgoraStalls; i += 2) if (ThebesCity.Marks.TryGetValue("astall" + i, out var s)) One(new[] { s }, true);
         }
 
         void WalkFolk(float dt)

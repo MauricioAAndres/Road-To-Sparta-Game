@@ -897,6 +897,7 @@ namespace Gladiator.Arena
                 else Log("wake: FAIL no pair at the Proitide gate");
             }
             yield return Traffic();
+            yield return AgoraTest();
             yield return Alarm();
         }
 
@@ -963,6 +964,36 @@ namespace Gladiator.Arena
             return Vector3.Angle(a, Vector3.down).ToString("0");
         }
 
+
+        IEnumerator AgoraTest()
+        {
+            // the aisles the people walk: clear of anything solid?
+            int pts = 0, blocked = 0;
+            foreach (var w in ThebesCity.AgoraWalks)
+                for (int s = 0; s + 1 < w.Length; s++)
+                {
+                    float len = (w[s + 1] - w[s]).magnitude;
+                    for (float t = 0f; t <= len; t += 1f)
+                    {
+                        Vector2 p = Vector2.Lerp(w[s], w[s + 1], len > 0f ? t / len : 0f);
+                        Vector3 at = ThebesGen.At(p.x, p.y, 0f);
+                        pts++;
+                        if (Physics.CheckCapsule(at + Vector3.up * 0.6f, at + Vector3.up * 1.6f, 0.35f, Ragdoll.GroundMask, QueryTriggerInteraction.Ignore)) { blocked++; if (blocked <= 5) Log($"agora: an aisle blocked at plan ({p.x:0.0},{p.y:0.0})"); }
+                    }
+                }
+            int keepers = 0; foreach (var kv in ThebesCity.Marks) if (kv.Key.StartsWith("astall")) keepers++;
+            Log($"agora: {ThebesCity.AgoraStalls} stalls (expected 51), {ThebesCity.AgoraWalks.Count} aisles walked, {blocked} of {pts} points blocked (expected 0); bema={ThebesCity.Marks.ContainsKey("bema")} krene={ThebesCity.Marks.ContainsKey("krene")}");
+            cam.enabled = false;
+            var shots = new[] { (new Vector2(700f, 800f), new Vector2(680f, 772f), "w12_agora_puestos"), (new Vector2(752f, 800f), new Vector2(786f, 772f), "w13_agora_templo"), (new Vector2(745f, 830f), new Vector2(771f, 856f), "w14_agora_fuente"), (new Vector2(735f, 900f), new Vector2(730f, 805f), "w15_agora_entera"), (new Vector2(705f, 838f), new Vector2(668f, 860f), "w16_agora_bouleuterion"), (new Vector2(770f, 836f), new Vector2(740f, 866f), "w17_agora_stoa_sur"), (new Vector2(732f, 760f), new Vector2(760f, 739f), "w18_agora_tiendas_stoa") };
+            foreach (var (from, to, name) in shots)
+            {
+                Vector3 a = ThebesGen.At(from.x, from.y, name == "w15_agora_entera" ? 38f : 7f), b = ThebesGen.At(to.x, to.y, 1.2f);
+                cam.transform.position = a; cam.transform.rotation = Quaternion.LookRotation(b - a);
+                yield return Wait(0.8f);
+                yield return Shot(name);
+            }
+            cam.enabled = true;
+        }
         IEnumerator Alarm()
         {
             var A = ThebesAlarm.Instance;
