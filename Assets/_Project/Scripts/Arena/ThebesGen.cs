@@ -44,8 +44,29 @@ namespace Gladiator.Arena
         };
         public static Gate GateOf(string id) { foreach (var g in Gates) if (g.Id == id) return g; return null; }
 
-        public class Line { public string Id; public float Width; public Vector2[] Pts; public bool Paved; }
+        /// <summary>A road or street; in the city its rank: 0 a main street (the gates, the agora), 1 a street through the blocks, 2 an alley.</summary>
+        public class Line { public string Id; public float Width; public Vector2[] Pts; public bool Paved; public int Rank; }
         static Vector2[] V(params float[] a) { var r = new Vector2[a.Length / 2]; for (int i = 0; i < r.Length; i++) r[i] = new Vector2(a[i * 2], a[i * 2 + 1]); return r; }
+
+        /// <summary>The street that runs round inside the walls, <paramref name="inset"/> metres in (a closed loop).</summary>
+        static Vector2[] Ring(float inset)
+        {
+            int n = CityWall.Length;
+            var r = new Vector2[n + 1];
+            Vector2 In(Vector2 a, Vector2 b)
+            {
+                Vector2 d = (b - a).normalized, nrm = new Vector2(-d.y, d.x), mid = (a + b) * 0.5f;
+                return Inside(CityWall, mid.x + nrm.x, mid.y + nrm.y) ? nrm : -nrm;
+            }
+            for (int i = 0; i < n; i++)
+            {
+                Vector2 p = CityWall[i], a = In(CityWall[(i + n - 1) % n], p), b = In(p, CityWall[(i + 1) % n]);
+                Vector2 bis = (a + b).normalized;
+                r[i] = p + bis * (inset / Mathf.Max(0.3f, Vector2.Dot(bis, a)));
+            }
+            r[n] = r[0];
+            return r;
+        }
 
         /// <summary>The waters: the river through the frontier wall's grate to the sea, the Ismenos joining it, Dirce's stream.</summary>
         public static readonly Line[] Rivers =
@@ -65,18 +86,50 @@ namespace Gladiator.Arena
             new Line { Id = "farm", Width = 4f, Pts = V(703,205, 600,222, 470,238, 345,240) },
             new Line { Id = "hermes", Width = 3.5f, Pts = V(694,318, 600,330, 505,336) },
             new Line { Id = "coast", Width = 4f, Pts = V(704,170, 860,168, 1000,175, 1060,240, 1130,320, 1195,392) },
-            // the city
+            // the city: the main streets (gates, agora, market), then the streets that cut the blocks, then the alleys (4 m)
             new Line { Id = "s_main", Width = 9f, Paved = true, Pts = V(745,552, 742,640, 738,700, 732,740) },
             new Line { Id = "s_cadmea", Width = 7f, Paved = true, Pts = V(700,872, 692,930, 672,985) },
             new Line { Id = "s_electra", Width = 7f, Paved = true, Pts = V(800,872, 838,940, 845,1020, 820,1110, 790,1150, 748,1166) },
             new Line { Id = "s_west", Width = 7f, Paved = true, Pts = V(352,860, 450,856, 540,840, 630,812) },
             new Line { Id = "s_east", Width = 7f, Paved = true, Pts = V(830,808, 920,820, 1040,834, 1144,842) },
-            new Line { Id = "s_tavern", Width = 4f, Paved = true, Pts = V(1028,590, 1000,606, 970,612, 953,614) },
-            new Line { Id = "s_north", Width = 5f, Paved = true, Pts = V(745,566, 830,572, 900,575, 1000,585, 1030,590) },
-            new Line { Id = "s_temple", Width = 4.5f, Paved = true, Pts = V(742,600, 640,604, 560,616, 505,640) },
-            new Line { Id = "s_barracks", Width = 5f, Paved = true, Pts = V(540,840, 520,780, 470,770) },
-            new Line { Id = "s_noble", Width = 5f, Paved = true, Pts = V(900,822, 940,900, 980,980, 1010,1060) },
-            new Line { Id = "s_popular", Width = 4.5f, Paved = true, Pts = V(1000,585, 1010,660, 1040,740, 1050,834) },
+            new Line { Id = "s_north", Width = 6f, Paved = true, Pts = V(745,566, 830,572, 900,575, 1000,585, 1030,590) },
+            new Line { Id = "s_agora_n", Width = 6f, Paved = true, Pts = V(622,729, 920,729, 1036,734) },
+            new Line { Id = "s_agora_w", Width = 6f, Paved = true, Pts = V(625,726, 625,884) },
+            new Line { Id = "s_agora_s", Width = 6f, Paved = true, Pts = V(622,881, 920,881) },
+            new Line { Id = "s_agora_e", Width = 6f, Paved = true, Pts = V(917,726, 917,884) },
+            // the streets
+            new Line { Id = "s_ring", Width = 5f, Paved = true, Rank = 1, Pts = Ring(7f) },
+            new Line { Id = "s_mid", Width = 6f, Paved = true, Rank = 1, Pts = V(362,664, 546,664, 742,664, 900,664, 1010,662) },
+            new Line { Id = "s_tavern", Width = 4f, Paved = true, Rank = 1, Pts = V(1028,590, 1000,606, 970,612, 953,614) },
+            new Line { Id = "s_temple", Width = 4.5f, Paved = true, Rank = 1, Pts = V(742,600, 640,604, 560,616, 505,640) },
+            new Line { Id = "s_barracks", Width = 5f, Paved = true, Rank = 1, Pts = V(540,840, 520,780, 470,770) },
+            new Line { Id = "s_noble", Width = 5f, Paved = true, Rank = 1, Pts = V(900,822, 940,900, 980,980, 1010,1060) },
+            new Line { Id = "s_popular", Width = 4.5f, Paved = true, Rank = 1, Pts = V(1000,585, 1010,660, 1040,740, 1050,834) },
+            new Line { Id = "s_armorer", Width = 5f, Paved = true, Rank = 1, Pts = V(546,664, 546,752, 546,842) },
+            new Line { Id = "s_barracks_s", Width = 5f, Paved = true, Rank = 1, Pts = V(362,786, 546,786) },
+            new Line { Id = "s_armorer_e", Width = 5f, Paved = true, Rank = 1, Pts = V(665,603, 665,729) },
+            new Line { Id = "s_armorer_s", Width = 5f, Paved = true, Rank = 1, Pts = V(546,752, 625,752) },
+            new Line { Id = "s_carpenter", Width = 5f, Paved = true, Rank = 1, Pts = V(362,950, 520,950, 686,950) },
+            new Line { Id = "s_jail_e", Width = 5f, Paved = true, Rank = 1, Pts = V(520,850, 520,950, 520,982) },
+            new Line { Id = "s_jail_s", Width = 5f, Paved = true, Rank = 1, Pts = V(440,878, 440,950, 440,1104) },
+            new Line { Id = "s_tavern_w", Width = 5f, Paved = true, Rank = 1, Pts = V(842,572, 842,664, 842,729) },
+            new Line { Id = "s_baths_e", Width = 5f, Paved = true, Rank = 1, Pts = V(960,822, 960,890, 960,966, 960,1035, 960,1128, 960,1162) },
+            new Line { Id = "s_baths_s", Width = 5f, Paved = true, Rank = 1, Pts = V(843,966, 960,966, 1128,966) },
+            new Line { Id = "s_noble_mid", Width = 5f, Paved = true, Rank = 1, Pts = V(846,1035, 960,1035, 1065,1035, 1122,1035) },
+            new Line { Id = "s_noble_s", Width = 5f, Paved = true, Rank = 1, Pts = V(828,1130, 960,1130, 1032,1130) },
+            new Line { Id = "s_atagino_n", Width = 5f, Paved = true, Rank = 1, Pts = V(1065,838, 1065,890, 1065,966, 1065,1035) },
+            new Line { Id = "s_baths_n", Width = 5f, Paved = true, Rank = 1, Pts = V(920,890, 1065,890, 1136,890) },
+            // the alleys
+            new Line { Id = "a_north", Width = 4f, Paved = true, Rank = 2, Pts = V(745,698, 842,698, 917,698, 1025,700, 1114,700) },
+            new Line { Id = "a_popular", Width = 4f, Paved = true, Rank = 2, Pts = V(965,772, 1043,772, 1121,772) },
+            new Line { Id = "a_popular_e", Width = 4f, Paved = true, Rank = 2, Pts = V(1075,612, 1075,700, 1075,772, 1075,838) },
+            new Line { Id = "a_popular_w", Width = 4f, Paved = true, Rank = 2, Pts = V(966,590, 966,664, 966,729) },
+            new Line { Id = "a_north_w", Width = 4f, Paved = true, Rank = 2, Pts = V(792,569, 792,664) },
+            new Line { Id = "a_carpenter", Width = 4f, Paved = true, Rank = 2, Pts = V(663,881, 663,950) },
+            new Line { Id = "a_southwest", Width = 4f, Paved = true, Rank = 2, Pts = V(366,1030, 440,1030) },
+            new Line { Id = "a_temple_w", Width = 4f, Paved = true, Rank = 2, Pts = V(410,596, 410,664) },
+            new Line { Id = "a_noble", Width = 4f, Paved = true, Rank = 2, Pts = V(1100,966, 1100,1035) },
+            new Line { Id = "a_baths", Width = 4f, Paved = true, Rank = 2, Pts = V(843,1080, 960,1080) },
         };
 
         /// <summary>The ground the houses keep off: name, centre, half size (a box on the plan).</summary>

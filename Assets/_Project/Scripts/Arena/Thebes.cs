@@ -903,6 +903,57 @@ namespace Gladiator.Arena
         /// <summary>The law of the city: the guards at the crossings (none in the people's quarter), a home walked into, a
         /// civilian struck (the guards come in three waves; lost by running 100 m), again (lost by beating them all), and
         /// beaten by a guard: 4 hours in the jail.</summary>
+        /// <summary>"-ch2top": Thebes from straight above at noon (an orthographic picture of the walls and all inside),
+        /// and where its places are in the picture (for the names written over it).</summary>
+        IEnumerator TopView()
+        {
+            ThebesDirector.Hold = true;
+            Thebes.Hour = 12f; DayNightCycle.ForcedHour = 12f;
+            { var hd = FindAnyObjectByType<GameHUD>(); if (hd != null) hd.gameObject.SetActive(false); }
+            yield return Wait(2f);
+            bool fog = RenderSettings.fog; RenderSettings.fog = false;
+            float shadow = QualitySettings.shadowDistance; QualitySettings.shadowDistance = 1200f;
+            const float X0 = 330f, X1 = 1170f, Y0 = 530f, Y1 = 1190f;
+            int W = 4200, H = Mathf.RoundToInt(W * (Y1 - Y0) / (X1 - X0));
+            var go = new GameObject("TopCam");
+            var c = go.AddComponent<Camera>();
+            c.orthographic = true;
+            c.orthographicSize = (Y1 - Y0) * 0.5f;
+            c.aspect = (X1 - X0) / (Y1 - Y0);
+            c.nearClipPlane = 1f; c.farClipPlane = 1500f;
+            c.clearFlags = CameraClearFlags.SolidColor; c.backgroundColor = new Color(0.55f, 0.6f, 0.5f);
+            go.transform.position = ThebesGen.Flat((X0 + X1) * 0.5f, (Y0 + Y1) * 0.5f) + Vector3.up * 600f;
+            go.transform.rotation = Quaternion.Euler(90f, 0f, 0f); // north up
+            var rt = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
+            c.targetTexture = rt;
+            yield return Wait(0.5f);
+            c.Render();
+            var prev = RenderTexture.active; RenderTexture.active = rt;
+            var tex = new Texture2D(W, H, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, W, H), 0, 0); tex.Apply();
+            RenderTexture.active = prev;
+            string dir = System.IO.Path.GetDirectoryName(Application.dataPath);
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, "autotest_ch2_tebas_desde_arriba.png"), tex.EncodeToPNG());
+            // the names and where they go (pixels from the top left)
+            var sb = new System.Text.StringBuilder();
+            void L(string kind, string text, Vector3 w)
+            {
+                Vector3 s = c.WorldToScreenPoint(w);
+                sb.AppendLine(kind + "|" + text + "|" + Mathf.RoundToInt(s.x * W / c.pixelWidth) + "|" + Mathf.RoundToInt(H - s.y * H / c.pixelHeight));
+            }
+            foreach (var l in ThebesGen.Lots) L("lot", l.Name, ThebesGen.At(l.C.x, l.C.y));
+            foreach (var g in ThebesGen.Gates) L("gate", g.Name, ThebesGen.At(g.At.x, g.At.y));
+            L("quarter", "BARRIO POPULAR", ThebesGen.At(1040f, 735f));
+            L("quarter", "BARRIO NOBLE", ThebesGen.At(1000f, 1060f));
+            if (ThebesAlarm.CornerGuardsOn) foreach (var x in ThebesAlarm.FindCrossings()) L("guard", "2 GUARDIAS", ThebesGen.At(x.x, x.y));
+            foreach (var h in ThebesCity.Homes) if (h.Floor == 0 && h.Door != null) L("home", h.Lot.Large ? "L" : "S", h.Door.Center);
+            foreach (var r in ThebesGen.Roads) if (r.Paved) { var m = r.Pts[r.Pts.Length / 2]; L("street", r.Id, ThebesGen.At(m.x, m.y)); }
+            System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "autotest_ch2_tebas_desde_arriba.txt"), sb.ToString());
+            Log($"top: {W}x{H} px, plan X {X0}-{X1}, Y {Y0}-{Y1} ({(X1 - X0) / W:0.000} m a pixel); {sb.ToString().Split('\n').Length - 1} names");
+            c.targetTexture = null; Destroy(rt); Destroy(go); Destroy(tex);
+            RenderSettings.fog = fog; QualitySettings.shadowDistance = shadow;
+        }
+
         /// <summary>The left arm's angle from straight down (about 90: held out, a T).</summary>
         string Arm()
         {
@@ -980,7 +1031,7 @@ namespace Gladiator.Arena
                 var civ = Civ(spot);
                 if (civ != null) { ThebesWatch.Place(civ, pl.transform.position + pl.transform.forward * 1.4f); yield return Wait(0.3f); civ.ReceiveHit(pl, 12f, AttackType.Light, pl.transform.forward); }
                 yield return Wait(1f);
-                var guard = A.CornerGuards.Find(g => g.F != null && g.F.IsAlive && !g.F.KnockedOut)?.F;
+                var guard = A.CornerGuards.Find(g => g.F != null && g.F.IsAlive && !g.F.KnockedOut)?.F ?? Wt.Guards.Find(g => g.F != null && g.F.IsAlive && !g.F.KnockedOut)?.F;
                 double c0 = Thebes.Clock; int j0 = D.Jailed;
                 Log($"arm: before the blows {Arm()}");
                 // blow after blow, as in a fight, till he is down
@@ -1211,6 +1262,7 @@ namespace Gladiator.Arena
             yield return Shot("01_llegada_carro");
             foreach (var c in FindObjectsByType<PlayerController>(FindObjectsSortMode.None)) c.enabled = false;
             if (Arg("-ch2perf")) { yield return Perf(); Log("DONE"); Application.Quit(0); yield break; }
+            if (Arg("-ch2top")) { yield return TopView(); Log("DONE"); Application.Quit(0); yield break; }
             if (Arg("-ch2map")) { ThebesMap.Force = true; yield return Wait(1.5f); yield return Shot("mapa"); ThebesMap.Force = false; yield return Wait(0.5f); Log("DONE"); Application.Quit(0); yield break; }
             var M = ThebesCity.Marks;
             // the pictures, by day

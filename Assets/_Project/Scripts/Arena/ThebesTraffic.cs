@@ -84,7 +84,7 @@ namespace Gladiator.Arena
                     }
                 }
             }
-            foreach (var r in ThebesGen.Roads) { byte v = r.Paved ? (byte)2 : (byte)1; Stroke(r.Pts, r.Width * 0.5f + 1.2f, k => { if (roads[k] < v) roads[k] = v; }); }
+            foreach (var r in ThebesGen.Roads) { byte v = r.Paved && r.Rank < 2 ? (byte)2 : (byte)1; Stroke(r.Pts, r.Width * 0.5f + 1.2f, k => { if (roads[k] < v) roads[k] = v; }); }
             foreach (var r in ThebesGen.Rivers) Stroke(r.Pts, r.Width * 0.5f + 3f, k => wet[k] = true);
             yield return null;
             var clock = System.Diagnostics.Stopwatch.StartNew();

@@ -45,16 +45,18 @@ namespace Gladiator.Arena
         }
 
         // ------------------------------------------------------------------ the guards at the crossings
+        /// <summary>The guards at the crossings of the main streets: off while the streets are laid out anew.</summary>
+        public static bool CornerGuardsOn = false;
         public readonly List<ThebesWatch.Guard> CornerGuards = new List<ThebesWatch.Guard>();
         public readonly List<Vector3> Crossings = new List<Vector3>();
         bool cornersMade;
 
-        /// <summary>Where the city's paved streets meet (plan points), but in the people's quarter and by the gates.</summary>
+        /// <summary>Where the city's main streets meet (plan points), but in the people's quarter and by the gates.</summary>
         public static List<Vector2> FindCrossings()
         {
             var raw = new List<Vector2>();
             var paved = new List<ThebesGen.Line>();
-            foreach (var r in ThebesGen.Roads) if (r.Paved) paved.Add(r);
+            foreach (var r in ThebesGen.Roads) if (r.Paved && r.Rank == 0) paved.Add(r);
             foreach (var a in paved)
                 foreach (var e in new[] { a.Pts[0], a.Pts[a.Pts.Length - 1] })
                     foreach (var b in paved)
@@ -461,7 +463,7 @@ namespace Gladiator.Arena
             float dt = Time.deltaTime;
             var n = Net;
             if (n != hooked) { if (hooked != null) hooked.GameMessage -= OnNet; hooked = n; if (n != null) n.GameMessage += OnNet; }
-            if (!cornersMade && D.Has("tavern")) MakeCorners();
+            if (!cornersMade && CornerGuardsOn && D.Has("tavern")) MakeCorners();
             if (n == null || n.IsHost) Hunt(dt);
             Leave(dt);
             if (n != null) Raise(dt);

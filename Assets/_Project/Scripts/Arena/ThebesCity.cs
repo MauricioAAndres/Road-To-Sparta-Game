@@ -1093,12 +1093,113 @@ namespace Gladiator.Arena
             return c;
         }
 
+        // the ground the houses already stand on (world x/z centre, yaw, half width, half depth)
+        struct Foot { public Vector2 C; public float Yaw, Hw, Hd; }
+        static readonly List<Foot> feet = new List<Foot>();
+
+        static Vector2 Ax(float yaw) { float a = yaw * Mathf.Deg2Rad; return new Vector2(Mathf.Cos(a), -Mathf.Sin(a)); }
+        static Vector2 Fw(float yaw) { float a = yaw * Mathf.Deg2Rad; return new Vector2(Mathf.Sin(a), Mathf.Cos(a)); }
+
+        /// <summary>A house of this size here: clear of the others, the streets, the walls and the places?</summary>
+        static bool Free(float X, float Y, float yaw, float hw, float hd, float roadPad)
+        {
+            var c = new Vector2(X - 800f, 700f - Y);
+            Vector2 u = Ax(yaw), f = Fw(yaw);
+            foreach (var o in feet)
+            {
+                Vector2 d = o.C - c;
+                if (d.sqrMagnitude > (hw + hd + o.Hw + o.Hd + 2f) * (hw + hd + o.Hw + o.Hd + 2f)) continue;
+                Vector2 ou = Ax(o.Yaw), of = Fw(o.Yaw);
+                bool apart = false;
+                foreach (var axis in new[] { u, f, ou, of })
+                {
+                    float ra = hw * Mathf.Abs(Vector2.Dot(u, axis)) + hd * Mathf.Abs(Vector2.Dot(f, axis));
+                    float rb = o.Hw * Mathf.Abs(Vector2.Dot(ou, axis)) + o.Hd * Mathf.Abs(Vector2.Dot(of, axis));
+                    if (Mathf.Abs(Vector2.Dot(d, axis)) > ra + rb + 1.1f) { apart = true; break; }
+                }
+                if (!apart) return false;
+            }
+            for (int i = -1; i <= 1; i++)
+                for (int j = -1; j <= 1; j++)
+                {
+                    Vector2 p = c + u * (hw * i) + f * (hd * j);
+                    float PX = p.x + 800f, PY = 700f - p.y;
+                    if (ThebesGen.CityDepth(PX, PY) < 8.5f) return false;
+                    if (ThebesGen.InLot(PX, PY, 3f, out _)) return false;
+                    if (ThebesGen.RoadDist(PX, PY, out _) < roadPad) return false;
+                }
+            return true;
+        }
+
+        static void Take(float X, float Y, float yaw, float hw, float hd) => feet.Add(new Foot { C = new Vector2(X - 800f, 700f - Y), Yaw = yaw, Hw = hw, Hd = hd });
+
+        static Kind KindAt(float X, float Y) => ThebesGen.Inside(ThebesGen.Noble, X, Y) ? Kind.Noble : ThebesGen.Inside(ThebesGen.Popular, X, Y) ? Kind.Small : Kind.Common;
+
+        static void Size(Kind kind, out float w, out float d, out float h)
+        {
+            if (kind == Kind.Noble) { w = R(19f, 24f); d = R(17f, 22f); h = R(5f, 6f); }
+            else if (kind == Kind.Small) { w = R(6.4f, 8.6f); d = R(6f, 8f); h = R(3.4f, 4.4f); }
+            else { w = R(9f, 13.4f); d = R(8f, 11.6f); h = R(4.2f, 6.2f); }
+        }
+
         static void Quarters()
         {
-            // the nobles' (wide), the people's (packed), the rest (between)
+            feet.Clear();
+            // first the houses that front the streets (the main ones first), their doors on the street
+            for (int rank = 0; rank <= 2; rank++)
+                foreach (var r in ThebesGen.Roads)
+                    if (r.Paved && r.Rank == rank) Frontage(r);
+            // then the backs of the blocks: the nobles' (wide), the people's (packed), the rest (between)
             Fill(Kind.Noble, 31f);
             Fill(Kind.Small, 11f);
             Fill(Kind.Common, 17f);
+            feet.Clear();
+        }
+
+        /// <summary>A row of houses down each side of a street, side by side, facing it.</summary>
+        static void Frontage(ThebesGen.Line r)
+        {
+            float half = r.Width * 0.5f;
+            for (int s = 0; s + 1 < r.Pts.Length; s++)
+            {
+                Vector2 a = r.Pts[s], b = r.Pts[s + 1];
+                float len = (b - a).magnitude;
+                if (len < 6f) continue;
+                Vector2 dir = (b - a) / len, side0 = new Vector2(-dir.y, dir.x);
+                foreach (float sg in new[] { -1f, 1f })
+                {
+                    Vector2 side = side0 * sg;
+                    // the way the house looks: back to the street (plan to world: y turns)
+                    Vector2 fw = new Vector2(-side.x, side.y);
+                    float yaw = Mathf.Atan2(fw.x, fw.y) * Mathf.Rad2Deg;
+                    float snapped = Mathf.Round(yaw / 90f) * 90f;
+                    bool square = Mathf.Abs(Mathf.DeltaAngle(yaw, snapped)) < 4f;
+                    if (square) yaw = snapped;
+                    for (float t = 3f; t < len - 3f;)
+                    {
+                        Vector2 p0 = a + dir * t + side * (half + 6f);
+                        if (ThebesGen.Hash(p0.x, p0.y, 21) < 0.07f) { t += 6f; continue; } // a gap: a yard, a passage
+                        Kind kind = KindAt(p0.x, p0.y);
+                        Size(kind, out float w, out float d, out float h);
+                        float back = kind == Kind.Noble ? 1.6f : kind == Kind.Small ? 0.7f : 1.1f;
+                        // a home you walk into: on the middling streets, square to them
+                        bool home = kind == Kind.Common && square && homeLots.Count < MaxHomes && ThebesGen.Hash(p0.x, p0.y, 15) < 0.14f;
+                        if (home) { w = 10.6f; d = 10.2f; back = 3.2f; }
+                        Vector2 c = a + dir * (t + w * 0.5f) + side * (half + back + d * 0.5f);
+                        if (t + w > len + 2f) break;
+                        float hd = home ? d * 0.5f + 1.6f : d * 0.5f;
+                        if (!Free(c.x, c.y, yaw, w * 0.5f, hd, 0.4f)) { t += 2f; continue; }
+                        if (home && Home(Chunk(c.x, c.y), c.x, c.y, yaw, w, d)) Take(c.x, c.y, yaw, w * 0.5f + 0.6f, hd);
+                        else
+                        {
+                            if (home) { Size(kind, out w, out d, out h); c = a + dir * (t + w * 0.5f) + side * (half + 1.1f + d * 0.5f); if (!Free(c.x, c.y, yaw, w * 0.5f, d * 0.5f, 0.4f)) { t += 2f; continue; } }
+                            House(Chunk(c.x, c.y), c.x, c.y, yaw, w, d, h, kind);
+                            Take(c.x, c.y, yaw, w * 0.5f, d * 0.5f);
+                        }
+                        t += w + (kind == Kind.Noble ? R(2f, 4f) : kind == Kind.Small ? R(0.3f, 1.2f) : R(0.8f, 2.4f));
+                    }
+                }
+            }
         }
 
         static void Fill(Kind kind, float step)
@@ -1109,16 +1210,10 @@ namespace Gladiator.Arena
                     float jx = X + (ThebesGen.Hash(X, Y, 11) - 0.5f) * 2.4f, jy = Y + (ThebesGen.Hash(X, Y, 12) - 0.5f) * 2.4f;
                     bool pop = ThebesGen.Inside(ThebesGen.Popular, jx, jy), nob = ThebesGen.Inside(ThebesGen.Noble, jx, jy);
                     if (kind == Kind.Noble ? !nob : kind == Kind.Small ? !pop : (pop || nob)) continue;
-                    float w, d, h;
-                    if (kind == Kind.Noble) { w = R(19f, 24f); d = R(17f, 22f); h = R(5f, 6f); }
-                    else if (kind == Kind.Small) { w = R(6.4f, 8.6f); d = R(6f, 8f); h = R(3.4f, 4.4f); }
-                    else { w = R(9f, 13.4f); d = R(8f, 11.6f); h = R(4.2f, 6.2f); }
+                    Size(kind, out float w, out float d, out float h);
                     if (ThebesGen.Hash(X, Y, 13) < (kind == Kind.Small ? 0.06f : 0.1f)) continue; // a gap: a yard, a garden
-                    float reach = Mathf.Max(w, d) * 0.5f;
-                    if (ThebesGen.CityDepth(jx, jy) < reach + 9f) continue;
-                    if (ThebesGen.InLot(jx, jy, reach + 3f, out _)) continue;
-                    if (ThebesGen.RoadDist(jx, jy, out var road) < reach + 1.6f) continue;
                     // the door looks to the nearest street (or a random side)
+                    ThebesGen.RoadDist(jx, jy, out var road);
                     float yaw = 90f * Mathf.FloorToInt(ThebesGen.Hash(X, Y, 14) * 4f);
                     if (road != null)
                     {
@@ -1126,9 +1221,9 @@ namespace Gladiator.Arena
                         Vector2 at = PointAt(road.Pts, along), to = at - new Vector2(jx, jy);
                         if (to.magnitude < 40f) { Vector3 wd = new Vector3(to.x, 0f, -to.y); yaw = Mathf.Round(Mathf.Atan2(wd.x, wd.z) * Mathf.Rad2Deg / 90f) * 90f; }
                     }
-                    // one in a few of the middling houses on a street: a home you walk into
-                    if (kind == Kind.Common && road != null && ThebesGen.Hash(X, Y, 15) < 0.16f && ThebesGen.RoadDist(jx, jy, out _) > reach + 2.6f && Home(Chunk(jx, jy), jx, jy, yaw, w, d)) continue;
+                    if (!Free(jx, jy, yaw, w * 0.5f, d * 0.5f, 1.2f)) continue;
                     House(Chunk(jx, jy), jx, jy, yaw, w, d, h, kind);
+                    Take(jx, jy, yaw, w * 0.5f, d * 0.5f);
                 }
         }
 

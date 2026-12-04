@@ -439,9 +439,12 @@ namespace Gladiator.Arena
                 Folk.Add(f);
                 n++;
             }
+            int wk = 0;
             foreach (var r in ThebesGen.Roads)
             {
                 if (!r.Paved) continue;
+                // the alleys and every other street: no one walks them end to end
+                if (r.Rank == 2 || (r.Rank == 1 && (wk++ % 2) == 1)) continue;
                 int many = r.Width >= 7f ? 3 : 1;
                 for (int i = 0; i < many; i++) { var pts = new Vector3[r.Pts.Length]; for (int k = 0; k < pts.Length; k++) pts[k] = P(r.Pts[k].x + (i - 1) * 1.6f, r.Pts[k].y); One(pts, false); }
             }

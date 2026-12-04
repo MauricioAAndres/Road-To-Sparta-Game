@@ -145,8 +145,8 @@ namespace Gladiator.Arena
                     Vector2 dir = (nq - oq).normalized, side = new Vector2(-dir.y, dir.x);
                     float half = r.Width * 0.5f;
                     Vector2 L = q + side * half, M = q, Rr = q - side * half;
-                    Color edge = r.Paved ? new Color(0.62f, 0.58f, 0.5f) : new Color(0.56f, 0.47f, 0.34f);
-                    Color mid = r.Paved ? new Color(0.74f, 0.7f, 0.62f) : new Color(0.66f, 0.56f, 0.4f);
+                    Color edge = !r.Paved ? new Color(0.56f, 0.47f, 0.34f) : r.Rank == 2 ? new Color(0.57f, 0.52f, 0.44f) : r.Rank == 1 ? new Color(0.6f, 0.56f, 0.48f) : new Color(0.62f, 0.58f, 0.5f);
+                    Color mid = !r.Paved ? new Color(0.66f, 0.56f, 0.4f) : r.Rank == 2 ? new Color(0.64f, 0.6f, 0.52f) : r.Rank == 1 ? new Color(0.7f, 0.66f, 0.58f) : new Color(0.76f, 0.72f, 0.64f);
                     float n = Mathf.PerlinNoise(q.x / 9f, q.y / 9f) * 0.12f + 0.94f;
                     int l = m.Add(Lift(L, 0.07f), Vector3.up, new Vector2(0f, run / 3f), edge * n);
                     int c = m.Add(Lift(M, 0.09f), Vector3.up, new Vector2(half / 3f, run / 3f), mid * n);
