@@ -357,8 +357,17 @@ namespace Gladiator.Character
             if (flinchAngle == 0f && flinchVel == 0f) return;
             // a stiff spring, damped just short of critical: out quickly, back with a little give
             const float k = 180f, c = 22f;
-            flinchVel += (-k * flinchAngle - c * flinchVel) * dt;
-            flinchAngle = Mathf.Clamp(flinchAngle + flinchVel * dt, -6f, 24f);
+            // in small steps: a long frame (a slow machine) in one step would make the spring blow up (and, blow after
+            // blow, end in NaN: the arms then stay out in a T for good)
+            if (float.IsNaN(flinchVel) || float.IsInfinity(flinchVel) || float.IsNaN(flinchAngle)) { flinchAngle = 0f; flinchVel = 0f; return; }
+            flinchVel = Mathf.Clamp(flinchVel, -3000f, 3000f);
+            for (float left = Mathf.Min(dt, 0.25f); left > 1e-5f; )
+            {
+                float h = Mathf.Min(left, 1f / 60f);
+                left -= h;
+                flinchVel += (-k * flinchAngle - c * flinchVel) * h;
+                flinchAngle = Mathf.Clamp(flinchAngle + flinchVel * h, -6f, 24f);
+            }
             if (Mathf.Abs(flinchAngle) < 0.05f && Mathf.Abs(flinchVel) < 1f) { flinchAngle = 0f; flinchVel = 0f; return; }
             Transform body = Fighter != null ? Fighter.transform : transform;
             Vector3 awayBody = Quaternion.Inverse(body.rotation) * flinchAway; awayBody.y = 0f;

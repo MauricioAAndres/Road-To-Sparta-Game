@@ -313,6 +313,8 @@ namespace Gladiator.Combat
         public int TauntKind { get; private set; }
         /// <summary>Training partners in the ludus: hits only make them flinch (no damage, no disarm) and theirs never land.</summary>
         [System.NonSerialized] public bool Harmless;
+        /// <summary>One of the city's people: blows land on him (and are seen), but no AI ever picks him as its foe.</summary>
+        [System.NonSerialized] public bool Civilian;
         /// <summary>Sat on a wagon's bench without driving it (a carter): posed sitting, holding the reins; how fast the wagon goes.</summary>
         [System.NonSerialized] public bool OnBench;
         [System.NonSerialized] public float BenchSpeed;

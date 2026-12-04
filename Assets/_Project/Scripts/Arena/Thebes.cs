@@ -156,6 +156,8 @@ namespace Gladiator.Arena
             p.SetFacing(Thebes.StartFacing);
             watch = ThebesWatch.Attach(gameObject, p, GetComponent<ArenaBootstrap>());
             ThebesTraffic.Attach(gameObject, p, this, watch); // the carts, the horses and the people of the streets (once in the tavern)
+            ThebesAlarm.Attach(gameObject, p, this, watch, h); // the guards at the crossings, the hunt, the jail
+            ThebesHomes.Attach(gameObject, p); // the homes you walk into
             watch.OnFound = (g, who) => { if (!InScene && !Leaving) { Net?.Send("TBSEEN", g.F.DisplayName); StartCoroutine(Reset("¡OS HAN DESCUBIERTO!", g.F.DisplayName.ToUpperInvariant() + " DA LA VOZ DE ALARMA", false)); } };
             ThebesMap.Attach(gameObject, h);
             // the inventory's MISION: the rope until it is thrown over the wall
@@ -236,7 +238,7 @@ namespace Gladiator.Arena
             if (Hold) { DayNightCycle.ForcedHour = Thebes.Hour; return; }
             float dt = Time.deltaTime;
             var nt = Net;
-            if (!InScene) Thebes.Advance(dt * Chapter1.MinutesPerSecond / 60f);
+            if (!InScene) Thebes.Advance(dt * Chapter1.MinutesPerSecond / 60.6f);
             if (nt != null && nt.IsHost && (syncT -= dt) <= 0f) { syncT = 2f; nt.Send("TBT", Thebes.Day + "|" + Gladiator.Net.NetSession.F(Thebes.Hour)); }
             DayNightCycle.ForcedHour = Thebes.Hour;
             if (bannerOff > 0f && Time.time > bannerOff) { bannerOff = 0f; hud?.HideBanner(); }
@@ -247,7 +249,8 @@ namespace Gladiator.Arena
                 // the night in: dawn finds them outside
                 if (!Has("tavern") && !Thebes.Night) StartCoroutine(Reset("AMANECE", "A PLENA LUZ OS VERIAN: VOLVEIS A LA MURALLA Y ESPERAIS A LA NOCHE", true));
                 else if (Has("tavern") && Thebes.Clock >= Thebes.Deadline) StartCoroutine(TimeUp());
-                else if (player.IsAlive && player.Health.Current <= 1.01f) StartCoroutine(Reset("HAS CAIDO", Has("tavern") ? "TE LLEVAN A RASTRAS A LA TABERNA" : "VUELVES A LA MURALLA", false));
+                else if (player.IsAlive && player.Health.Current <= 1.01f && Has("tavern") && ThebesAlarm.Instance != null && ThebesAlarm.Instance.ByGuards(player)) { if (!ThebesAlarm.Instance.Down) ThebesAlarm.Instance.Beaten(); }
+                else if (player.IsAlive && player.Health.Current <= 1.01f && (ThebesAlarm.Instance == null || !ThebesAlarm.Instance.Down)) StartCoroutine(Reset("HAS CAIDO", Has("tavern") ? "TE LLEVAN A RASTRAS A LA TABERNA" : "VUELVES A LA MURALLA", false));
                 Bounds(dt);
                 Tavern();
                 Prompts();
@@ -440,6 +443,7 @@ namespace Gladiator.Arena
             }
             else Put(player, Thebes.StartPos + Vector3.right * slot * 1.4f);
             // before the tavern the same night again (the time in the city counts from there)
+            ThebesAlarm.Instance?.Stop(); ThebesAlarm.Instance?.Clear();
             if (!Has("tavern")) { Thebes.Day = 1; Thebes.Hour = 22.5f; }
             watch.Calm();
             yield return new WaitForSeconds(1.6f);
@@ -448,6 +452,36 @@ namespace Gladiator.Arena
             if (pc != null) pc.enabled = true;
             InScene = false;
             Debug.Log($"[TEB] reset ({title}): back at {player.transform.position}, day {Thebes.Day} {Journey.Clock(Thebes.Hour)}");
+        }
+
+        public int Jailed { get; private set; }
+        /// <summary>Beaten by the guards (all of the party, online): to the jail, 4 hours, out of its door.</summary>
+        public void ToJail() { if (!InScene) StartCoroutine(Jail()); }
+
+        IEnumerator Jail()
+        {
+            InScene = true;
+            Jailed++;
+            var pc = Freeze();
+            hud?.ShowBanner("TE HAN ABATIDO LOS GUARDIAS", "TE LLEVAN A RASTRAS A LA CARCEL", new Color(1f, 0.4f, 0.3f));
+            yield return Fade(1f, 1f);
+            ThebesAlarm.Instance?.Stop();
+            ThebesAlarm.Instance?.Clear();
+            if (player.KnockedOut || !player.IsAlive || player.Health.Current <= 1.01f) player.WakeUp(0.6f);
+            player.Health.Heal(player.Health.Max);
+            var n = Net;
+            if (n == null || n.IsHost) Thebes.Advance(4f);
+            Vector3 door = ThebesCity.Marks.TryGetValue("jail", out var j) ? j : player.transform.position;
+            Put(player, door + Vector3.right * SlotOffset() * 1.2f);
+            player.SetFacing(ThebesCity.Faces.TryGetValue("jail", out var fc) ? fc : Vector3.back);
+            watch.Calm();
+            hud?.ShowBanner("LA CARCEL", "PASAS 4 HORAS ENCERRADO.  DIA " + Thebes.Day + "  " + Journey.Clock(Thebes.Hour) + ":  TE ECHAN A LA CALLE", new Color(1f, 0.8f, 0.25f));
+            yield return new WaitForSeconds(2.5f);
+            yield return Fade(0f, 0.8f);
+            hud?.HideBanner();
+            if (pc != null) pc.enabled = true;
+            InScene = false;
+            Debug.Log($"[TEB] the jail ({Jailed}): out at {player.transform.position}, day {Thebes.Day} {Journey.Clock(Thebes.Hour)}");
         }
 
         int SlotOffset() { var n = Net; if (n == null) return 0; int s = n.SlotOf(n.LocalId); return s - (n.Players.Count - 1) / 2; }
@@ -863,7 +897,166 @@ namespace Gladiator.Arena
                 else Log("wake: FAIL no pair at the Proitide gate");
             }
             yield return Traffic();
+            yield return Alarm();
         }
+
+        /// <summary>The law of the city: the guards at the crossings (none in the people's quarter), a home walked into, a
+        /// civilian struck (the guards come in three waves; lost by running 100 m), again (lost by beating them all), and
+        /// beaten by a guard: 4 hours in the jail.</summary>
+        /// <summary>The left arm's angle from straight down (about 90: held out, a T).</summary>
+        string Arm()
+        {
+            var rg = pl.GetComponentInChildren<Gladiator.Character.HumanoidRig>();
+            if (rg == null) return "?";
+            Vector3 a = rg.Bones[Gladiator.Character.SomaSkeleton.LeftForeArm].position - rg.Bones[Gladiator.Character.SomaSkeleton.LeftArm].position;
+            return Vector3.Angle(a, Vector3.down).ToString("0");
+        }
+
+        IEnumerator Alarm()
+        {
+            var A = ThebesAlarm.Instance;
+            if (A == null) { Log("alarm: FAIL no alarm"); yield break; }
+            ThebesDirector.Hold = false;
+            // the crossings
+            int inPop = 0;
+            foreach (var g in A.CornerGuards) if (ThebesAlarm.Popular(new Vector2(ThebesGen.PX(g.Post.x), ThebesGen.PY(g.Post.z)))) inPop++;
+            int pairs = 0;
+            foreach (var c in A.Crossings)
+            {
+                int at = A.CornerGuards.FindAll(g => (g.Post - c).magnitude < 14f).Count;
+                if (at == 2) pairs++;
+                Log($"crossings: plan ({ThebesGen.PX(c.x):0},{ThebesGen.PY(c.z):0}) {ThebesDirectorRegion(c)}: {at} guards");
+            }
+            Log($"crossings: {A.Crossings.Count} crossings, {A.CornerGuards.Count} guards, {pairs} with 2 (expected all); in the people's quarter {inPop} (expected 0)");
+            if (A.Crossings.Count > 0)
+            {
+                var c = A.Crossings[A.Crossings.Count / 2];
+                ThebesDirector.Put(pl, c + new Vector3(0f, 0.3f, -14f));
+                yield return Wait(1.5f);
+                cam.enabled = false;
+                cam.transform.position = c + new Vector3(10f, 9f, -12f);
+                cam.transform.rotation = Quaternion.LookRotation(c - cam.transform.position);
+                yield return Wait(0.6f);
+                yield return Shot("w8_guardias_esquina");
+                cam.enabled = true;
+            }
+            Log($"arm: at the start of the alarm test {Arm()}");
+            // a home walked into
+            {
+                var homes = ThebesCity.Homes;
+                Gladiator.Town.HouseInterior pick = null;
+                int ground = 0;
+                foreach (var h in homes) if (h.Floor == 0) { ground++; if (pick == null || (!pick.Lot.Large && h.Lot.Large)) pick = h; }
+                Log($"homes: {ground} homes to walk into in the city, {homes.Count} storeys");
+                if (pick != null && pick.Door != null)
+                {
+                    Vector3 dc = pick.Door.Center, outw = pick.Lot.Front;
+                    ThebesDirector.Put(pl, dc + outw * 3.5f + Vector3.up * 0.4f);
+                    yield return Wait(1f);
+                    yield return Walk(dc - outw * 2.5f, 7f, 0.5f);
+                    yield return Wait(0.8f);
+                    var names = new List<string>(); foreach (var r in pick.Rooms) names.Add(r.Name);
+                    Log($"homes: walked in={walked} door open={pick.Door.IsOpen} inside={pick.Contains(pl.transform.position)} room {pick.RoomAt(pl.transform.position)} roof hidden={(pick.Upper != null && !pick.Upper.activeSelf)} large={pick.Lot.Large} rooms [{string.Join(", ", names)}] furniture {pick.Furniture.Count} in {ThebesDirectorRegion(dc)}");
+                    cam.SnapToTarget();
+                    yield return Wait(0.5f);
+                    yield return Shot("w9_casa_dentro");
+                    yield return Walk(dc + outw * 3.5f, 7f, 0.6f);
+                    yield return Wait(0.5f);
+                    Log($"homes: out again={walked} roof back={(pick.Upper == null || pick.Upper.activeSelf)}");
+                }
+                else Log("homes: FAIL none");
+            }
+            Fighter Civ(Vector3 near)
+            {
+                Fighter best = null; float bd = 60f;
+                foreach (var f in Wt.Folk) if (f != null && f.gameObject.activeInHierarchy && f.Civilian) { float d = (f.transform.position - near).magnitude; if (d < bd) { bd = d; best = f; } }
+                return best;
+            }
+            Vector3 spot = ThebesGen.At(700f, 820f, 0.3f);
+            Log($"arm: after the home {Arm()}");
+            // beaten by a guard: the jail
+            {
+                ThebesDirector.Put(pl, spot); yield return Wait(1f);
+                var civ = Civ(spot);
+                if (civ != null) { ThebesWatch.Place(civ, pl.transform.position + pl.transform.forward * 1.4f); yield return Wait(0.3f); civ.ReceiveHit(pl, 12f, AttackType.Light, pl.transform.forward); }
+                yield return Wait(1f);
+                var guard = A.CornerGuards.Find(g => g.F != null && g.F.IsAlive && !g.F.KnockedOut)?.F;
+                double c0 = Thebes.Clock; int j0 = D.Jailed;
+                Log($"arm: before the blows {Arm()}");
+                // blow after blow, as in a fight, till he is down
+                for (float t = 0f; t < 12f && D.Jailed == j0 && !D.InScene; t += 0.25f)
+                {
+                    if (guard != null && pl.Health.Current > 1.01f) pl.ReceiveHit(guard, pl.Health.Max * 0.3f, AttackType.Light, -pl.transform.forward);
+                    yield return Wait(0.25f);
+                }
+                for (float t = 0f; t < 12f && D.Jailed == j0; t += Time.deltaTime) yield return null;
+                for (float t = 0f; t < 10f && D.InScene; t += Time.deltaTime) yield return null;
+                yield return Wait(0.5f);
+                Vector3 door = ThebesCity.Marks["jail"];
+                Log($"jail: by {(guard != null ? guard.DisplayName : "nobody")}: jailed {D.Jailed - j0} (expected 1); {(Thebes.Clock - c0):0.0} hours passed (expected 4); {(pl.transform.position - door).magnitude:0.0} m from the jail's door; health {pl.Health.Current:0}/{pl.Health.Max:0}; hunting={A.Hunting} guards sent {A.Hunters.Count} (expected 0); day {Thebes.Day} {Journey.Clock(Thebes.Hour)}");
+                var pcl = pl.GetComponent<PlayerController>();
+                Log($"jail: the player state {pl.State} knocked out={pl.KnockedOut} ragdolled={pl.Ragdolled} controller={(pcl != null && pcl.enabled)} weapon {(pl.CurrentWeapon != null ? pl.CurrentWeapon.name : "none")}");
+                cam.SnapToTarget();
+                yield return Shot("w11_salida_carcel");
+            }
+            // a civilian struck: three waves, then lost by running
+            {
+                ThebesDirector.Put(pl, spot); yield return Wait(1f);
+                var civ = Civ(spot);
+                if (civ == null) { Log("alarm: FAIL no civilian near"); yield break; }
+                ThebesWatch.Place(civ, pl.transform.position + pl.transform.forward * 1.4f);
+                yield return Wait(0.3f);
+                int al0 = A.Alarms, lr0 = A.LostRunning;
+                civ.ReceiveHit(pl, 12f, AttackType.Light, pl.transform.forward);
+                yield return Wait(0.5f);
+                Log($"alarm: struck {civ.DisplayName}: hunting={A.Hunting} alarms {A.Alarms - al0} (expected 1); guards near on the trail {A.Pursuers.Count}; he runs={ThebesAlarm.Flee(civ) != Vector3.zero}; his health {civ.Health.Current:0}/{civ.Health.Max:0}");
+                float t0 = A.HuntT;
+                int[] expect = { 2, 4, 8 };
+                for (int w = 0; w < 3; w++)
+                {
+                    float until = ThebesAlarm.WaveAt[w] + 1f;
+                    while (A.Hunting && A.HuntT < until) { pl.Health.Heal(pl.Health.Max); yield return null; }
+                    float nearest = 1e9f; foreach (var h in A.Hunters) if (h != null) nearest = Mathf.Min(nearest, (h.transform.position - pl.transform.position).magnitude);
+                    Log($"alarm: at {A.HuntT:0} s {A.Hunters.Count} guards sent (expected {expect[w]}), the nearest {nearest:0} m off; hunting={A.Hunting}");
+                }
+                for (float t = 0f; t < 4f; t += Time.deltaTime) { pl.Health.Heal(pl.Health.Max); yield return null; }
+                cam.SnapToTarget();
+                yield return Shot("w10_refuerzos");
+                int close = 0; foreach (var h in A.Hunters) if (h != null && (h.transform.position - pl.transform.position).magnitude < 12f) close++;
+                Log($"alarm: after 45 s {close} of {A.Hunters.Count} guards within 12 m of the player");
+                Vector3 o = A.Origin;
+                Log($"arm: at the end of the hunt {Arm()}, state {pl.State} knocked out={pl.KnockedOut} ragdolled={pl.Ragdolled}");
+                if (pl.KnockedOut) pl.WakeUp(0f);
+                yield return Wait(0.3f);
+                Log($"arm: on his feet before running {Arm()}");
+                ThebesDirector.Put(pl, ThebesGen.At(ThebesGen.PX(o.x), ThebesGen.PY(o.z) - 110f, 0.3f));
+                yield return Wait(0.6f);
+                Log($"alarm: ran {(pl.transform.position - o).magnitude:0} m: lost by running {A.LostRunning - lr0} (expected 1); hunting={A.Hunting} (expected False)");
+                yield return Wait(3f);
+            }
+            Log($"arm: after the first hunt {Arm()}");
+            // again, and every one of them beaten
+            {
+                ThebesDirector.Put(pl, spot); yield return Wait(1f);
+                var civ = Civ(spot);
+                int lb0 = A.LostBeating;
+                if (civ != null)
+                {
+                    ThebesWatch.Place(civ, pl.transform.position + pl.transform.forward * 1.4f);
+                    yield return Wait(0.3f);
+                    civ.ReceiveHit(pl, 12f, AttackType.Light, pl.transform.forward);
+                    while (A.Hunting && A.HuntT < ThebesAlarm.WaveAt[0] + 1f) { pl.Health.Heal(pl.Health.Max); yield return null; }
+                    int n = 0;
+                    foreach (var f in new List<Fighter>(A.Pursuers)) if (f != null && f.IsAlive && !f.KnockedOut) { f.NoKnockDown = false; if (f.KnockDown(f.transform.forward, 75f)) n++; }
+                    yield return Wait(0.6f);
+                    Log($"alarm: {n} on the trail knocked out: lost by beating {A.LostBeating - lb0} (expected 1); hunting={A.Hunting} (expected False); guards sent so far {A.Hunters.Count}");
+                }
+                else Log("alarm: FAIL no civilian for the second time");
+                yield return Wait(2f);
+            }
+            Log($"arm: after the hunts {Arm()} (expected under 70: the arms not stuck out)");
+        }
+
 
         /// <summary>The streets after the tavern: the horses, the carts by the gates and the stops, the people walking,
         /// one of them stepping out of a cart's way.</summary>

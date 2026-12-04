@@ -21,6 +21,8 @@ namespace Gladiator.Combat
         /// <summary>On his way to wake a comrade (his own walk is the waking's, not his patrol's).</summary>
         public static bool Helping(Fighter f) => TakedownWake.Helpers.Contains(f);
         public static int Executed { get; private set; }
+        /// <summary>While the blow from behind lands (nobody saw it: it raises no alarm).</summary>
+        public static bool Silent { get; private set; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() { KnockedOut = 0; Executed = 0; }
@@ -88,7 +90,8 @@ namespace Gladiator.Combat
             if (kill)
             {
                 f.NoKnockDown = false;
-                f.ReceiveHit(by, f.Health.Max * 20f, AttackType.Heavy, dir);
+                Silent = true;
+                try { f.ReceiveHit(by, f.Health.Max * 20f, AttackType.Heavy, dir); } finally { Silent = false; }
                 if (f.IsAlive) f.Health.TakeDamage(f.Health.Current + 1f);
                 Executed++;
                 if (Audio.AudioManager.Instance != null) Audio.AudioManager.Instance.Play("swing_heavy", by.transform.position, 0.6f, 0.05f, 1.2f);

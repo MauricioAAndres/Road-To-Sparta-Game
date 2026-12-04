@@ -123,7 +123,7 @@ namespace Gladiator.Arena
         static Vector3 Flat(Vector3 v) { v.y = 0f; return v; }
 
         /// <summary>A guard that only watches (its fighting wits off until somebody strikes it).</summary>
-        static void Tame(Fighter f, string name)
+        public static void Tame(Fighter f, string name)
         {
             f.DisplayName = name;
             var ai = f.GetComponent<EnemyAI>(); if (ai != null) ai.enabled = false;
@@ -222,6 +222,31 @@ namespace Gladiator.Arena
                 Thebes.Director?.Say("¡A LAS ARMAS! ¡UN ESPIA!", 2.5f);
                 Debug.Log($"[TEB] a guard was struck ({g.Id}): the watch near it fights");
             }
+        }
+
+        /// <summary>A man of the city struck here: the guards within <paramref name="r"/> m (on their feet) fight. Returns them.</summary>
+        public List<Fighter> RouseNear(Vector3 at, float r)
+        {
+            var l = new List<Fighter>();
+            foreach (var g in Guards)
+            {
+                var f = g.F;
+                if (f == null || !f.IsAlive || f.KnockedOut || !f.gameObject.activeInHierarchy) continue;
+                if ((f.transform.position - at).magnitude > r) continue;
+                if (!g.Roused) { g.Roused = true; var ai = f.GetComponent<EnemyAI>(); if (ai != null) ai.enabled = true; }
+                l.Add(f);
+            }
+            return l;
+        }
+
+        /// <summary>The hunt over: this guard back to his post or round, his wits off (lying beaten, he stays down).</summary>
+        public void Settle(Fighter f)
+        {
+            var g = Guards.Find(o => o.F == f);
+            if (g == null || f == null) return;
+            g.Roused = false; g.Suspicion = 0f; g.Looking = Vector3.zero;
+            var ai = f.GetComponent<EnemyAI>(); if (ai != null) ai.enabled = false;
+            if (f.IsAlive) f.Health.Heal(f.Health.Max); // (else, hurt and calm, it would cry out again)
         }
 
         /// <summary>Back to their posts and rounds, their wits off (after the group was found, or a fight).</summary>
@@ -409,7 +434,7 @@ namespace Gladiator.Arena
                 look.Helmet = false; look.Outfit = 1; look.Shirt = 1 + n % 3; look.ClothOverride = cloth[n % cloth.Length];
                 string name = look.Femininity > 0.5f ? "Ciudadana" : names[n % names.Length];
                 var f = CharacterFactory.Create(name, look, path[0], Quaternion.identity, 50, Gladiator.Character.ArmorSet.Empty);
-                f.Health.Unkillable = true; f.Harmless = true; f.Spectator = true;
+                f.Health.Unkillable = true; f.Harmless = true; f.Civilian = true;
                 walkers.Add(new Walker { F = f, Path = path, At = (float)rng.NextDouble() * (path.Length - 1), Stall = stall });
                 Folk.Add(f);
                 n++;
@@ -439,6 +464,8 @@ namespace Gladiator.Arena
                 var f = w.F; if (f == null || !f.gameObject.activeSelf) continue;
                 if ((f.transform.position - me).sqrMagnitude > 150f * 150f) { f.Move(Vector3.zero); continue; }
                 // a cart coming: out of its way till it has passed
+                Vector3 fl = ThebesAlarm.Flee(f); // struck: away from whoever did it
+                if (fl != Vector3.zero) { f.WalkMode = false; f.Move(fl); f.SetFacing(fl); continue; }
                 var tr = ThebesTraffic.Instance;
                 Vector3 dv = tr != null ? tr.Dodge(f) : Vector3.zero;
                 if (dv != Vector3.zero) { f.WalkMode = false; f.Move(dv); f.SetFacing(-dv); continue; }

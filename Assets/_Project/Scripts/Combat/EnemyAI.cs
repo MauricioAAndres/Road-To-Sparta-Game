@@ -265,7 +265,7 @@ namespace Gladiator.Combat
             CountChasers();
             foreach (var f in Fighter.All)
             {
-                if (f == self || f == Ignore || !f.IsAlive || f.TeamId == self.TeamId || f.KnockedOut || f.OnBench) continue; // nobody hacks at a man on the ground (nor at a carter up on his bench)
+                if (f == self || f == Ignore || !f.IsAlive || f.TeamId == self.TeamId || f.KnockedOut || f.OnBench || f.Civilian) continue; // nobody hacks at a man on the ground (nor at a carter up on his bench)
                 // Distance, plus a penalty per other AI already chasing that fighter (avoids 3-on-1 dogpiles),
                 // with a little stickiness so targets don't flip every frame.
                 float d = Vector3.Distance(f.transform.position, transform.position);

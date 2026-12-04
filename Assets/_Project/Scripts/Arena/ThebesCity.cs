@@ -85,7 +85,9 @@ namespace Gladiator.Arena
             Jail(); Flush("jail");
             Cadmea(); Flush("cadmea");
             Atagino(); Flush("atagino");
+            homeLots.Clear();
             Quarters();
+            BuildHomes();
             foreach (var kv in chunks) { k = kv.Value; Flush("quarter" + kv.Key); }
             chunks.Clear();
             Debug.Log($"[TEB] the city built in {(Time.realtimeSinceStartup - t0):0.00} s: {Houses} houses, {Towers} towers, {cols.childCount} colliders, {Marks.Count} marks, {Lights.Count} fires");
@@ -1026,6 +1028,63 @@ namespace Gladiator.Arena
             Mark("atagino", a.C.x, a.C.y - 16f, 0.1f, Vector3.back);
         }
 
+        // ------------------------------------------------------------------ homes you walk into
+        /// <summary>The houses of the middling quarters you can walk into (the town's homes: kitchen, bedroom, bathroom; the
+        /// large ones two of each), furnished, on a base of stone with steps down to the street.</summary>
+        public static readonly List<Gladiator.Town.HouseInterior> Homes = new List<Gladiator.Town.HouseInterior>();
+        static readonly List<Gladiator.Town.TownLot> homeLots = new List<Gladiator.Town.TownLot>();
+        public const int MaxHomes = 26;
+
+        static bool Home(Kit kit, float X, float Y, float yaw, float w0, float d0)
+        {
+            if (homeLots.Count >= MaxHomes) return false;
+            bool big = w0 >= 10.4f && d0 >= 10f;
+            if (!big && (w0 < 9.2f || d0 < 8.6f)) return false;
+            float w = big ? 10.4f : 9.2f, d = big ? 10f : 8.6f;
+            var sp = Span(X, Y, w * 0.5f + 0.6f, d * 0.5f + 1.4f, yaw);
+            if (sp.y - sp.x > 2.4f) return false; // too steep a slope
+            float floor = sp.y + 0.3f, lo = sp.x - 0.8f;
+            int i = homeLots.Count;
+            var q = Quaternion.Euler(0f, yaw, 0f);
+            Vector3 c = W(X, 0f, Y);
+            Vector3 L(float x, float y, float z) { var v = c + q * new Vector3(x, 0f, z); v.y = y; return v; }
+            // the base, out in front for the doorstep
+            Box(kit.Stone, L(0f, (lo + floor) * 0.5f, 0.4f), new Vector3(w + 1.2f, floor - lo, d + 2f), yaw, J(WallStone * 0.85f));
+            Col(L(0f, (lo + floor) * 0.5f, 0.4f), new Vector3(w + 1.2f, floor - lo, d + 2f), yaw);
+            float doorOff = big ? 0f : (i % 2 == 0 ? -0.18f : 0.18f), dx = doorOff * w;
+            {
+                var fr = L(dx, 0f, d * 0.5f + 2f);
+                float drop = floor - ThebesGen.HeightAt(fr.x, fr.z);
+                int n = Mathf.Clamp(Mathf.CeilToInt(drop / 0.25f), 0, 10);
+                for (int s = 0; s < n; s++)
+                {
+                    float hgt = floor - (s + 1) * drop / (n + 1);
+                    var p = L(dx, 0f, d * 0.5f + 1.6f + s * 0.4f);
+                    float gy = ThebesGen.HeightAt(p.x, p.z);
+                    Box(kit.Stone, L(dx, (hgt + gy - 0.5f) * 0.5f, d * 0.5f + 1.6f + s * 0.4f), new Vector3(1.8f, hgt - gy + 0.5f, 0.42f), yaw, J(WallStone * 0.95f));
+                    Col(L(dx, (hgt + gy - 0.5f) * 0.5f, d * 0.5f + 1.6f + s * 0.4f), new Vector3(1.8f, hgt - gy + 0.5f, 0.42f), yaw);
+                }
+            }
+            homeLots.Add(new Gladiator.Town.TownLot
+            {
+                Id = 3000 + i, Kind = Gladiator.Town.BuildingKind.Domus, Center = L(0f, floor, 0f), Front = q * Vector3.forward, Width = w, Depth = d,
+                Floors = 1, Tint = i % 6, RoofTint = i % 4, DoorOffset = doorOff, StairSide = 1, Large = big,
+            });
+            Mark("home" + i, ThebesGen.PX(L(dx, 0f, d * 0.5f + 1f).x), ThebesGen.PY(L(dx, 0f, d * 0.5f + 1f).z), 0.1f, q * Vector3.forward);
+            Houses++;
+            return true;
+        }
+
+        static void BuildHomes()
+        {
+            Homes.Clear();
+            if (homeLots.Count == 0) return;
+            Homes.AddRange(Gladiator.Town.TownBuilder.BuildHomesAt(models, homeLots));
+            int ground = 0; foreach (var h in Homes) if (h.Floor == 0) ground++;
+            Debug.Log($"[TEB] homes you walk into: {ground} ({homeLots.FindAll(l => l.Large).Count} large)");
+            homeLots.Clear();
+        }
+
         // ------------------------------------------------------------------ the quarters
         static Kit Chunk(float X, float Y)
         {
@@ -1067,6 +1126,8 @@ namespace Gladiator.Arena
                         Vector2 at = PointAt(road.Pts, along), to = at - new Vector2(jx, jy);
                         if (to.magnitude < 40f) { Vector3 wd = new Vector3(to.x, 0f, -to.y); yaw = Mathf.Round(Mathf.Atan2(wd.x, wd.z) * Mathf.Rad2Deg / 90f) * 90f; }
                     }
+                    // one in a few of the middling houses on a street: a home you walk into
+                    if (kind == Kind.Common && road != null && ThebesGen.Hash(X, Y, 15) < 0.16f && ThebesGen.RoadDist(jx, jy, out _) > reach + 2.6f && Home(Chunk(jx, jy), jx, jy, yaw, w, d)) continue;
                     House(Chunk(jx, jy), jx, jy, yaw, w, d, h, kind);
                 }
         }

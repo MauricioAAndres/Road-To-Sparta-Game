@@ -643,7 +643,7 @@ namespace Gladiator.Arena
                 var f = CharacterFactory.Create(name, look, at, Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f), 50, ArmorSet.Empty);
                 if (f == null) continue;
                 foreach (var ai in f.GetComponents<EnemyAI>()) ai.enabled = false;
-                f.Health.Unkillable = true; f.Harmless = true; f.Spectator = true;
+                f.Health.Unkillable = true; f.Harmless = true; f.Civilian = true; // (blows land on them: whoever strikes one has the watch on him)
                 var w = new Walker { F = f, Pause = (float)rng.NextDouble() * 6f, LastPos = at };
                 Walkers.Add(w);
                 W?.Folk.Add(f);
@@ -693,6 +693,8 @@ namespace Gladiator.Arena
                 if (!show) continue;
                 if ((f.transform.position - me).sqrMagnitude > 150f * 150f) { f.Move(Vector3.zero); continue; }
                 // a cart coming: out of its way first
+                Vector3 fl = ThebesAlarm.Flee(f);
+                if (fl != Vector3.zero) { f.WalkMode = false; f.Move(fl); f.SetFacing(fl); continue; }
                 Vector3 dv = Dodge(f);
                 if (dv != Vector3.zero) { Dodges++; f.WalkMode = false; f.Move(dv); f.SetFacing(-dv); continue; }
                 if (w.Pause > 0f) { w.Pause -= dt; f.Move(Vector3.zero); continue; }
