@@ -270,6 +270,7 @@ namespace Gladiator.Arena
         /// small windows; the bigger ones round a courtyard. <paramref name="yaw"/>: where the door looks (0 north).</summary>
         static void House(Kit kit, float X, float Y, float yaw, float w, float d, float h, Kind kind)
         {
+            if (capture) Placed.Add(Rec(X, Y, yaw, w, d, h, kind == Kind.Small ? "chica" : kind == Kind.Noble ? "noble" : "comun"));
             var sp = Span(X, Y, w * 0.5f, d * 0.5f, yaw);
             Color wall = J(Plasters[rng.Next(Plasters.Length)], 0.05f);
             if (kind == Kind.Small) wall = J(Color.Lerp(wall, new Color(0.66f, 0.56f, 0.44f), 0.5f), 0.06f);
@@ -693,8 +694,17 @@ namespace Gladiator.Arena
 
         static void Bridges()
         {
-            Bridge(ThebesGen.Roads[2], "dirce");
-            Bridge(ThebesGen.Roads[3], "ismenos");
+            // wherever a road (not a street of the city) crosses a river
+            foreach (var road in ThebesGen.Roads)
+            {
+                if (road.Paved) continue;
+                foreach (var rv in ThebesGen.Rivers)
+                {
+                    float near = 1e9f;
+                    foreach (var p in ThebesLand.Sample(road.Pts, 2f)) near = Mathf.Min(near, ThebesGen.DistTo(rv.Pts, p.x, p.y, out _));
+                    if (near < rv.Width * 0.5f) { Bridge(road, rv.Id); Debug.Log($"[TEB] a bridge: {road.Id} over {rv.Id}"); }
+                }
+            }
         }
 
         /// <summary>A stone bridge where a road crosses a river: its deck over the banks, low parapets.</summary>
@@ -1143,6 +1153,7 @@ namespace Gladiator.Arena
             });
             Mark("home" + i, ThebesGen.PX(L(dx, 0f, d * 0.5f + 1f).x), ThebesGen.PY(L(dx, 0f, d * 0.5f + 1f).z), 0.1f, q * Vector3.forward);
             Houses++;
+            if (capture) Placed.Add(Rec(X, Y, yaw, w0, d0, 5f, "entrable"));
             return true;
         }
 
@@ -1220,9 +1231,37 @@ namespace Gladiator.Arena
             else { w = R(9f, 13.4f); d = R(8f, 11.6f); h = R(4.2f, 6.2f); }
         }
 
+        /// <summary>The houses of the quarters as they were raised (for the map editor: it fixes them, each to move by hand).</summary>
+        public static readonly List<ThebesMapFile.House> Placed = new List<ThebesMapFile.House>();
+        static bool capture; static float walkRec;
+        static ThebesMapFile.House Rec(float X, float Y, float yaw, float w, float d, float h, string kind)
+        {
+            float R2(float v) => Mathf.Round(v * 100f) / 100f;
+            var r = new ThebesMapFile.House { x = R2(X), y = R2(Y), yaw = R2(Mathf.Repeat(yaw, 360f)), w = R2(w), d = R2(d), h = R2(h), kind = kind, walk = R2(walkRec) };
+            walkRec = 0f;
+            return r;
+        }
+
         static void Quarters()
         {
             feet.Clear();
+            Placed.Clear(); capture = true;
+            var fixd = ThebesMapFile.FixedHouses;
+            if (fixd != null)
+            {
+                // the map's own houses, each where it was put (its colours from its place, so they stay)
+                foreach (var hs in fixd)
+                {
+                    rng = new System.Random(Mathf.RoundToInt(hs.x * 10f) * 73856093 ^ Mathf.RoundToInt(hs.y * 10f) * 19349663);
+                    if (hs.kind == "entrable" && Home(Chunk(hs.x, hs.y), hs.x, hs.y, hs.yaw, hs.w, hs.d)) continue;
+                    if (hs.kind == "entrable") { capture = false; Placed.Add(Rec(hs.x, hs.y, hs.yaw, hs.w, hs.d, hs.h, "entrable")); }
+                    WalkTo = hs.walk; House(Chunk(hs.x, hs.y), hs.x, hs.y, hs.yaw, hs.w, hs.d, hs.h, hs.kind == "chica" ? Kind.Small : hs.kind == "noble" ? Kind.Noble : Kind.Common);
+                    capture = true;
+                }
+                capture = false; feet.Clear();
+                Debug.Log($"[TEB] houses: {fixd.Count} from the map");
+                return;
+            }
             // first the houses that front the streets (the main ones first), their doors on the street
             for (int rank = 0; rank <= 2; rank++)
                 foreach (var r in ThebesGen.Roads)
@@ -1232,6 +1271,7 @@ namespace Gladiator.Arena
             Fill(Kind.Small, 11f);
             Fill(Kind.Common, 17f);
             feet.Clear();
+            capture = false;
         }
 
         /// <summary>A row of houses down each side of a street, side by side, facing it.</summary>
@@ -1277,7 +1317,7 @@ namespace Gladiator.Arena
                         else
                         {
                             if (home) { Size(kind, out w, out d, out h); c = a + dir * (t + w * 0.5f) + side * (half + 1.1f + d * 0.5f); float run = StairRun(c.x, c.y, yaw, w, d, h); back = run > 1.1f ? Mathf.Min(run + 0.1f, 3.6f) : 1.1f; c += side * (back - 1.1f); if (!Free(c.x, c.y, yaw, w * 0.5f, d * 0.5f, 0.4f)) { t += 2f; continue; } }
-                            WalkTo = back + 0.3f; House(Chunk(c.x, c.y), c.x, c.y, yaw, w, d, h, kind);
+                            WalkTo = back + 0.3f; walkRec = WalkTo; House(Chunk(c.x, c.y), c.x, c.y, yaw, w, d, h, kind);
                             Take(c.x, c.y, yaw, w * 0.5f, d * 0.5f);
                         }
                         t += w + (kind == Kind.Noble ? R(2f, 4f) : kind == Kind.Small ? R(0.3f, 1.2f) : R(0.8f, 2.4f));

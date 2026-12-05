@@ -675,6 +675,7 @@ namespace Gladiator.UI
             if (ChoiceMenu.Instance != null && ChoiceMenu.Instance.IsOpen) return true;
             var mg = Gladiator.Training.TrainingMinigame.PlayerRunning;
             if (mg != null && mg.FreeMode) return true; // Esc ends the free practice
+            if (Gladiator.Arena.ThebesEditor.IsOpen) return true; // Thebes' map editor: Esc cancels its drawing
             if (TitleScreen.Open || ScreenCard.Showing || LevelPanel.IsOpen) return true; // the title and the painted cards own the screen
             var creator = FindAnyObjectByType<CharacterCreatorMenu>();
             return creator != null && (creator.Confirming || creator.EditingName);

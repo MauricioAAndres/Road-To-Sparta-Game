@@ -93,6 +93,7 @@ namespace Gladiator.Arena
 
         public static void Build(Transform parent)
         {
+            ThebesMapFile.Load(); // the roads: the map file's, if there is one
             ThebesLand.Build(parent);
             ThebesCity.Build(parent);
             Physics.SyncTransforms();
@@ -160,6 +161,7 @@ namespace Gladiator.Arena
             ThebesHomes.Attach(gameObject, p); // the homes you walk into
             watch.OnFound = (g, who) => { if (!InScene && !Leaving) { Net?.Send("TBSEEN", g.F.DisplayName); StartCoroutine(Reset("¡OS HAN DESCUBIERTO!", g.F.DisplayName.ToUpperInvariant() + " DA LA VOZ DE ALARMA", false)); } };
             ThebesMap.Attach(gameObject, h);
+            ThebesEditor.Attach(gameObject, p); // F2: the map editor
             // the inventory's MISION: the rope until it is thrown over the wall
             Gladiator.Combat.Pack.QuestSource = () =>
             {
@@ -1319,10 +1321,90 @@ namespace Gladiator.Arena
 
         static string ThebesDirectorRegion(Vector3 p) => ThebesDirector.Region(p);
 
+        /// <summary>"-ch2edit": the map editor (F2): a road drawn, moved, its kind changed, undone and redone, saved to a test
+        /// file and applied (Thebes built again from it); the file then goes.</summary>
+        IEnumerator EditRun()
+        {
+            var E = ThebesEditor.Instance;
+            if (E == null) { Log("FAIL edit: no editor"); yield break; }
+            Log($"edit: map from file={ThebesMapFile.FromFile}, {ThebesGen.Roads.Length} roads");
+            E.Open();
+            yield return Wait(0.5f);
+            void Look(float X, float Y, float size) { E.Cam.transform.position = ThebesGen.Flat(X, Y) + Vector3.up * 700f; E.Cam.orthographicSize = size; }
+            Look(745f, 860f, 330f);
+            yield return Wait(0.6f); yield return Shot("edit_01_tebas");
+            int n0 = E.RoadCount;
+            int i = E.AddRoad("tierra", new[] { new Vector2(600f, 420f), new Vector2(660f, 445f), new Vector2(720f, 430f) });
+            string id = E.RoadAt(i).id;
+            E.MovePoint(i, 1, new Vector2(660f, 470f));
+            E.SetKind(i, "calle");
+            bool ok = E.RoadCount == n0 + 1 && E.RoadAt(i).kind == "calle" && Mathf.Approximately(E.RoadAt(i).width, 5f) && E.RoadAt(i).pts[1].y > 465f;
+            E.Undo();
+            ok &= E.RoadAt(i).kind == "tierra";
+            E.Undo();
+            ok &= E.RoadAt(i).pts[1].y < 450f;
+            E.Redo(); E.Redo();
+            ok &= E.RoadAt(i).kind == "calle" && E.RoadAt(i).pts[1].y > 465f;
+            E.InsertPoint(i, 0, new Vector2(630f, 470f));
+            ok &= E.RoadAt(i).pts.Count == 4;
+            E.DeletePoint(i, 1);
+            ok &= E.RoadAt(i).pts.Count == 3;
+            int s = E.IndexOf("s_ring"); if (s < 0) s = 0;
+            E.DeleteRoad(s); ok &= E.RoadCount == n0;
+            E.Undo(); ok &= E.RoadCount == n0 + 1 && E.IndexOf("s_ring") >= 0;
+            i = E.IndexOf(id);
+            Log((ok ? "" : "FAIL ") + $"edit: road {id} added, moved, kind changed, undone and redone, a point in and out, a road out and back: {E.RoadCount} roads");
+            Look(670f, 450f, 70f);
+            yield return Wait(0.5f); yield return Shot("edit_02_camino_nuevo");
+            // the houses: fixed, one moved and turned, one gone, a noble one added (out on the plain by the new road)
+            int placed = ThebesCity.Placed.Count, homes0 = ThebesCity.Placed.FindAll(h => h.kind == "entrable").Count;
+            E.FixHouses();
+            bool okh = E.HousesFixed && E.HouseCount == placed;
+            var h0 = E.HouseAt(0); Vector2 to0 = new Vector2(h0.x + 4f, h0.y); float yaw0 = h0.yaw;
+            E.MoveHouse(0, to0); E.TurnHouse(0, 15f);
+            int gone = E.HouseAt(1).kind == "entrable" ? 2 : 1; E.DeleteHouse(gone);
+            int nh = E.AddHouse("noble", new Vector2(640f, 500f), 90f);
+            okh &= E.HouseCount == placed && E.HouseAt(nh).kind == "noble" && Mathf.Approximately(E.HouseAt(0).x, Mathf.Round(to0.x * 2f) / 2f);
+            Log((okh ? "" : "FAIL ") + $"edit: {placed} houses fixed ({homes0} to walk into); the first moved 4 m and turned, one taken away, a noble one added: {E.HouseCount}");
+            Look(h0.x, h0.y, 40f); E.HousesTool();
+            yield return Wait(0.5f); yield return Shot("edit_02b_casas");
+            var before = ThebesDirector.Instance;
+            E.Apply();
+            float t0 = Time.realtimeSinceStartup;
+            while ((ThebesDirector.Instance == null || ThebesDirector.Instance == before || !ThebesEditor.IsOpen) && Time.realtimeSinceStartup - t0 < 90f) yield return null;
+            yield return Wait(3f);
+            E = ThebesEditor.Instance;
+            ThebesGen.Line nl = null; foreach (var l in ThebesGen.Roads) if (l.Id == id) nl = l;
+            bool ok2 = ThebesMapFile.FromFile && E != null && ThebesEditor.IsOpen && nl != null && nl.Paved && nl.Rank == 1 && nl.Pts.Length == 3;
+            {
+                var fx = ThebesMapFile.FixedHouses;
+                int ground = 0; foreach (var hm in ThebesCity.Homes) if (hm.Floor == 0) ground++;
+                bool moved = fx != null && fx.Count > 0 && Mathf.Abs(fx[0].x - Mathf.Round(to0.x * 2f) / 2f) < 0.01f && Mathf.Abs(Mathf.DeltaAngle(fx[0].yaw, yaw0 + 15f)) < 0.1f;
+                bool okh2 = fx != null && fx.Count == placed && ThebesCity.Placed.Count == placed && moved && fx.Exists(h => h.kind == "noble" && Mathf.Abs(h.x - 640f) < 0.01f) && ground == homes0;
+                Log((okh2 ? "" : "FAIL ") + $"edit: houses from the map: {(fx != null ? fx.Count : 0)} fixed, {ThebesCity.Placed.Count} raised, the first where it was moved={moved}; {ground} homes to walk into (expected {homes0})");
+            }
+            Log((ok2 ? "" : "FAIL ") + $"edit: applied, Thebes again from the file: from file={ThebesMapFile.FromFile}, {ThebesGen.Roads.Length} roads, {id} {(nl != null ? (nl.Paved ? "paved rank " + nl.Rank : "dirt") : "missing")}; editor open again={ThebesEditor.IsOpen}; {ThebesCity.Houses} houses");
+            if (E != null && E.Cam != null)
+            {
+                yield return Wait(0.5f); yield return Shot("edit_03_aplicado");
+                E.Close();
+                cam = FindAnyObjectByType<ArenaCamera>(); D = ThebesDirector.Instance; pl = FindAnyObjectByType<ArenaBootstrap>()?.Player;
+                foreach (var c in FindObjectsByType<PlayerController>(FindObjectsSortMode.None)) c.enabled = false;
+                yield return View("edit_04_camino_en_el_juego", ThebesGen.At(640f, 500f, 25f), ThebesGen.At(660f, 455f, 0f), 11f);
+            }
+            if (System.IO.File.Exists(ThebesMapFile.FilePath)) System.IO.File.Delete(ThebesMapFile.FilePath);
+            ThebesMapFile.PathOverride = null;
+        }
+
         IEnumerator Start()
         {
             yield return Wait(1.5f);
             ChapterSave.ClearTest();
+            if (Arg("-ch2edit"))
+            {
+                ThebesMapFile.PathOverride = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Application.dataPath), "mapas", "tebas_prueba.json");
+                if (System.IO.File.Exists(ThebesMapFile.PathOverride)) System.IO.File.Delete(ThebesMapFile.PathOverride);
+            }
             float t0 = Time.realtimeSinceStartup;
             if (Arg("-ch2wall")) Thebes.FromMenu(); else Thebes.StartOffline("cart");
             while (ThebesDirector.Instance == null && Time.realtimeSinceStartup - t0 < 90f) yield return null;
@@ -1341,6 +1423,7 @@ namespace Gladiator.Arena
             if (Arg("-ch2perf")) { yield return Perf(); Log("DONE"); Application.Quit(0); yield break; }
             if (Arg("-ch2top")) { yield return TopView(); Log("DONE"); Application.Quit(0); yield break; }
             if (Arg("-ch2fix")) { yield return FixShots(); Log("DONE"); Application.Quit(0); yield break; }
+            if (Arg("-ch2edit")) { yield return EditRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (Arg("-ch2map")) { ThebesMap.Force = true; yield return Wait(1.5f); yield return Shot("mapa"); ThebesMap.Force = false; yield return Wait(0.5f); Log("DONE"); Application.Quit(0); yield break; }
             var M = ThebesCity.Marks;
             // the pictures, by day

@@ -77,7 +77,11 @@ namespace Gladiator.Arena
         };
 
         /// <summary>The roads (dirt) and the streets of the city (paved).</summary>
-        public static readonly Line[] Roads =
+        /// <summary>The roads the city stands on now: the code's own (<see cref="Original"/>) or the map file's.</summary>
+        public static Line[] Roads => roads ?? Original;
+        static Line[] roads;
+        public static void SetRoads(Line[] r) { roads = r; }
+        public static readonly Line[] Original =
         {
             new Line { Id = "north", Width = 7f, Pts = V(700,88, 704,200, 692,320, 712,420, 734,500, 745,546) },
             new Line { Id = "south", Width = 7f, Pts = V(745,1176, 722,1240, 700,1300, 692,1420, 690,1700) },
