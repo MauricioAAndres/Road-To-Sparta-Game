@@ -88,8 +88,8 @@ namespace Gladiator.Arena
             new Line { Id = "coast", Width = 4f, Pts = V(704,170, 860,168, 1000,175, 1060,240, 1130,320, 1195,392) },
             // the city: the main streets (gates, agora, market), then the streets that cut the blocks, then the alleys (4 m)
             new Line { Id = "s_main", Width = 9f, Paved = true, Pts = V(745,552, 742,640, 738,700, 732,740) },
-            new Line { Id = "s_cadmea", Width = 7f, Paved = true, Pts = V(700,872, 692,930, 672,985) },
-            new Line { Id = "s_electra", Width = 7f, Paved = true, Pts = V(800,872, 838,940, 845,1020, 820,1110, 790,1150, 748,1166) },
+            new Line { Id = "s_cadmea", Width = 7f, Paved = true, Pts = V(700,872, 692,930, 668,965, 659,978, 659,996) },
+            new Line { Id = "s_electra", Width = 7f, Paved = true, Pts = V(800,872, 838,940, 845,1020, 820,1110, 792,1140, 762,1150, 745,1157, 745,1176) },
             new Line { Id = "s_west", Width = 7f, Paved = true, Pts = V(352,860, 450,856, 540,840, 630,812) },
             new Line { Id = "s_east", Width = 7f, Paved = true, Pts = V(830,808, 920,820, 1040,834, 1144,842) },
             new Line { Id = "s_north", Width = 6f, Paved = true, Pts = V(745,566, 830,572, 900,575, 1000,585, 1030,590) },
@@ -226,6 +226,45 @@ namespace Gladiator.Arena
             return h;
         }
 
+        /// <summary>A gate's floor: flat ground through the wall and a few metres out on each side, the streets coming up to it.
+        /// At = the middle of the passage, Along = the wall's way there, HU/HV half its length along the wall and across it.</summary>
+        public struct Pad { public Vector2 At, Along; public float HU, HV, Level, Ease; }
+        /// <summary>A gate's floor at the middle height between the ground inside and outside it; the ground eases into it over
+        /// at least 14 m, longer where the gate stands on a slope (no steeper than 1 in 5).</summary>
+        static Pad MakePad(Vector2 at, Vector2 along, float hu, float hv)
+        {
+            Vector2 n = new Vector2(-along.y, along.x);
+            float h1 = Base(at.x + n.x * (hv + 20f), at.y + n.y * (hv + 20f)), h2 = Base(at.x - n.x * (hv + 20f), at.y - n.y * (hv + 20f));
+            float level = (h1 + h2) * 0.5f;
+            return new Pad { At = at, Along = along, HU = hu, HV = hv, Level = level, Ease = Mathf.Clamp(5f * Mathf.Abs(h1 - h2) * 0.5f + 6f, 14f, 50f) };
+        }
+        static List<Pad> pads;
+        /// <summary>The Cadmea's gate (its ring is an ellipse: the gate in the stretch from 0 to 360/28 degrees).</summary>
+        public static Vector2 CadmeaGateP => new Vector2(640f, 1065f - 78f);
+        public static Vector2 CadmeaGateQ => new Vector2(640f + Mathf.Sin(Mathf.PI * 2f / 28f) * 168f, 1065f - Mathf.Cos(Mathf.PI * 2f / 28f) * 78f);
+        public static List<Pad> Pads
+        {
+            get
+            {
+                if (pads != null) return pads;
+                pads = new List<Pad>();
+                foreach (var g in Gates)
+                {
+                    if (g.Postern) continue;
+                    for (int i = 0; i < CityWall.Length; i++)
+                    {
+                        Vector2 a = CityWall[i], b = CityWall[(i + 1) % CityWall.Length];
+                        if (DistTo(new[] { a, b }, g.At.x, g.At.y, out _) > 3f) continue;
+                        pads.Add(MakePad(g.At, (b - a).normalized, 9f, 8.6f));
+                        break;
+                    }
+                }
+                Vector2 m = (CadmeaGateP + CadmeaGateQ) * 0.5f;
+                pads.Add(MakePad(m, (CadmeaGateQ - CadmeaGateP).normalized, 7.5f, 7.2f));
+                return pads;
+            }
+        }
+
         static float Raw(float X, float Y)
         {
             float h = Base(X, Y);
@@ -234,6 +273,14 @@ namespace Gladiator.Arena
                 float d = DistTo(r.Pts, X, Y, out _);
                 float half = r.Width * 0.5f;
                 if (d < half + 9f) h -= 3.4f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(half + 9f, half * 0.45f, d));
+            }
+            // the gates: their floor flat, the ground easing into it over 14 m around
+            foreach (var p in Pads)
+            {
+                Vector2 o = new Vector2(X, Y) - p.At;
+                float u = Mathf.Abs(Vector2.Dot(o, p.Along)), v = Mathf.Abs(Vector2.Dot(o, new Vector2(-p.Along.y, p.Along.x)));
+                float eu = Mathf.Max(0f, u - p.HU), ev = Mathf.Max(0f, v - p.HV), e = Mathf.Sqrt(eu * eu + ev * ev);
+                if (e < p.Ease) h = Mathf.Lerp(h, p.Level, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(p.Ease, 0f, e)));
             }
             return h;
         }

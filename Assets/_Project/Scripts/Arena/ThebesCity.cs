@@ -44,6 +44,8 @@ namespace Gladiator.Arena
         public static int Houses { get; private set; }
         /// <summary>The house door highest over its street (for the tests): how high, where, which way out.</summary>
         public static float SteepRise; public static Vector3 SteepDoor, SteepOut;
+        /// <summary>The doors highest over their street (the door, the way out, the rise), the highest first.</summary>
+        public static readonly List<(Vector3 door, Vector3 o, float rise)> SteepList = new List<(Vector3, Vector3, float)>();
         public static int Towers { get; private set; }
         static System.Random rng;
 
@@ -60,7 +62,7 @@ namespace Gladiator.Arena
             float t0 = Time.realtimeSinceStartup;
             Marks.Clear(); Faces.Clear(); Lights.Clear(); chunks.Clear();
             Gates.Clear();
-            Houses = 0; Towers = 0; SteepRise = 0f;
+            Houses = 0; Towers = 0; SteepRise = 0f; SteepList.Clear();
             rng = new System.Random(1702);
             var go = new GameObject("ThebesCity"); go.transform.SetParent(parent, false); Root = go.transform;
             cols = new GameObject("Colliders").transform; cols.SetParent(Root, false);
@@ -76,7 +78,7 @@ namespace Gladiator.Arena
             PersianCamp(); Flush("pcamp");
             Bridges(); Flush("bridges");
             Apollo(); Flush("apollo");
-            CityWalls(); Flush("citywalls");
+            CityWalls(); GateFloors(); Flush("citywalls");
             Agora(); Flush("agora");
             Market(); Flush("market");
             Tavern(); Flush("tavern");
@@ -226,6 +228,41 @@ namespace Gladiator.Arena
                 }
         }
 
+        /// <summary>The door's place along a house's front: on the side where the street is higher (fewer steps up to it).</summary>
+        static float DoorX(float X, float Y, float yaw, float w, float d)
+        {
+            var q = Quaternion.Euler(0f, yaw, 0f);
+            Vector3 c = W(X, 0f, Y), l = c + q * new Vector3(-w * 0.22f, 0f, d * 0.5f + 0.8f), r = c + q * new Vector3(w * 0.22f, 0f, d * 0.5f + 0.8f);
+            return ThebesGen.HeightAt(l.x, l.z) > ThebesGen.HeightAt(r.x, r.z) ? -w * 0.22f : w * 0.22f;
+        }
+
+        /// <summary>A house's floor: at the street's height before its door (on a slope the back sinks into the ground),
+        /// never buried past the windows. <paramref name="gF"/>: the street's ground before the door.</summary>
+        static float Floor(float X, float Y, float yaw, float w, float d, float h, float dx, out float gF)
+        {
+            var sp = Span(X, Y, w * 0.5f, d * 0.5f, yaw);
+            Vector3 fr = W(X, 0f, Y) + Quaternion.Euler(0f, yaw, 0f) * new Vector3(dx, 0f, d * 0.5f + 0.8f);
+            gF = ThebesGen.HeightAt(fr.x, fr.z);
+            return Mathf.Max(Mathf.Min(sp.y, gF + 0.2f), sp.y - (h - 2.2f)) + 0.35f;
+        }
+
+        const float StepRise = 0.25f, StepRun = 0.38f;
+        static readonly Color PathStone = new Color(0.72f, 0.68f, 0.6f);
+        /// <summary>For the next house: how far before its front the street's paving begins (a path of flagstones to it).</summary>
+        static float WalkTo;
+
+        /// <summary>How far before its front a house's steps reach (0: none), whichever door it gets.</summary>
+        static float StairRun(float X, float Y, float yaw, float w, float d, float h)
+        {
+            float run = 0f;
+            foreach (float dx in new[] { 0f, DoorX(X, Y, yaw, w, d) })
+            {
+                float rise = Floor(X, Y, yaw, w, d, h, dx, out float gF) - gF;
+                run = Mathf.Max(run, Mathf.Min(8, Mathf.FloorToInt(rise / StepRise)) * StepRun);
+            }
+            return run > 0f ? run + 0.3f : 0f;
+        }
+
         // ------------------------------------------------------------------ a house
         enum Kind { Common, Small, Noble }
 
@@ -240,10 +277,9 @@ namespace Gladiator.Arena
             Vector3 c = W(X, 0f, Y);
             Vector3 L(float x, float y, float z) { var v = c + q * new Vector3(x, 0f, z); v.y = y; return v; }
             // the floor at the street's height before the door (on a slope the back sinks into the ground), never buried past the windows
-            Vector3 fr = c + q * new Vector3(0f, 0f, d * 0.5f + 0.8f);
-            float gF = ThebesGen.HeightAt(fr.x, fr.z);
-            float foot = Mathf.Max(Mathf.Min(sp.y, gF + 0.2f), sp.y - (h - 2.2f)) + 0.35f, lo = sp.x - 0.8f;
             bool court = kind == Kind.Noble || (kind == Kind.Common && w > 12.2f && d > 10.2f && rng.NextDouble() < 0.5);
+            float dx = court ? 0f : DoorX(X, Y, yaw, w, d); // the door: on the street's higher side
+            float foot = Floor(X, Y, yaw, w, d, h, dx, out float gF), lo = sp.x - 0.8f;
             Color tile = J(Tile, 0.08f);
             if (!court)
             {
@@ -287,19 +323,35 @@ namespace Gladiator.Arena
                 else Box(kit.Stone, L(open * 0.2f, foot + 0.4f, back * 0.5f + 1f), new Vector3(1.2f, 0.8f, 1.2f), yaw, J(WallStone));
             }
             // the door to the street, windows
-            float dx = court ? 0f : R(-w * 0.25f, w * 0.25f);
+            if (!court) rng.NextDouble(); // (the draw the door's place once took: the rest of the city as it was)
             Box(kit.Dark, L(dx, foot + 1.1f, d * 0.5f + 0.04f), new Vector3(1.3f, 2.2f, 0.1f), yaw, J(Door, 0.1f));
             Box(kit.Wood, L(dx, foot + 2.3f, d * 0.5f + 0.08f), new Vector3(1.7f, 0.18f, 0.14f), yaw, J(Timber));
             // still above the street: steps down from the door
             {
                 float rise = foot - gF;
                 if (rise > SteepRise) { SteepRise = rise; SteepDoor = L(dx, gF, d * 0.5f); SteepOut = q * Vector3.forward; }
-                int nst = Mathf.Min(8, Mathf.FloorToInt(rise / 0.25f));
+                if (rise > 0.4f) { SteepList.Add((L(dx, gF, d * 0.5f), q * Vector3.forward, rise)); SteepList.Sort((p, o) => o.rise.CompareTo(p.rise)); if (SteepList.Count > 8) SteepList.RemoveAt(8); }
+                int nst = Mathf.Min(8, Mathf.FloorToInt(rise / StepRise));
+                Color sc = J(WallStone * 0.95f);
+                float zEnd = d * 0.5f + 0.15f;
                 for (int s = 0; s < nst; s++)
                 {
-                    float top = foot - (s + 1) * 0.25f; if (top < gF + 0.05f) break;
-                    Solid(kit.Stone, L(dx, (top + gF - 0.3f) * 0.5f, d * 0.5f + 0.35f + s * 0.38f), new Vector3(1.9f, top - gF + 0.3f, 0.4f), yaw, J(WallStone * 0.95f));
+                    float z = d * 0.5f + 0.35f + s * StepRun, top = foot - (s + 1) * StepRise;
+                    Vector3 at = L(dx, 0f, z);
+                    float g = ThebesGen.HeightAt(at.x, at.z); // each step on the ground under it
+                    if (top < g + 0.05f) break;
+                    Solid(kit.Stone, L(dx, (top + g - 0.4f) * 0.5f, z), new Vector3(1.9f, top - g + 0.4f, StepRun + 0.02f), yaw, sc);
+                    zEnd = z + StepRun * 0.5f;
                 }
+                // a path of flagstones from the steps (or the door) to the street, on the ground
+                for (float z = zEnd; z < d * 0.5f + WalkTo - 0.2f; z += 0.8f)
+                {
+                    float len = Mathf.Min(0.8f, d * 0.5f + WalkTo - z);
+                    Vector3 at = L(dx, 0f, z + len * 0.5f);
+                    float g = ThebesGen.HeightAt(at.x, at.z);
+                    Box(kit.Stone, L(dx, g - 0.14f, z + len * 0.5f), new Vector3(1.7f, 0.5f, len + 0.02f), yaw, J(PathStone, 0.04f));
+                }
+                WalkTo = 0f;
             }
             if (!court)
             {
@@ -961,6 +1013,27 @@ namespace Gladiator.Arena
             Mark("g_jail0", X - 3f, Y + 7f, 0.1f, Vector3.back);
         }
 
+        /// <summary>The gates' floors: a flat bed of stone through each gate, three metres out of the wall on both sides
+        /// (the ground under it was levelled: the streets come up to it).</summary>
+        static void GateFloors()
+        {
+            foreach (var p in ThebesGen.Pads)
+            {
+                bool cadmea = Vector2.Distance(p.At, ThebesGen.CadmeaGateP) < 40f;
+                float along = cadmea ? 9f : 12f, across = cadmea ? 2f * (3.25f + 3f) : 2f * (4.6f + 3f); // 3 m out past the towers' fronts
+                Vector3 dir = new Vector3(p.Along.x, 0f, -p.Along.y).normalized;
+                float yaw = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg; // local z: along the wall, local x: through it
+                float y = G(p.At.x, p.At.y);
+                Box(k.Stone, W(p.At.x, y - 0.21f, p.At.y), new Vector3(across, 0.7f, along), yaw, J(WallStone * 0.92f, 0.02f));
+                // a kerb of darker stone round its edge
+                foreach (float s in new[] { -1f, 1f })
+                {
+                    Box(k.Stone, W(p.At.x, y - 0.15f, p.At.y) + Quaternion.Euler(0f, yaw, 0f) * new Vector3(s * (across * 0.5f - 0.2f), 0f, 0f), new Vector3(0.4f, 0.66f, along + 0.02f), yaw, J(WallStone * 0.78f));
+                    Box(k.Stone, W(p.At.x, y - 0.15f, p.At.y) + Quaternion.Euler(0f, yaw, 0f) * new Vector3(0f, 0f, s * (along * 0.5f - 0.2f)), new Vector3(across + 0.02f, 0.66f, 0.4f), yaw, J(WallStone * 0.78f));
+                }
+            }
+        }
+
         static void Cadmea()
         {
             var c = ThebesGen.LotOf("cadmea");
@@ -1004,8 +1077,16 @@ namespace Gladiator.Arena
         static void GateTowersCadmea(Vector2 p, Vector2 q)
         {
             Vector2 m = (p + q) * 0.5f, d = (q - p).normalized;
-            Tower(m.x - d.x * 7f, m.y - d.y * 7f, 6.5f, 10f, 0f, true);
-            Tower(m.x + d.x * 7f, m.y + d.y * 7f, 6.5f, 10f);
+            Vector3 wd = new Vector3(d.x, 0f, -d.y).normalized;
+            float wy = Mathf.Atan2(wd.x, wd.z) * Mathf.Rad2Deg;
+            Tower(m.x - d.x * 7f, m.y - d.y * 7f, 6.5f, 10f, wy, true);
+            Tower(m.x + d.x * 7f, m.y + d.y * 7f, 6.5f, 10f, wy);
+            // the wall on, from the towers to the stretch's ends (it was left open there)
+            WallRun(p, m - d * 9.4f, 3f, 6.5f, 12f);
+            WallRun(m + d * 9.4f, q, 3f, 6.5f, 12f);
+            // the lintel over the passage
+            float gy = G(m.x, m.y), top = SmoothTop(m.x, m.y, 6.5f), arch = gy + 4.6f;
+            Solid(k.Stone, W(m.x, (arch + top) * 0.5f, m.y), new Vector3(3.4f, top - arch, 8f), wy, J(WallStone));
             Mark("cadmea_gate", m.x, m.y + 6f, 0.1f, Vector3.forward);
             Mark("g_cadmea0", m.x - d.x * 2.5f, m.y - 4f, 0.1f, Vector3.forward);
             Mark("g_cadmea1", m.x + d.x * 2.5f, m.y - 4f, 0.1f, Vector3.forward);
@@ -1069,7 +1150,14 @@ namespace Gladiator.Arena
         {
             Homes.Clear();
             if (homeLots.Count == 0) return;
-            Homes.AddRange(Gladiator.Town.TownBuilder.BuildHomesAt(models, homeLots));
+            // the walls plastered and the roofs tiled as the rest of the city's houses (not the town's brick-like stone)
+            var walls = new Material[Plasters.Length];
+            for (int i = 0; i < walls.Length; i++) walls[i] = PS2Materials.Get("teb_home_wall_" + i, Chapter1Land.Grey(PS2Textures.Sand), Plasters[i]);
+            Color[] tiles = { Tile * 0.8f, Tile * 0.74f, new Color(0.58f, 0.3f, 0.2f), new Color(0.5f, 0.25f, 0.17f) };
+            var roofs = new Material[tiles.Length];
+            for (int i = 0; i < roofs.Length; i++) roofs[i] = PS2Materials.Get("teb_home_roof_" + i, Chapter1Land.Grey(PS2Textures.Cloth), tiles[i]);
+            var footing = PS2Materials.Get("teb_home_footing", Chapter1Land.Grey(PS2Textures.Stone), WallStone * 0.85f);
+            Homes.AddRange(Gladiator.Town.TownBuilder.BuildHomesAt(models, homeLots, walls, roofs, footing, true));
             int ground = 0; foreach (var h in Homes) if (h.Floor == 0) ground++;
             Debug.Log($"[TEB] homes you walk into: {ground} ({homeLots.FindAll(l => l.Large).Count} large)");
             homeLots.Clear();
@@ -1177,13 +1265,19 @@ namespace Gladiator.Arena
                         if (home) { w = 10.6f; d = 10.2f; back = 3.2f; }
                         Vector2 c = a + dir * (t + w * 0.5f) + side * (half + back + d * 0.5f);
                         if (t + w > len + 2f) break;
+                        // on a slope the door stands above the street: back from it as far as its steps reach
+                        if (!home)
+                        {
+                            float run = StairRun(c.x, c.y, yaw, w, d, h);
+                            if (run > back) { back = Mathf.Min(run + 0.1f, 3.6f); c = a + dir * (t + w * 0.5f) + side * (half + back + d * 0.5f); }
+                        }
                         float hd = home ? d * 0.5f + 1.6f : d * 0.5f;
                         if (!Free(c.x, c.y, yaw, w * 0.5f, hd, 0.4f)) { t += 2f; continue; }
                         if (home && Home(Chunk(c.x, c.y), c.x, c.y, yaw, w, d)) Take(c.x, c.y, yaw, w * 0.5f + 0.6f, hd);
                         else
                         {
-                            if (home) { Size(kind, out w, out d, out h); c = a + dir * (t + w * 0.5f) + side * (half + 1.1f + d * 0.5f); if (!Free(c.x, c.y, yaw, w * 0.5f, d * 0.5f, 0.4f)) { t += 2f; continue; } }
-                            House(Chunk(c.x, c.y), c.x, c.y, yaw, w, d, h, kind);
+                            if (home) { Size(kind, out w, out d, out h); c = a + dir * (t + w * 0.5f) + side * (half + 1.1f + d * 0.5f); float run = StairRun(c.x, c.y, yaw, w, d, h); back = run > 1.1f ? Mathf.Min(run + 0.1f, 3.6f) : 1.1f; c += side * (back - 1.1f); if (!Free(c.x, c.y, yaw, w * 0.5f, d * 0.5f, 0.4f)) { t += 2f; continue; } }
+                            WalkTo = back + 0.3f; House(Chunk(c.x, c.y), c.x, c.y, yaw, w, d, h, kind);
                             Take(c.x, c.y, yaw, w * 0.5f, d * 0.5f);
                         }
                         t += w + (kind == Kind.Noble ? R(2f, 4f) : kind == Kind.Small ? R(0.3f, 1.2f) : R(0.8f, 2.4f));

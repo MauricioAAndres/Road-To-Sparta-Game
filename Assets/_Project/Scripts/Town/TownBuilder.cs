@@ -20,8 +20,9 @@ namespace Gladiator.Town
         readonly TownLayout L;
 
         // ---- palette (same keys as the ludus, so the materials are literally shared)
-        readonly Material sand, sandFar, stone, stoneDark, wood, darkWood, roofMat, banner, straw, clay, iron, awningA, awningB, foliage, water, dark, ember, paving, pavingDark;
-        readonly Material[] plaster, roofs;
+        readonly Material sand, sandFar, stone, wood, darkWood, roofMat, banner, straw, clay, iron, awningA, awningB, foliage, water, dark, ember, paving, pavingDark;
+        Material stoneDark;
+        Material[] plaster, roofs;
         static readonly Color[] PlasterTints =
         {
             new Color(0.95f, 0.88f, 0.76f), new Color(0.96f, 0.8f, 0.6f), new Color(0.9f, 0.7f, 0.58f),
@@ -157,10 +158,15 @@ namespace Gladiator.Town
         /// the coliseum's town (one or two storeys, the large ones with two bedrooms and two bathrooms), furnished, on
         /// the lots given (their centre at the floor's height). Returns every storey (HouseInterior), the ground ones
         /// in the order of the lots.</summary>
-        public static List<HouseInterior> BuildHomesAt(Transform parent, IList<TownLot> lots)
+        /// <param name="walls">The walls' materials instead of the town's (by the lot's Tint); <paramref name="roofTiles"/> the roofs' (by RoofTint).</param>
+        public static List<HouseInterior> BuildHomesAt(Transform parent, IList<TownLot> lots, Material[] walls = null, Material[] roofTiles = null, Material plinth = null, bool ancient = false)
         {
             var tb = new TownBuilder(null, parent) { bake = false }; // out in the land's own light: no town ambient baked in
             tb.root.name = "Homes";
+            if (walls != null && walls.Length > 0) tb.plaster = walls;
+            if (roofTiles != null && roofTiles.Length > 0) tb.roofs = roofTiles;
+            if (plinth != null) tb.stoneDark = plinth;
+            tb.ancient = ancient;
             foreach (var lot in lots) tb.HomeHouse(lot);
             var statics = new GameObject("Static").transform;
             statics.SetParent(tb.root, false);
@@ -173,6 +179,8 @@ namespace Gladiator.Town
 
         /// <summary>The town's ambient baked into the vertices (in a town); out of one, the land's own light does it.</summary>
         bool bake = true;
+        /// <summary>Homes of an older Greece (Thebes): no glass in the windows but a wooden lattice, no shutters, a plain door of planks.</summary>
+        bool ancient;
         void BakeAmb(GameObject g, Color sky, Color ground) { if (bake) LowPolyMesh.BakeAmbient(g, sky, ground); }
 
         // ------------------------------------------------------------------ build
@@ -954,6 +962,16 @@ namespace Gladiator.Town
             foreach (float x in wins)
             {
                 float zc = hz - t * 0.5f;
+                if (ancient)
+                {
+                    // no glass: a lattice of wooden slats in the opening, a stone sill
+                    for (int s = -1; s <= 1; s++) Box(darkWood, LP(lot, x + s * winW * 0.25f, wy, zc), new Vector3(0.05f, winH, 0.05f), q, 0f);
+                    Box(darkWood, LP(lot, x, wy, zc), new Vector3(winW, 0.05f, 0.05f), q, 0f);
+                    Box(stoneDark, LP(lot, x, wy - winH * 0.5f - 0.04f, zc), new Vector3(winW + 0.16f, 0.08f, t + 0.12f), q, 0f);
+                    Collider(LP(lot, x, wy, zc), new Vector3(winW, winH, t), q);
+                    house.Windows.Add(LP(lot, x, wy, zc));
+                    continue;
+                }
                 Box(glass, LP(lot, x, wy, zc), new Vector3(winW, winH, 0.02f), q, 0f);
                 Box(darkWood, LP(lot, x, wy, zc), new Vector3(winW, 0.04f, 0.05f), q, 0f);
                 Box(darkWood, LP(lot, x, wy, zc), new Vector3(0.04f, winH, 0.05f), q, 0f);
@@ -976,8 +994,17 @@ namespace Gladiator.Town
             else hinge.localPosition = new Vector3(dx - dw, 0f, hz - t * 0.5f);
             hinge.localRotation = baseRot;
             var panel = PS2Spawn.Box(hinge, "DoorPanel", new Vector3(dw * 2f - 0.04f, 2.26f, 0.08f), new Vector3(dw, 1.15f, 0f), darkWood, null, 0.8f);
-            PS2Spawn.Box(panel.transform, "Band", new Vector3(dw * 2f - 0.1f, 0.1f, 0.1f), new Vector3(0, 0.5f, 0f), iron);
-            PS2Spawn.Box(panel.transform, "Band2", new Vector3(dw * 2f - 0.1f, 0.1f, 0.1f), new Vector3(0, -0.6f, 0f), iron);
+            if (ancient)
+            {
+                // a plain door of planks: the seams, a wooden bar across
+                for (int s = -1; s <= 1; s += 2) PS2Spawn.Box(panel.transform, "Seam", new Vector3(0.03f, 2.2f, 0.09f), new Vector3(s * dw * 0.34f, 0f, 0f), dark);
+                PS2Spawn.Box(panel.transform, "Bar", new Vector3(dw * 2f - 0.2f, 0.14f, 0.1f), new Vector3(0, 0.3f, 0f), wood);
+            }
+            else
+            {
+                PS2Spawn.Box(panel.transform, "Band", new Vector3(dw * 2f - 0.1f, 0.1f, 0.1f), new Vector3(0, 0.5f, 0f), iron);
+                PS2Spawn.Box(panel.transform, "Band2", new Vector3(dw * 2f - 0.1f, 0.1f, 0.1f), new Vector3(0, -0.6f, 0f), iron);
+            }
             panel.AddComponent<BoxCollider>().size = new Vector3(dw * 2f - 0.04f, 2.26f, 0.12f);
             BakeAmb(hinge.gameObject, AmbientSky, AmbientGround);
             var door = go.AddComponent<TownDoor>();

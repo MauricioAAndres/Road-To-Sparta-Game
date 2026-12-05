@@ -965,6 +965,45 @@ namespace Gladiator.Arena
         }
 
 
+        /// <summary>"-ch2fix": a quick look at a few spots (the gates from inside and out, the houses on the steepest streets).</summary>
+        IEnumerator FixShots()
+        {
+            yield return View("f01_electra_dentro", P(745, 1138, 3.2f), P(745, 1175, 4), 10f);
+            yield return View("f07_electra_dentro_cerca", P(776, 1145, 3.2f), P(742, 1172, 4), 10f);
+            yield return View("f08_electra_fuera_lado", P(735, 1196, 3.2f), P(750, 1168, 4), 10f);
+            yield return View("f02_electra_fuera", P(752, 1192, 2.2f), P(745, 1172, 0.5f), 10f);
+            yield return View("f09_electra_fuera_arriba", P(745, 1200, 22), P(745, 1174, 0), 10f);
+            yield return View("f03_electra_arriba", P(745, 1140, 45), P(745, 1172, 0), 10f);
+            yield return View("f04_proitide_dentro", P(740, 585, 3), P(745, 548, 4), 10f);
+            yield return View("f30_cadmea_puerta", P(668, 950, 3.2f), P(659, 990, 4), 10f);
+            yield return View("f31_cadmea_arriba", P(659, 958, 32), P(659, 990, 0), 10f);
+            yield return View("f32_cadmea_dentro", P(664, 1012, 3.2f), P(658, 985, 4), 10f);
+            yield return View("f05_neita_dentro", P(385, 865, 3), P(346, 860, 4), 10f);
+            yield return View("f06_homoloide_dentro", P(1110, 840, 3), P(1149, 842, 4), 10f);
+            int hn = 0;
+            foreach (var h in ThebesCity.Homes)
+            {
+                if (h.Floor != 0 || h.Door == null || hn >= 3) continue;
+                Vector3 dc = h.Door.Center, f = h.Lot.Front, sd = Vector3.Cross(Vector3.up, f);
+                yield return View("f2" + hn + "_casa_que_se_abre", dc + f * 11f + sd * 5f + Vector3.up * 2.5f, dc + Vector3.up * 1.5f, 10f);
+                if (hn == 0)
+                {
+                    yield return View("f25_casa_puerta_cerca", dc + f * 3.2f + sd * 1.6f + Vector3.up * 1.7f, dc + Vector3.up * 1.4f, 10f);
+                    if (h.Upper != null) h.Upper.SetActive(false);
+                    yield return View("f26_casa_por_dentro", h.Lot.Center + Vector3.up * 1.7f - f * 1.5f + sd * 1.5f, dc + Vector3.up * 1.6f + sd * 2.5f, 10f);
+                    if (h.Upper != null) h.Upper.SetActive(true);
+                }
+                hn++;
+            }
+            for (int i = 0; i < ThebesCity.SteepList.Count && i < 4; i++)
+            {
+                var (dp, o, rise) = ThebesCity.SteepList[i];
+                Log($"fix: steep door {i}: {rise:0.00} m over its street at plan ({ThebesGen.PX(dp.x):0},{ThebesGen.PY(dp.z):0})");
+                Vector3 side = Vector3.Cross(Vector3.up, o);
+                yield return View("f1" + i + "_casa_pendiente", dp + o * 8f + side * 4f + Vector3.up * 2.2f, dp + Vector3.up * 0.6f, 10f);
+            }
+        }
+
         IEnumerator AgoraTest()
         {
             // the aisles the people walk: clear of anything solid?
@@ -1301,6 +1340,7 @@ namespace Gladiator.Arena
             foreach (var c in FindObjectsByType<PlayerController>(FindObjectsSortMode.None)) c.enabled = false;
             if (Arg("-ch2perf")) { yield return Perf(); Log("DONE"); Application.Quit(0); yield break; }
             if (Arg("-ch2top")) { yield return TopView(); Log("DONE"); Application.Quit(0); yield break; }
+            if (Arg("-ch2fix")) { yield return FixShots(); Log("DONE"); Application.Quit(0); yield break; }
             if (Arg("-ch2map")) { ThebesMap.Force = true; yield return Wait(1.5f); yield return Shot("mapa"); ThebesMap.Force = false; yield return Wait(0.5f); Log("DONE"); Application.Quit(0); yield break; }
             var M = ThebesCity.Marks;
             // the pictures, by day
