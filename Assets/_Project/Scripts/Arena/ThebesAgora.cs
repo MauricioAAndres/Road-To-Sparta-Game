@@ -210,7 +210,7 @@ namespace Gladiator.Arena
             }
         }
         // ------------------------------------------------------------------ a stall
-        static void Stall(float X, float Y, float yaw, Trade t)
+        static void Stall(float X, float Y, float yaw, Trade t, string keeper = null)
         {
             float f = Span(X, Y, 2.3f, 1.5f, yaw).y + 0.12f;
             var q = Quaternion.Euler(0f, yaw, 0f);
@@ -293,6 +293,7 @@ namespace Gladiator.Arena
             }
             // the stall keeper's place, behind the counter
             var kp = L(0f, 0f, -0.1f);
+            if (keeper != null) { Mark(keeper, ThebesGen.PX(kp.x), ThebesGen.PY(kp.z), 0.1f, q * Vector3.forward); return; }
             Mark("astall" + AgoraStalls, ThebesGen.PX(kp.x), ThebesGen.PY(kp.z), 0.1f, q * Vector3.forward);
             AgoraStalls++;
         }

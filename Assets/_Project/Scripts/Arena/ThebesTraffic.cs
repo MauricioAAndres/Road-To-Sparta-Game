@@ -149,6 +149,19 @@ namespace Gladiator.Arena
             Debug.Log($"[TEB] the streets' plan: {NX}x{NY} cells, {OpenCells} with room, in {Time.realtimeSinceStartup - t0:0.00} s");
         }
 
+
+        /// <summary>A spot with room all round it (two cells, 5 m): somewhere one stops in the open.</summary>
+        bool Roomy(Vector2 q)
+        {
+            var c = CellOf(q.x, q.y);
+            for (int dj = -2; dj <= 2; dj++)
+                for (int di = -2; di <= 2; di++)
+                {
+                    int i = c.x + di, j = c.y + dj;
+                    if (i < 0 || j < 0 || i >= NX || j >= NY || !open[Idx(i, j)]) return false;
+                }
+            return true;
+        }
         /// <summary>The cell with room nearest to a point of the plan (null: none within <paramref name="within"/> m).</summary>
         Vector2Int? NearestOpen(Vector2 P, float within = 30f, System.Func<Vector2, bool> ok = null)
         {
@@ -667,7 +680,7 @@ namespace Gladiator.Arena
                 Vector2 T = P + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
                 if (ThebesGen.CityDepth(T.x, T.y) < 8f) continue;
                 if (ThebesGen.InLot(T.x, T.y, 0f, out var lot) && (lot.Id == "tavern" || lot.Id == "cadmea")) continue;
-                var to = NearestOpen(T, 10f);
+                var to = NearestOpen(T, 10f, Roomy); // not up against a wall (they would stand there looking at it)
                 if (to == null) continue;
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 var way = Search(from.Value, to.Value, 18000);

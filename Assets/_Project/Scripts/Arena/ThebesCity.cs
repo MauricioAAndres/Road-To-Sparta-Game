@@ -42,6 +42,8 @@ namespace Gladiator.Arena
         /// <summary>Fires and braziers: who stands near one at night is seen from further off.</summary>
         public static readonly List<Vector3> Lights = new List<Vector3>();
         public static int Houses { get; private set; }
+        /// <summary>The house door highest over its street (for the tests): how high, where, which way out.</summary>
+        public static float SteepRise; public static Vector3 SteepDoor, SteepOut;
         public static int Towers { get; private set; }
         static System.Random rng;
 
@@ -58,7 +60,7 @@ namespace Gladiator.Arena
             float t0 = Time.realtimeSinceStartup;
             Marks.Clear(); Faces.Clear(); Lights.Clear(); chunks.Clear();
             Gates.Clear();
-            Houses = 0; Towers = 0;
+            Houses = 0; Towers = 0; SteepRise = 0f;
             rng = new System.Random(1702);
             var go = new GameObject("ThebesCity"); go.transform.SetParent(parent, false); Root = go.transform;
             cols = new GameObject("Colliders").transform; cols.SetParent(Root, false);
@@ -232,12 +234,15 @@ namespace Gladiator.Arena
         static void House(Kit kit, float X, float Y, float yaw, float w, float d, float h, Kind kind)
         {
             var sp = Span(X, Y, w * 0.5f, d * 0.5f, yaw);
-            float foot = sp.y + 0.35f, lo = sp.x - 0.8f;
             Color wall = J(Plasters[rng.Next(Plasters.Length)], 0.05f);
             if (kind == Kind.Small) wall = J(Color.Lerp(wall, new Color(0.66f, 0.56f, 0.44f), 0.5f), 0.06f);
             var q = Quaternion.Euler(0f, yaw, 0f);
             Vector3 c = W(X, 0f, Y);
             Vector3 L(float x, float y, float z) { var v = c + q * new Vector3(x, 0f, z); v.y = y; return v; }
+            // the floor at the street's height before the door (on a slope the back sinks into the ground), never buried past the windows
+            Vector3 fr = c + q * new Vector3(0f, 0f, d * 0.5f + 0.8f);
+            float gF = ThebesGen.HeightAt(fr.x, fr.z);
+            float foot = Mathf.Max(Mathf.Min(sp.y, gF + 0.2f), sp.y - (h - 2.2f)) + 0.35f, lo = sp.x - 0.8f;
             bool court = kind == Kind.Noble || (kind == Kind.Common && w > 12.2f && d > 10.2f && rng.NextDouble() < 0.5);
             Color tile = J(Tile, 0.08f);
             if (!court)
@@ -285,6 +290,17 @@ namespace Gladiator.Arena
             float dx = court ? 0f : R(-w * 0.25f, w * 0.25f);
             Box(kit.Dark, L(dx, foot + 1.1f, d * 0.5f + 0.04f), new Vector3(1.3f, 2.2f, 0.1f), yaw, J(Door, 0.1f));
             Box(kit.Wood, L(dx, foot + 2.3f, d * 0.5f + 0.08f), new Vector3(1.7f, 0.18f, 0.14f), yaw, J(Timber));
+            // still above the street: steps down from the door
+            {
+                float rise = foot - gF;
+                if (rise > SteepRise) { SteepRise = rise; SteepDoor = L(dx, gF, d * 0.5f); SteepOut = q * Vector3.forward; }
+                int nst = Mathf.Min(8, Mathf.FloorToInt(rise / 0.25f));
+                for (int s = 0; s < nst; s++)
+                {
+                    float top = foot - (s + 1) * 0.25f; if (top < gF + 0.05f) break;
+                    Solid(kit.Stone, L(dx, (top + gF - 0.3f) * 0.5f, d * 0.5f + 0.35f + s * 0.38f), new Vector3(1.9f, top - gF + 0.3f, 0.4f), yaw, J(WallStone * 0.95f));
+                }
+            }
             if (!court)
             {
                 int nwin = w > 9f ? 2 : 1;
@@ -766,22 +782,18 @@ namespace Gladiator.Arena
         {
             var lot = ThebesGen.LotOf("market");
             Pave(lot.C.x - lot.Half.x, lot.C.y - lot.Half.y, lot.C.x + lot.Half.x, lot.C.y + lot.Half.y, new Color(0.7f, 0.64f, 0.54f), 0.1f);
-            Color[] awn = { new Color(0.7f, 0.2f, 0.14f), new Color(0.82f, 0.74f, 0.5f), new Color(0.3f, 0.4f, 0.55f), new Color(0.5f, 0.62f, 0.3f), new Color(0.75f, 0.5f, 0.2f) };
+            // two rows facing each other across the aisle, the same stalls as the agora's (food first: it is the market)
+            Trade[] west = { Trade.Fish, Trade.Greens, Trade.Bread, Trade.Oil, Trade.Greens, Trade.Fish, Trade.Potter, Trade.Bread, Trade.Greens };
+            Trade[] east = { Trade.Greens, Trade.Oil, Trade.Fish, Trade.Bread, Trade.Cloth, Trade.Greens, Trade.Fish, Trade.Oil, Trade.Potter };
             int n = 0;
             for (int col = 0; col < 2; col++)
-                for (int i = 0; i < 7; i++)
+                for (int i = 0; i < 9; i++)
                 {
-                    float X = lot.C.x - 15f + col * 30f, Y = lot.C.y - 50f + i * 16f, yaw = col == 0 ? 90f : -90f, y = G(X, Y);
-                    var q = Quaternion.Euler(0f, yaw, 0f);
-                    Vector3 c = W(X, y, Y);
-                    foreach (float a in new[] { -1f, 1f }) foreach (float b in new[] { -1f, 1f }) Box(k.Wood, c + q * new Vector3(a * 1.8f, 1.2f, b * 1.4f), new Vector3(0.14f, 2.4f, 0.14f), yaw, J(Timber));
-                    BoxP(k.Cloth, c + q * new Vector3(0f, 2.5f, 0.3f), new Vector3(4.2f, 0.06f, 3.6f), q * Quaternion.Euler(-10f, 0f, 0f), awn[(i + col * 3) % awn.Length]);
-                    Solid(k.Wood, c + q * new Vector3(0f, 0.45f, 1.1f), new Vector3(3.4f, 0.9f, 1f), yaw, J(Timber * 1.1f));
-                    if (i % 2 == 0) Model("greek_amphora", X + (col == 0 ? 1.5f : -1.5f), Y + 1.4f, 1f, R(0f, 360f));
-                    else Model("crates_sacks", X + (col == 0 ? 1.4f : -1.4f), Y - 1.2f, 0.9f, R(0f, 360f));
-                    Mark("stall" + n, X + (col == 0 ? -2.5f : 2.5f), Y, 0.1f, col == 0 ? Vector3.right : Vector3.left);
+                    float X = lot.C.x - 13f + col * 26f, Y = lot.C.y - 48f + i * 12f;
+                    Stall(X, Y, col == 0 ? 90f : -90f, (col == 0 ? west : east)[i], "stall" + n);
                     n++;
                 }
+            foreach (var (hx, hy) in new[] { (lot.C.x - 25f, lot.C.y - 55f), (lot.C.x + 25f, lot.C.y + 55f) }) Heap(hx, hy);
         }
 
         /// <summary>The tavern of Ismenias: one hall with its counter, tables, the hearth; a back room with straw beds. Its door

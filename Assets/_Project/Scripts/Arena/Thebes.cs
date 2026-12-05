@@ -984,13 +984,20 @@ namespace Gladiator.Arena
             int keepers = 0; foreach (var kv in ThebesCity.Marks) if (kv.Key.StartsWith("astall")) keepers++;
             Log($"agora: {ThebesCity.AgoraStalls} stalls (expected 51), {ThebesCity.AgoraWalks.Count} aisles walked, {blocked} of {pts} points blocked (expected 0); bema={ThebesCity.Marks.ContainsKey("bema")} krene={ThebesCity.Marks.ContainsKey("krene")}");
             cam.enabled = false;
-            var shots = new[] { (new Vector2(700f, 800f), new Vector2(680f, 772f), "w12_agora_puestos"), (new Vector2(752f, 800f), new Vector2(786f, 772f), "w13_agora_templo"), (new Vector2(745f, 830f), new Vector2(771f, 856f), "w14_agora_fuente"), (new Vector2(735f, 900f), new Vector2(730f, 805f), "w15_agora_entera"), (new Vector2(705f, 838f), new Vector2(668f, 860f), "w16_agora_bouleuterion"), (new Vector2(770f, 836f), new Vector2(740f, 866f), "w17_agora_stoa_sur"), (new Vector2(732f, 760f), new Vector2(760f, 739f), "w18_agora_tiendas_stoa") };
+            var shots = new[] { (new Vector2(700f, 800f), new Vector2(680f, 772f), "w12_agora_puestos"), (new Vector2(752f, 800f), new Vector2(786f, 772f), "w13_agora_templo"), (new Vector2(745f, 830f), new Vector2(771f, 856f), "w14_agora_fuente"), (new Vector2(735f, 900f), new Vector2(730f, 805f), "w15_agora_entera"), (new Vector2(705f, 838f), new Vector2(668f, 860f), "w16_agora_bouleuterion"), (new Vector2(770f, 836f), new Vector2(740f, 866f), "w17_agora_stoa_sur"), (new Vector2(732f, 760f), new Vector2(760f, 739f), "w18_agora_tiendas_stoa"), (new Vector2(872f, 760f), new Vector2(872f, 800f), "w19_mercado") };
             foreach (var (from, to, name) in shots)
             {
                 Vector3 a = ThebesGen.At(from.x, from.y, name == "w15_agora_entera" ? 38f : 7f), b = ThebesGen.At(to.x, to.y, 1.2f);
                 cam.transform.position = a; cam.transform.rotation = Quaternion.LookRotation(b - a);
                 yield return Wait(0.8f);
                 yield return Shot(name);
+            }
+            {
+                Vector3 dp = ThebesCity.SteepDoor, a = dp + ThebesCity.SteepOut * 7f + Vector3.up * 2.5f;
+                Log($"houses: the door highest over its street {ThebesCity.SteepRise:0.00} m (with its steps), at plan ({ThebesGen.PX(dp.x):0},{ThebesGen.PY(dp.z):0})");
+                cam.transform.position = a; cam.transform.rotation = Quaternion.LookRotation(dp + Vector3.up * 1f - a);
+                yield return Wait(0.8f);
+                yield return Shot("w20_casa_en_pendiente");
             }
             cam.enabled = true;
         }
