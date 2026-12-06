@@ -1368,6 +1368,36 @@ namespace Gladiator.Arena
             Log((okh ? "" : "FAIL ") + $"edit: {placed} houses fixed ({homes0} to walk into); the first moved 4 m and turned, one taken away, a noble one added: {E.HouseCount}");
             Look(h0.x, h0.y, 40f); E.HousesTool();
             yield return Wait(0.5f); yield return Shot("edit_02b_casas");
+            // trees and things: a row of olives, a brazier, a statue, one moved, one taken away
+            int p0 = E.PropCount;
+            for (int t = 0; t < 5; t++) E.AddProp("olive_tree", new Vector2(600f + t * 5f, 470f), 0f);
+            E.AddProp("cypress_tree", new Vector2(630f, 470f), 0f);
+            int br = E.AddProp("brasero", new Vector2(612f, 478f), 0f);
+            int st = E.AddProp("statue_athena", new Vector2(620f, 480f), 180f);
+            E.MoveProp(st, new Vector2(622f, 482f)); E.TurnProp(st, 15f);
+            E.DeleteProp(0);
+            bool okp = E.PropCount == p0 + 7 && Mathf.Abs(E.PropAt(E.PropCount - 1).x - 622f) < 0.01f;
+            Log((okp ? "" : "FAIL ") + $"edit: trees and things: {E.PropCount - p0} put (5 olives, a cypress, a brazier, a statue; one taken away)");
+            // one of each new model, on the open field south of the wall (fences and the hedge three pieces in a row)
+            int ps = E.PropCount;
+            {
+                string[] r1 = { "fountain_big", "fountain_mid", "fountain_small", "well_small", "well_big", "well_roof", "bucket" };
+                float[] x1 = { 594f, 603f, 609f, 614f, 619f, 625f, 629f };
+                for (int t = 0; t < r1.Length; t++) E.AddProp(r1[t], new Vector2(x1[t], 492f), 180f);
+                E.AddProp("oak_tree", new Vector2(580f, 494f), 0f);
+                string[] fs = { "fence_stone", "fence_wood", "fence_iron", "hedge" };
+                for (int f = 0; f < fs.Length; f++) for (int t = 0; t < 3; t++) E.AddProp(fs[f], new Vector2(591f + f * 7.5f + t * 2f, 500f), 0f);
+                string[] bs = { "bench_stone", "bench_wood", "bench_mix" };
+                for (int t = 0; t < bs.Length; t++) E.AddProp(bs[t], new Vector2(624f + t * 3f, 502f), 180f);
+                string[] r3 = { "flowerbed", "flowers", "grass_tuft", "planter_round", "planter_square", "pot_plant", "pot_flowers", "pot_big", "jar_small", "jar_big", "greek_amphora" };
+                float[] x3 = { 592f, 595f, 597f, 601f, 606f, 609f, 610.5f, 612f, 614f, 615.5f, 617.3f };
+                for (int t = 0; t < r3.Length; t++) E.AddProp(r3[t], new Vector2(x3[t], 507f), 180f);
+            }
+            int nShow = E.PropCount - ps;
+            Look(612f, 498f, 22f); E.PropsTool();
+            yield return Wait(0.5f); yield return Shot("edit_02d_modelos");
+            Look(615f, 476f, 25f); E.PropsTool();
+            yield return Wait(0.5f); yield return Shot("edit_02c_arboles");
             var before = ThebesDirector.Instance;
             E.Apply();
             float t0 = Time.realtimeSinceStartup;
@@ -1381,6 +1411,9 @@ namespace Gladiator.Arena
                 int ground = 0; foreach (var hm in ThebesCity.Homes) if (hm.Floor == 0) ground++;
                 bool moved = fx != null && fx.Count > 0 && Mathf.Abs(fx[0].x - Mathf.Round(to0.x * 2f) / 2f) < 0.01f && Mathf.Abs(Mathf.DeltaAngle(fx[0].yaw, yaw0 + 15f)) < 0.1f;
                 bool okh2 = fx != null && fx.Count == placed && ThebesCity.Placed.Count == placed && moved && fx.Exists(h => h.kind == "noble" && Mathf.Abs(h.x - 640f) < 0.01f) && ground == homes0;
+                var pr = ThebesMapFile.Props;
+                bool okp2 = pr != null && pr.Count == p0 + 7 + nShow && pr.Exists(p => p.kind == "statue_athena" && Mathf.Abs(p.x - 622f) < 0.01f) && pr.Exists(p => p.kind == "brasero");
+                Log((okp2 ? "" : "FAIL ") + $"edit: trees and things from the map: {(pr != null ? pr.Count : 0)} (expected {p0 + 7 + nShow})");
                 Log((okh2 ? "" : "FAIL ") + $"edit: houses from the map: {(fx != null ? fx.Count : 0)} fixed, {ThebesCity.Placed.Count} raised, the first where it was moved={moved}; {ground} homes to walk into (expected {homes0})");
             }
             Log((ok2 ? "" : "FAIL ") + $"edit: applied, Thebes again from the file: from file={ThebesMapFile.FromFile}, {ThebesGen.Roads.Length} roads, {id} {(nl != null ? (nl.Paved ? "paved rank " + nl.Rank : "dirt") : "missing")}; editor open again={ThebesEditor.IsOpen}; {ThebesCity.Houses} houses");
@@ -1391,6 +1424,13 @@ namespace Gladiator.Arena
                 cam = FindAnyObjectByType<ArenaCamera>(); D = ThebesDirector.Instance; pl = FindAnyObjectByType<ArenaBootstrap>()?.Player;
                 foreach (var c in FindObjectsByType<PlayerController>(FindObjectsSortMode.None)) c.enabled = false;
                 yield return View("edit_04_camino_en_el_juego", ThebesGen.At(640f, 500f, 25f), ThebesGen.At(660f, 455f, 0f), 11f);
+                yield return View("edit_05_arboles_en_el_juego", ThebesGen.At(612f, 497f, 6f), ThebesGen.At(615f, 474f, 1.5f), 11f);
+                yield return View("edit_06_modelos_agua", ThebesGen.At(611f, 504f, 5f), ThebesGen.At(611f, 492f, 0.5f), 11f);
+                yield return View("edit_07_modelos_cercas", ThebesGen.At(608f, 512f, 3.5f), ThebesGen.At(608f, 501f, 0.3f), 11f);
+                yield return View("edit_08_modelos_jardin", ThebesGen.At(604f, 514f, 2.6f), ThebesGen.At(604f, 507f, 0f), 11f);
+                yield return View("edit_09_roble_cantero", ThebesGen.At(580f, 506f, 4f), ThebesGen.At(580f, 494f, 2f), 11f);
+                yield return View("edit_10_pozos_cerca", ThebesGen.At(621f, 498f, 2.6f), ThebesGen.At(621f, 492f, 0.6f), 11f);
+                yield return View("edit_11_macetas_jarrones", ThebesGen.At(613.5f, 510.5f, 1.6f), ThebesGen.At(613.5f, 507f, 0.4f), 11f);
             }
             if (System.IO.File.Exists(ThebesMapFile.FilePath)) System.IO.File.Delete(ThebesMapFile.FilePath);
             ThebesMapFile.PathOverride = null;

@@ -92,6 +92,7 @@ namespace Gladiator.Arena
             homeLots.Clear();
             Quarters();
             BuildHomes();
+            PlacedProps();
             foreach (var kv in chunks) { k = kv.Value; Flush("quarter" + kv.Key); }
             chunks.Clear();
             Debug.Log($"[TEB] the city built in {(Time.realtimeSinceStartup - t0):0.00} s: {Houses} houses, {Towers} towers, {cols.childCount} colliders, {Marks.Count} marks, {Lights.Count} fires");
@@ -190,6 +191,28 @@ namespace Gladiator.Arena
 
         static GameObject Model(string name, float X, float Y, float tall, float yaw, Color? tint = null, float? y = null)
             => ModelProps.Spawn(models, name, W(X, y ?? G(X, Y) - 0.05f, Y), tall, yaw, tint);
+
+        /// <summary>The map's trees and things put by hand (the editor's): each its model where it was put; the fires with their light.</summary>
+        /// <summary>The oak's planter: its radius as a share of the tree's height.</summary>
+        public const float OakPlanter = 0.3f;
+
+        static void PlacedProps()
+        {
+            var ps = ThebesMapFile.Props;
+            if (ps == null || ps.Count == 0) return;
+            int n = 0;
+            foreach (var p in ps)
+            {
+                if (p.kind == "brasero" || p.kind == "fogata") { Brazier(p.x, p.y, p.kind == "fogata"); n++; continue; }
+                if (ThebesProps.Has(p.kind)) { ThebesProps.Build(models, p.kind, W(p.x, G(p.x, p.y) - 0.03f, p.y), p.tall, p.yaw); n++; continue; }
+                bool tree = ThebesMapFile.IsTree(p.kind) || p.kind == "grass_tuft";
+                var at = tree ? ThebesGen.At(p.x, p.y, -0.15f) : W(p.x, G(p.x, p.y) - 0.05f, p.y);
+                if (ModelProps.Spawn(models, p.kind, at, p.tall, p.yaw, null, p.kind != "grass_tuft", tree ? 0.006f : 0.012f) != null) n++;
+                // the oak stands in a round stone planter (its grassy foot set apart from the street's ground)
+                if (p.kind == "oak_tree") ThebesProps.Planter(models, W(p.x, G(p.x, p.y) - 0.03f, p.y), p.tall * OakPlanter);
+            }
+            Debug.Log($"[TEB] props: {n} of {ps.Count} put by hand");
+        }
 
         /// <summary>A fire in a bronze brazier (or a camp fire on the ground): its light, its flames.</summary>
         static void Brazier(float X, float Y, bool ground = false, float? y = null, float range = 11f)

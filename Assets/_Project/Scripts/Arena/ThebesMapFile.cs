@@ -39,7 +39,47 @@ namespace Gladiator.Arena
             /// <summary>Whether the houses are the list's (each placed by hand); else the city raises them along its streets.</summary>
             public bool fixedHouses;
             public List<House> houses = new List<House>();
+            /// <summary>Trees and things put by hand (over what the land and the city raise themselves).</summary>
+            public List<Prop> props = new List<Prop>();
         }
+
+        /// <summary>A tree or a thing put by hand: its model (or "brasero" / "fogata", a fire with its light), plan X/Y, yaw, height.</summary>
+        [System.Serializable]
+        public class Prop
+        {
+            public string kind;
+            public float x, y, yaw, tall;
+            public Prop Copy() => (Prop)MemberwiseClone();
+        }
+
+        public static readonly string[] TreeKinds = { "olive_tree", "oak_tree", "cypress_tree", "pine_tree", "greek_bush" };
+        public static readonly string[] TreeNames = { "OLIVO", "ROBLE", "CIPRES", "PINO", "ARBUSTO" };
+        public static readonly string[] ThingKinds = { "greek_amphora", "jar_small", "jar_big", "crates_sacks", "supply_cart", "haystack", "weapon_rack", "canvas_tent", "greek_altar", "broken_column", "boulder_rock", "statue_athena", "statue_apollo", "statue_ares", "hoplite_statue", "brasero", "fogata", "goat", "sheep" };
+        public static readonly string[] ThingNames = { "ANFORA", "JARRON CHICO", "JARRON GRANDE", "CAJAS", "CARRO", "PARVA", "ARMAS", "TIENDA", "ALTAR", "COLUMNA", "ROCA", "ATENEA", "APOLO", "ARES", "HOPLITA", "BRASERO", "FOGATA", "CABRA", "OVEJA" };
+        public static readonly string[] WaterKinds = { "fountain_big", "fountain_mid", "fountain_small", "well_small", "well_big", "well_roof", "bucket" };
+        public static readonly string[] WaterNames = { "FUENTE GRANDE", "FUENTE MEDIANA", "FUENTE CHICA", "POZO CHICO", "POZO GRANDE", "POZO TECHO", "BALDE" };
+        public static readonly string[] GardenKinds = { "hedge", "flowerbed", "flowers", "grass_tuft", "planter_round", "planter_square", "pot_plant", "pot_flowers", "pot_big" };
+        public static readonly string[] GardenNames = { "SETO", "CANTERO FLORES", "FLORES", "PASTO", "CANTERO REDONDO", "CANTERO CUADRADO", "MACETA", "MACETA FLORES", "MACETON" };
+        public static readonly string[] FenceKinds = { "fence_stone", "fence_wood", "fence_iron", "bench_stone", "bench_wood", "bench_mix" };
+        public static readonly string[] FenceNames = { "CERCA PIEDRA", "CERCA MADERA", "REJA", "BANCO PIEDRA", "BANCO MADERA", "BANCO MIXTO" };
+        public static bool IsTree(string kind) => System.Array.IndexOf(TreeKinds, kind) >= 0;
+        public static float PropTall(string kind) => ThebesProps.Has(kind) || kind == "grass_tuft" ? ThebesProps.Tall(kind) : ModelTall(kind);
+        static float ModelTall(string kind)
+        {
+            switch (kind)
+            {
+                case "olive_tree": return 5f; case "oak_tree": return 7.5f; case "cypress_tree": return 11f; case "pine_tree": return 9f; case "greek_bush": return 1.4f;
+                case "greek_amphora": return 1.1f; case "crates_sacks": return 1.1f; case "supply_cart": return 2.2f; case "haystack": return 2.8f;
+                case "weapon_rack": return 2f; case "canvas_tent": return 2.6f; case "greek_altar": return 1.2f; case "broken_column": return 2.4f;
+                case "boulder_rock": return 1.6f; case "goat": return 0.8f; case "sheep": return 0.9f; case "brasero": return 1.3f; case "fogata": return 0.8f;
+                default: return 3.2f; // the statues
+            }
+        }
+        /// <summary>How far round a prop reaches on the ground (for picking it in the editor and drawing it).</summary>
+        public static float PropRadius(Prop p) => ThebesProps.Has(p.kind) || p.kind == "grass_tuft" ? ThebesProps.Reach(p.kind) * p.tall / ThebesProps.Tall(p.kind) : IsTree(p.kind) ? (p.kind == "cypress_tree" ? 0.14f : p.kind == "greek_bush" ? 0.6f : 0.4f) * p.tall : p.kind == "supply_cart" || p.kind == "canvas_tent" || p.kind == "haystack" ? p.tall * 0.8f : Mathf.Max(0.6f, p.tall * 0.35f);
+
+        /// <summary>The props of the standing city's map (null: none).</summary>
+        public static List<Prop> Props => Current != null ? Current.props : null;
 
         public static readonly string[] HouseKinds = { "chica", "comun", "noble", "entrable" };
         public static readonly string[] HouseKindNames = { "CHICA", "COMUN", "NOBLE", "ENTRABLE" };
