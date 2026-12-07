@@ -151,6 +151,10 @@ namespace Gladiator.Arena
             new Lot { Id = "jail", Name = "LA CARCEL", C = new Vector2(450, 835), Half = new Vector2(54, 38) },
             new Lot { Id = "cadmea", Name = "LA CADMEA", C = new Vector2(640, 1065), Half = new Vector2(190, 92), Round = true },
             new Lot { Id = "atagino", Name = "LA CASA DE ATAGINO", C = new Vector2(1045, 1088), Half = new Vector2(38, 30) },
+            // two more taverns and the pit where men fight with their fists (and the city bets on them)
+            new Lot { Id = "inn_parra", Name = "LA TABERNA DE LA PARRA", C = new Vector2(728, 941), Half = new Vector2(10, 12) },
+            new Lot { Id = "inn_tuerto", Name = "LA TABERNA DEL TUERTO", C = new Vector2(984, 918), Half = new Vector2(6, 7) },
+            new Lot { Id = "ring", Name = "EL FOSO DE LOS PUGILES", C = new Vector2(570, 920), Half = new Vector2(12, 12) },
         };
         public static Lot LotOf(string id) { foreach (var l in Lots) if (l.Id == id) return l; return null; }
 
@@ -278,15 +282,41 @@ namespace Gladiator.Arena
                 float half = r.Width * 0.5f;
                 if (d < half + 9f) h -= 3.4f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(half + 9f, half * 0.45f, d));
             }
-            // the gates: their floor flat, the ground easing into it over 14 m around
-            foreach (var p in Pads)
+            // the gates: their floor flat, the ground easing into it over 14 m around (and the squares paved by hand)
+            foreach (var p in floors) Flat(p);
+            foreach (var p in Pads) Flat(p);
+            return h;
+            void Flat(Pad p)
             {
                 Vector2 o = new Vector2(X, Y) - p.At;
                 float u = Mathf.Abs(Vector2.Dot(o, p.Along)), v = Mathf.Abs(Vector2.Dot(o, new Vector2(-p.Along.y, p.Along.x)));
                 float eu = Mathf.Max(0f, u - p.HU), ev = Mathf.Max(0f, v - p.HV), e = Mathf.Sqrt(eu * eu + ev * ev);
                 if (e < p.Ease) h = Mathf.Lerp(h, p.Level, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(p.Ease, 0f, e)));
             }
-            return h;
+        }
+
+        static List<Pad> floors = new List<Pad>();
+        static string floorsKey = "";
+        /// <summary>The pavings put by hand (plan X, Y, half their width, yaw): the ground under each made flat, at the
+        /// middle height of what was there, easing into the land round it. The ground is made again when they change.</summary>
+        public static void SetFloors(List<Vector4> f)
+        {
+            var key = new System.Text.StringBuilder();
+            foreach (var v in f) key.Append(v.ToString("0.0")).Append(';');
+            if (key.ToString() == floorsKey) return;
+            floorsKey = key.ToString(); grid = null;
+            floors = new List<Pad>();
+            foreach (var v in f)
+            {
+                float lo = float.MaxValue, hi = float.MinValue;
+                for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++)
+                {
+                    float b = Base(v.x + i * v.z * 0.5f, v.y + j * v.z * 0.5f);
+                    lo = Mathf.Min(lo, b); hi = Mathf.Max(hi, b);
+                }
+                float a = v.w * Mathf.Deg2Rad;
+                floors.Add(new Pad { At = new Vector2(v.x, v.y), Along = new Vector2(Mathf.Cos(a), Mathf.Sin(a)), HU = v.z + 0.3f, HV = v.z + 0.3f, Level = (lo + hi) * 0.5f, Ease = Mathf.Clamp(5f * (hi - lo) * 0.5f + 5f, 6f, 30f) });
+            }
         }
 
         /// <summary>A river's water at a point of its line: under the plain's height there, never under the sea.</summary>

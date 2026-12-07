@@ -75,6 +75,7 @@ namespace Gladiator.Arena
             Villager = false;
             Gladiator.Combat.Pack.Reset();
             Gladiator.Combat.Pack.Receive(Gladiator.Combat.Pack.KeyOf(Gladiator.Combat.WeaponLibrary.Dagger));
+            Chapter1Loot.Drachmas = 40; // a purse to try the taverns and the pit with
             Debug.Log("[TEB] chapter II from the menu: on the wall by the rope");
             StartOffline("cart", false, true);
         }
@@ -159,6 +160,7 @@ namespace Gladiator.Arena
             ThebesTraffic.Attach(gameObject, p, this, watch); // the carts, the horses and the people of the streets (once in the tavern)
             ThebesAlarm.Attach(gameObject, p, this, watch, h); // the guards at the crossings, the hunt, the jail
             ThebesHomes.Attach(gameObject, p); // the homes you walk into
+            ThebesInnLife.Attach(gameObject, p, h, this); // the two taverns more, the boxers' pit
             watch.OnFound = (g, who) => { if (!InScene && !Leaving) { Net?.Send("TBSEEN", g.F.DisplayName); StartCoroutine(Reset("¡OS HAN DESCUBIERTO!", g.F.DisplayName.ToUpperInvariant() + " DA LA VOZ DE ALARMA", false)); } };
             ThebesMap.Attach(gameObject, h);
             ThebesEditor.Attach(gameObject, p); // F2: the map editor
@@ -178,6 +180,7 @@ namespace Gladiator.Arena
                     foreach (var f in s.Facts) facts.Add(f);
                     Thebes.Day = s.Day; Thebes.Hour = s.Hour;
                     foreach (var f in s.Found) Found.Add(f);
+                    if (s.Drachmas >= 0) Chapter1Loot.Drachmas = s.Drachmas;
                     if (s.Pack != null && s.Pack.Count > 0)
                     {
                         Gladiator.Combat.Pack.Restore(s.Pack);
@@ -251,8 +254,8 @@ namespace Gladiator.Arena
                 // the night in: dawn finds them outside
                 if (!Has("tavern") && !Thebes.Night) StartCoroutine(Reset("AMANECE", "A PLENA LUZ OS VERIAN: VOLVEIS A LA MURALLA Y ESPERAIS A LA NOCHE", true));
                 else if (Has("tavern") && Thebes.Clock >= Thebes.Deadline) StartCoroutine(TimeUp());
-                else if (player.IsAlive && player.Health.Current <= 1.01f && Has("tavern") && ThebesAlarm.Instance != null && ThebesAlarm.Instance.ByGuards(player)) { if (!ThebesAlarm.Instance.Down) ThebesAlarm.Instance.Beaten(); }
-                else if (player.IsAlive && player.Health.Current <= 1.01f && (ThebesAlarm.Instance == null || !ThebesAlarm.Instance.Down)) StartCoroutine(Reset("HAS CAIDO", Has("tavern") ? "TE LLEVAN A RASTRAS A LA TABERNA" : "VUELVES A LA MURALLA", false));
+                else if (!ThebesInnLife.Busy && player.IsAlive && player.Health.Current <= 1.01f && Has("tavern") && ThebesAlarm.Instance != null && ThebesAlarm.Instance.ByGuards(player)) { if (!ThebesAlarm.Instance.Down) ThebesAlarm.Instance.Beaten(); }
+                else if (!ThebesInnLife.Busy && player.IsAlive && player.Health.Current <= 1.01f && (ThebesAlarm.Instance == null || !ThebesAlarm.Instance.Down)) StartCoroutine(Reset("HAS CAIDO", Has("tavern") ? "TE LLEVAN A RASTRAS A LA TABERNA" : "VUELVES A LA MURALLA", false));
                 Bounds(dt);
                 Tavern();
                 Prompts();
@@ -364,6 +367,7 @@ namespace Gladiator.Arena
                 want = late ? "DORMIR HASTA EL AMANECER" : "DESCANSAR HASTA LA NOCHE";
                 act = () => Act("sleep");
             }
+            if (want == null && Has("tavern")) ThebesInnLife.Instance?.Offer(p, ref want, ref act); // the taverns' keepers, the pit
             string text = want != null ? (GameInput.UsingGamepad ? "(A) " : "[E] ") + want : null;
             if (text != prompt) { prompt = text; if (hud != null) hud.PromptOverride = text; }
             if (act != null && GameInput.InteractPressed && !GameInput.Paused) { prompt = null; if (hud != null) hud.PromptOverride = null; act(); }
@@ -627,6 +631,7 @@ namespace Gladiator.Arena
             s.Facts.AddRange(facts);
             s.Found.AddRange(Found);
             s.Pack = Gladiator.Combat.Pack.Save();
+            s.Drachmas = Chapter1Loot.Drachmas;
             ChapterSave.StoreChapter2(s);
             Debug.Log($"[TEB] saved: {facts.Count} facts, day {Thebes.Day} {Journey.Clock(Thebes.Hour)}");
         }
@@ -1321,6 +1326,70 @@ namespace Gladiator.Arena
 
         static string ThebesDirectorRegion(Vector3 p) => ThebesDirector.Region(p);
 
+        /// <summary>"-ch2ring": the two new taverns (wine at a counter) and the boxers' pit: a fight lost (the player does
+        /// nothing), one won, a bet on two of the pit's men; the pit closed at night.</summary>
+        IEnumerator RingRun()
+        {
+            var M = ThebesCity.Marks; var F = ThebesCity.Faces; var L = ThebesInnLife.Instance;
+            if (L == null || !M.ContainsKey("ring_boss") || !M.ContainsKey("inn_parra_keeper") || !M.ContainsKey("inn_tuerto_keeper")) { Log("FAIL ring: the taverns or the pit are missing"); yield break; }
+            D.DebugFact("rope"); D.DebugFact("tavern");
+            Thebes.Hour = 15f; DayNightCycle.ForcedHour = 15f;
+            Chapter1Loot.Drachmas = 60;
+            var hud = FindAnyObjectByType<GameHUD>();
+            // the Vine: outside, inside; a cup of wine
+            ThebesDirector.Put(pl, M["inn_parra_door"]); yield return Wait(2.5f);
+            { Vector3 d = M["inn_parra_door"], o = -F["inn_parra_door"]; Vector3 rt = Vector3.Cross(Vector3.up, o); yield return View("r1_taberna_parra_fuera", d + o * 12f + rt * 7f + Vector3.up * 10f, d - o * 7f, 15f); }
+            { Vector3 a = M["inn_parra_in"]; yield return View("r2_taberna_parra_dentro", a + new Vector3(5.5f, 2.3f, -0.5f), M["inn_parra_keeper"] + Vector3.up * 0.8f, 15f); }
+            { Vector3 d = M["inn_parra_door"], o = -F["inn_parra_door"]; Vector3 rt = Vector3.Cross(Vector3.up, o); yield return View("r2b_patio_parra", d - o * 9.8f + rt * 3.5f + Vector3.up * 2.4f, d - o * 3f - rt * 2f + Vector3.up * 0.6f, 15f); }
+            pl.Health.TakeDamage(pl.Health.Max * 0.5f);
+            float h0 = pl.Health.Current;
+            bool wine = L.Order(0, 2, 0.25f);
+            Log((wine && Chapter1Loot.Drachmas == 58 && pl.Health.Current > h0 ? "" : "FAIL ") + $"inns: wine at the Vine: paid={wine}, purse {Chapter1Loot.Drachmas} (expected 58), health {h0:0} -> {pl.Health.Current:0}");
+            // the One-Eyed's
+            ThebesDirector.Put(pl, M["inn_tuerto_door"]); yield return Wait(2.5f);
+            yield return View("r3_taberna_tuerto_fuera", ThebesGen.At(968f, 924f, 4f), ThebesGen.At(984f, 918f, 1.5f), 15f);
+            { Vector3 a = M["inn_tuerto_in"]; yield return View("r4_taberna_tuerto_dentro", a + F["inn_tuerto_in"] * -1.2f + Vector3.up * 2f + Vector3.Cross(Vector3.up, F["inn_tuerto_in"]) * 1.5f, M["inn_tuerto_keeper"] + Vector3.up * 0.8f, 15f); }
+            // the pit: E at Lisandro
+            ThebesDirector.Put(pl, M["ring_boss"] + F["ring_boss"] * 1.8f); yield return Wait(2.5f);
+            string said = hud != null ? hud.PromptOverride : null;
+            Log((said != null && said.Contains("LISANDRO") ? "" : "FAIL ") + $"pit: by Lisandro E says '{said}'; {L.Rivals.Count} boxers (expected 4)");
+            yield return View("r5_foso", ThebesGen.At(550f, 908f, 9f), ThebesGen.At(570f, 920f, 0f), 15f);
+            // a fight lost: the player does nothing against the Bull
+            int d0 = Chapter1Loot.Drachmas;
+            L.StartFight(3, 10);
+            for (float t = 0f; t < 8f; t += 0.5f) yield return Wait(0.5f);
+            { Vector3 c = M["ring_center"]; yield return View("r6_pelea", c + new Vector3(-7f, 3.5f, -5f), c + Vector3.up, 15f); }
+            for (float t = 0f; t < 170f && ThebesInnLife.Busy; t += 0.5f) yield return Wait(0.5f);
+            var b1 = L.Last;
+            Log((b1 != null && !b1.Won && Chapter1Loot.Drachmas == d0 - 10 ? "" : "FAIL ") + $"pit: against Brias doing nothing: '{b1?.Result}' won={b1?.Won} in {b1?.T:0} s; purse {d0} -> {Chapter1Loot.Drachmas} (expected -10); health {pl.Health.Normalized:0.00}");
+            yield return Wait(4.5f);
+            // a fight won: Damon worn out (the blows given here by hand)
+            d0 = Chapter1Loot.Drachmas;
+            L.StartFight(0, 10);
+            yield return Wait(3f);
+            var dm = L.Rivals[0].F; dm.Health.TakeDamage(dm.Health.Max * 0.85f);
+            for (float t = 0f; t < 10f && ThebesInnLife.Busy; t += 0.5f) yield return Wait(0.5f);
+            var b2 = L.Last;
+            Log((b2 != null && b2.Won && Chapter1Loot.Drachmas == d0 - 10 + 15 ? "" : "FAIL ") + $"pit: against Damon, worn out: '{b2?.Result}' won={b2?.Won}; purse {d0} -> {Chapter1Loot.Drachmas} (expected +5)");
+            yield return Wait(4.5f);
+            // a bet on two of them: the Bull against Damon, 10 on the Bull
+            d0 = Chapter1Loot.Drachmas;
+            var (oa, ob) = ThebesInnLife.OddsOf(L.Rivals[0], L.Rivals[3]);
+            L.StartBet(0, 3, 3, 10);
+            for (float t = 0f; t < 10f; t += 0.5f) yield return Wait(0.5f);
+            { Vector3 c = M["ring_center"]; yield return View("r7_apuesta", c + new Vector3(6f, 3f, 6f), c + Vector3.up, 15f); }
+            for (float t = 0f; t < 140f && ThebesInnLife.Busy; t += 0.5f) yield return Wait(0.5f);
+            var b3 = L.Last;
+            int want = b3 != null && b3.Won ? d0 - 10 + Mathf.RoundToInt(10 * ob) : d0 - 10;
+            Log((b3 != null && b3 != b2 && Chapter1Loot.Drachmas == want ? "" : "FAIL ") + $"pit: 10 on Brias against Damon (odds x{oa:0.0} / x{ob:0.0}): '{b3?.Result}' in {b3?.T:0} s; purse {d0} -> {Chapter1Loot.Drachmas} (expected {want})");
+            yield return Wait(4.5f);
+            // at night the pit closes
+            Thebes.Hour = 23.5f; DayNightCycle.ForcedHour = 23.5f;
+            yield return Wait(1.5f);
+            string w2 = null; System.Action a2 = null; L.Offer(L.Boss != null ? L.Boss.transform.position : pl.transform.position, ref w2, ref a2);
+            Log((L.Boss != null && !L.Boss.gameObject.activeSelf && w2 == null ? "" : "FAIL ") + $"pit: at night closed: Lisandro there={(L.Boss != null && L.Boss.gameObject.activeSelf)}, E offers '{w2}'");
+        }
+
         /// <summary>"-ch2edit": the map editor (F2): a road drawn, moved, its kind changed, undone and redone, saved to a test
         /// file and applied (Thebes built again from it); the file then goes.</summary>
         IEnumerator EditRun()
@@ -1392,10 +1461,15 @@ namespace Gladiator.Arena
                 string[] r3 = { "flowerbed", "flowers", "grass_tuft", "planter_round", "planter_square", "pot_plant", "pot_flowers", "pot_big", "jar_small", "jar_big", "greek_amphora" };
                 float[] x3 = { 592f, 595f, 597f, 601f, 606f, 609f, 610.5f, 612f, 614f, 615.5f, 617.3f };
                 for (int t = 0; t < r3.Length; t++) E.AddProp(r3[t], new Vector2(x3[t], 507f), 180f);
+                // the two squares, whole
+                E.PutSet("set_plazuela", new Vector2(612f, 534f), 0f);
+                E.PutSet("set_plazuela_fuente", new Vector2(642f, 534f), 0f);
             }
             int nShow = E.PropCount - ps;
             Look(612f, 498f, 22f); E.PropsTool();
             yield return Wait(0.5f); yield return Shot("edit_02d_modelos");
+            Look(627f, 534f, 22f); E.PropsTool();
+            yield return Wait(0.5f); yield return Shot("edit_02e_plazas");
             Look(615f, 476f, 25f); E.PropsTool();
             yield return Wait(0.5f); yield return Shot("edit_02c_arboles");
             var before = ThebesDirector.Instance;
@@ -1431,6 +1505,9 @@ namespace Gladiator.Arena
                 yield return View("edit_09_roble_cantero", ThebesGen.At(580f, 506f, 4f), ThebesGen.At(580f, 494f, 2f), 11f);
                 yield return View("edit_10_pozos_cerca", ThebesGen.At(621f, 498f, 2.6f), ThebesGen.At(621f, 492f, 0.6f), 11f);
                 yield return View("edit_11_macetas_jarrones", ThebesGen.At(613.5f, 510.5f, 1.6f), ThebesGen.At(613.5f, 507f, 0.4f), 11f);
+                yield return View("edit_12_plazuela", ThebesGen.At(612f, 515f, 13f), ThebesGen.At(612f, 536f, 0f), 11f);
+                yield return View("edit_13_plazuela_cerca", ThebesGen.At(622f, 544f, 2.2f), ThebesGen.At(610f, 532f, 1.2f), 11f);
+                yield return View("edit_14_plazuela_fuente", ThebesGen.At(642f, 515f, 13f), ThebesGen.At(642f, 536f, 0f), 11f);
             }
             if (System.IO.File.Exists(ThebesMapFile.FilePath)) System.IO.File.Delete(ThebesMapFile.FilePath);
             ThebesMapFile.PathOverride = null;
@@ -1464,6 +1541,7 @@ namespace Gladiator.Arena
             if (Arg("-ch2top")) { yield return TopView(); Log("DONE"); Application.Quit(0); yield break; }
             if (Arg("-ch2fix")) { yield return FixShots(); Log("DONE"); Application.Quit(0); yield break; }
             if (Arg("-ch2edit")) { yield return EditRun(); Log("DONE"); Application.Quit(0); yield break; }
+            if (Arg("-ch2ring")) { yield return RingRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (Arg("-ch2map")) { ThebesMap.Force = true; yield return Wait(1.5f); yield return Shot("mapa"); ThebesMap.Force = false; yield return Wait(0.5f); Log("DONE"); Application.Quit(0); yield break; }
             var M = ThebesCity.Marks;
             // the pictures, by day

@@ -58,10 +58,60 @@ namespace Gladiator.Arena
         public static readonly string[] ThingNames = { "ANFORA", "JARRON CHICO", "JARRON GRANDE", "CAJAS", "CARRO", "PARVA", "ARMAS", "TIENDA", "ALTAR", "COLUMNA", "ROCA", "ATENEA", "APOLO", "ARES", "HOPLITA", "BRASERO", "FOGATA", "CABRA", "OVEJA" };
         public static readonly string[] WaterKinds = { "fountain_big", "fountain_mid", "fountain_small", "well_small", "well_big", "well_roof", "bucket" };
         public static readonly string[] WaterNames = { "FUENTE GRANDE", "FUENTE MEDIANA", "FUENTE CHICA", "POZO CHICO", "POZO GRANDE", "POZO TECHO", "BALDE" };
-        public static readonly string[] GardenKinds = { "hedge", "flowerbed", "flowers", "grass_tuft", "planter_round", "planter_square", "pot_plant", "pot_flowers", "pot_big" };
-        public static readonly string[] GardenNames = { "SETO", "CANTERO FLORES", "FLORES", "PASTO", "CANTERO REDONDO", "CANTERO CUADRADO", "MACETA", "MACETA FLORES", "MACETON" };
+        public static readonly string[] GardenKinds = { "hedge", "flowerbed", "flowers", "grass_tuft", "planter_round", "planter_square", "pot_plant", "pot_flowers", "pot_big", "tree_ring", "paving_round", "paving_square" };
+        public static readonly string[] GardenNames = { "SETO", "CANTERO FLORES", "FLORES", "PASTO", "CANTERO REDONDO", "CANTERO CUADRADO", "MACETA", "MACETA FLORES", "MACETON", "ANILLO ARBOL", "EMPEDRADO REDONDO", "EMPEDRADO CUADRADO" };
         public static readonly string[] FenceKinds = { "fence_stone", "fence_wood", "fence_iron", "bench_stone", "bench_wood", "bench_mix" };
         public static readonly string[] FenceNames = { "CERCA PIEDRA", "CERCA MADERA", "REJA", "BANCO PIEDRA", "BANCO MADERA", "BANCO MIXTO" };
+        public static readonly string[] StallKinds = { "stall_greens", "stall_potter", "stall_bread", "stall_cloth", "stall_fish", "stall_oil", "stall_smith" };
+        public static readonly string[] StallNames = { "VERDURAS", "ALFARERO", "PAN", "TELAS", "PESCADO", "ACEITE", "HERRERO" };
+        public static bool IsStall(string kind) => kind.StartsWith("stall_");
+
+        /// <summary>Groups put at once (each piece then a prop of its own): a whole square.</summary>
+        public static readonly string[] SetKinds = { "set_plazuela", "set_plazuela_fuente" };
+        public static readonly string[] SetNames = { "PLAZUELA OLIVO", "PLAZUELA FUENTE" };
+        public static bool IsSet(string kind) => kind.StartsWith("set_");
+
+        /// <summary>A group's pieces round its centre: plan X/Y offsets (north is -Y), yaw, height (0: the kind's own).</summary>
+        public static List<Prop> SetPieces(string set)
+        {
+            var l = new List<Prop>();
+            void P(string kind, float x, float y, float yaw = 0f, float tall = 0f) => l.Add(new Prop { kind = kind, x = x, y = y, yaw = yaw, tall = tall > 0f ? tall : PropTall(kind) });
+            bool olive = set == "set_plazuela";
+            // the flagstones, and in the middle the old olive in its ring of stones (or a fountain)
+            P("paving_round", 0f, 0f, 0f, 22f);
+            if (olive)
+            {
+                P("olive_tree", 0f, 0f, 30f, 6.5f);
+                P("tree_ring", 0f, 0f, 0f, 0.35f * 2.4f / 1.5f);
+                foreach (var (gx, gy) in new[] { (1.2f, 0.6f), (-1.1f, 0.5f), (0.2f, -1.3f), (-0.6f, 1.4f), (1.3f, -0.9f) }) P("grass_tuft", gx, gy, gx * 90f);
+            }
+            else
+            {
+                P("fountain_mid", 0f, 0f, 0f, 1.5f * 1.25f);
+                foreach (float a in new[] { 45f, 135f, 225f, 315f }) { float r = a * Mathf.Deg2Rad; P("pot_flowers", Mathf.Sin(r) * 3.6f, -Mathf.Cos(r) * 3.6f, a); }
+            }
+            // a curved stone bench on the north side, looking in; the little shrine by it, jars on its other side
+            foreach (float f in new[] { -27f, -13.5f, 0f, 13.5f, 27f })
+            {
+                float r = f * Mathf.Deg2Rad;
+                P("bench_stone", Mathf.Sin(r) * 8.2f, -Mathf.Cos(r) * 8.2f, 180f + f);
+            }
+            P("greek_altar", 6.6f, -6.8f, 225f);
+            P("pot_big", 8.3f, -5.3f); P("pot_plant", -8.7f, -4.4f);
+            P("jar_big", -5.8f, -7.5f, 20f); P("greek_amphora", -6.7f, -6.7f, 60f); P("jar_small", -5.0f, -8.2f, 10f);
+            // the well on the east side, with its bucket and a jar
+            P("well_big", 8.4f, 1.6f, 90f);
+            P("bucket", 7.0f, 3.4f); P("jar_small", 9.7f, 3.4f, 40f); P("pot_plant", 9.5f, -1.4f);
+            // a greengrocer's stall on the west side looking in, boxes and sacks by it; a cart at the south-west
+            P("stall_greens", -8.4f, -0.6f, 90f);
+            P("crates_sacks", -8.8f, 3.6f, 80f); P("jar_small", -6.9f, 3.1f);
+            P("supply_cart", -6.4f, 7.2f, 40f);
+            // flowers and grass round the edge
+            P("flowers", -2.6f, 9.6f); P("flowers", 2.9f, 9.8f, 40f); P("pot_flowers", 5.6f, 8.9f);
+            foreach (var (gx, gy) in new[] { (9.9f, 6.4f), (-10.2f, 5.0f), (4.4f, -10.0f), (-3.2f, -10.3f), (10.4f, -3.4f) }) P("grass_tuft", gx, gy, gy * 50f);
+            return l;
+        }
+
         public static bool IsTree(string kind) => System.Array.IndexOf(TreeKinds, kind) >= 0;
         public static float PropTall(string kind) => ThebesProps.Has(kind) || kind == "grass_tuft" ? ThebesProps.Tall(kind) : ModelTall(kind);
         static float ModelTall(string kind)
@@ -71,12 +121,12 @@ namespace Gladiator.Arena
                 case "olive_tree": return 5f; case "oak_tree": return 7.5f; case "cypress_tree": return 11f; case "pine_tree": return 9f; case "greek_bush": return 1.4f;
                 case "greek_amphora": return 1.1f; case "crates_sacks": return 1.1f; case "supply_cart": return 2.2f; case "haystack": return 2.8f;
                 case "weapon_rack": return 2f; case "canvas_tent": return 2.6f; case "greek_altar": return 1.2f; case "broken_column": return 2.4f;
-                case "boulder_rock": return 1.6f; case "goat": return 0.8f; case "sheep": return 0.9f; case "brasero": return 1.3f; case "fogata": return 0.8f;
+                case "boulder_rock": return 1.6f; case "stall_greens": case "stall_potter": case "stall_bread": case "stall_cloth": case "stall_fish": case "stall_oil": case "stall_smith": return 2.7f; case "goat": return 0.8f; case "sheep": return 0.9f; case "brasero": return 1.3f; case "fogata": return 0.8f;
                 default: return 3.2f; // the statues
             }
         }
         /// <summary>How far round a prop reaches on the ground (for picking it in the editor and drawing it).</summary>
-        public static float PropRadius(Prop p) => ThebesProps.Has(p.kind) || p.kind == "grass_tuft" ? ThebesProps.Reach(p.kind) * p.tall / ThebesProps.Tall(p.kind) : IsTree(p.kind) ? (p.kind == "cypress_tree" ? 0.14f : p.kind == "greek_bush" ? 0.6f : 0.4f) * p.tall : p.kind == "supply_cart" || p.kind == "canvas_tent" || p.kind == "haystack" ? p.tall * 0.8f : Mathf.Max(0.6f, p.tall * 0.35f);
+        public static float PropRadius(Prop p) => ThebesProps.Has(p.kind) || p.kind == "grass_tuft" ? ThebesProps.Reach(p.kind) * p.tall / ThebesProps.Tall(p.kind) : IsTree(p.kind) ? (p.kind == "cypress_tree" ? 0.14f : p.kind == "greek_bush" ? 0.6f : 0.4f) * p.tall : IsStall(p.kind) ? 2.4f : p.kind == "supply_cart" || p.kind == "canvas_tent" || p.kind == "haystack" ? p.tall * 0.8f : Mathf.Max(0.6f, p.tall * 0.35f);
 
         /// <summary>The props of the standing city's map (null: none).</summary>
         public static List<Prop> Props => Current != null ? Current.props : null;
@@ -144,9 +194,19 @@ namespace Gladiator.Arena
             FromFile = false; Source = "el codigo"; Current = null;
             ThebesGen.SetRoads(null);
             // the player's own file (or, in Unity, the project's map read fresh from disk); else the game's own map
-            if (Exists && Use(System.IO.File.ReadAllText(FilePath), FilePath)) { Source = OwnFile ? "archivo propio (mapas/tebas.json)" : "mapa del juego"; return; }
+            if (Exists && Use(System.IO.File.ReadAllText(FilePath), FilePath)) { Source = OwnFile ? "archivo propio (mapas/tebas.json)" : "mapa del juego"; Floors(); return; }
             var ta = Resources.Load<TextAsset>(DefaultResource);
             if (ta != null && Use(ta.text, "Resources/" + DefaultResource)) Source = "mapa del juego";
+            Floors();
+        }
+
+        /// <summary>The ground made flat under each paving put by hand.</summary>
+        static void Floors()
+        {
+            var f = new List<Vector4>();
+            if (Current != null && Current.props != null)
+                foreach (var p in Current.props) if (ThebesProps.Paving(p.kind)) f.Add(new Vector4(p.x, p.y, p.tall * 0.5f, p.yaw));
+            ThebesGen.SetFloors(f);
         }
 
         static bool Use(string json, string from)

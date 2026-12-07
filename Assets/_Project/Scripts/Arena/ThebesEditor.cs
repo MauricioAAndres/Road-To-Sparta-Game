@@ -247,6 +247,34 @@ namespace Gladiator.Arena
         public int PropCount => map != null ? map.props.Count : 0;
         public ThebesMapFile.Prop PropAt(int i) => map.props[i];
 
+        /// <summary>A group's pieces where they would go: round <paramref name="at"/>, the whole turned <paramref name="yaw"/>.</summary>
+        static List<ThebesMapFile.Prop> SetAt(string set, Vector2 at, float yaw)
+        {
+            var l = ThebesMapFile.SetPieces(set);
+            float c = Mathf.Cos(yaw * Mathf.Deg2Rad), s = Mathf.Sin(yaw * Mathf.Deg2Rad);
+            foreach (var p in l)
+            {
+                float x = p.x, y = p.y;
+                p.x = at.x + x * c - y * s; p.y = at.y + x * s + y * c; p.yaw = Mathf.Repeat(p.yaw + yaw, 360f);
+            }
+            return l;
+        }
+
+        /// <summary>Puts a whole group (one undo); returns how many pieces.</summary>
+        public int PutSet(string set, Vector2 at, float yaw)
+        {
+            Push();
+            var l = SetAt(set, at, yaw);
+            foreach (var p in l)
+            {
+                int i = AddProp(p.kind, new Vector2(p.x, p.y), p.yaw, false);
+                map.props[i].tall = Mathf.Round(p.tall * 100f) / 100f;
+                if (!ThebesMapFile.IsTree(p.kind)) map.props[i].yaw = Mathf.Round(p.yaw * 10f) / 10f;
+            }
+            psel = -1;
+            return l.Count;
+        }
+
         public int AddProp(string kind, Vector2 at, float yaw, bool push = true)
         {
             if (push) Push(); else dirty = true;
@@ -293,16 +321,16 @@ namespace Gladiator.Arena
             else Dot(g, Mathf.Min(6f, r), c);
         }
 
-        static readonly string[] Cats = { "ARBOLES", "COSAS", "AGUA", "JARDIN", "CERCAS" };
-        static string[] CatKinds(int c) => c == 0 ? ThebesMapFile.TreeKinds : c == 1 ? ThebesMapFile.ThingKinds : c == 2 ? ThebesMapFile.WaterKinds : c == 3 ? ThebesMapFile.GardenKinds : ThebesMapFile.FenceKinds;
-        static string[] CatNames(int c) => c == 0 ? ThebesMapFile.TreeNames : c == 1 ? ThebesMapFile.ThingNames : c == 2 ? ThebesMapFile.WaterNames : c == 3 ? ThebesMapFile.GardenNames : ThebesMapFile.FenceNames;
+        static readonly string[] Cats = { "ARBOLES", "COSAS", "AGUA", "JARDIN", "CERCAS", "MERCADO", "PLAZAS" };
+        static string[] CatKinds(int c) => c == 0 ? ThebesMapFile.TreeKinds : c == 1 ? ThebesMapFile.ThingKinds : c == 2 ? ThebesMapFile.WaterKinds : c == 3 ? ThebesMapFile.GardenKinds : c == 4 ? ThebesMapFile.FenceKinds : c == 5 ? ThebesMapFile.StallKinds : ThebesMapFile.SetKinds;
+        static string[] CatNames(int c) => c == 0 ? ThebesMapFile.TreeNames : c == 1 ? ThebesMapFile.ThingNames : c == 2 ? ThebesMapFile.WaterNames : c == 3 ? ThebesMapFile.GardenNames : c == 4 ? ThebesMapFile.FenceNames : c == 5 ? ThebesMapFile.StallNames : ThebesMapFile.SetNames;
 
         void PropPanel()
         {
             GUILayout.Label($"Arboles y cosas puestos a mano: {map.props.Count}", small);
             bool editing = psel >= 0 && !pplace;
             string cur = editing ? map.props[psel].kind : pKind;
-            System.Action<string> pick = kd => { pKind = kd; if (editing) SetPropKind(psel, kd); };
+            System.Action<string> pick = kd => { pKind = kd; if (ThebesMapFile.IsSet(kd)) { pplace = true; psel = -1; } else if (editing) SetPropKind(psel, kd); };
             // one category at a time (the one of what is chosen when a prop is picked)
             if (editing) for (int c = 0; c < Cats.Length; c++) if (System.Array.IndexOf(CatKinds(c), cur) >= 0) pCat = c;
             for (int r = 0; r < Cats.Length; r += 3)
@@ -315,6 +343,7 @@ namespace Gladiator.Arena
             GUILayout.Space(4f);
             Grid(CatKinds(pCat), CatNames(pCat), cur, pick, 3);
             if (ThebesProps.Linear(cur)) GUILayout.Label("Arrastrando se pone en fila, una pieza tras otra, siguiendo el mouse.", small);
+            if (ThebesMapFile.IsSet(cur)) GUILayout.Label("Click: pone la plaza entera (despues cada cosa se edita sola). Q / E: girarla. Un deshacer la saca toda.", small);
             if (GUILayout.Toggle(pplace, pplace ? "PONIENDO: CLICK EN EL MAPA" : "PONER EN EL MAPA", button)) { if (!pplace) { pplace = true; psel = -1; } } else pplace = false;
             if (pplace) GUILayout.Label("Click: uno. Arrastrar: una fila (pintar). Q / E: girar. Click derecho o Esc: dejar de poner.", small);
             else if (editing)
@@ -509,6 +538,13 @@ namespace Gladiator.Arena
                 {
                     // a click puts one; dragging paints a row (trees spaced by their size), one undo for the stroke
                     pYaw = Mathf.Repeat(pYaw + turn * 15f, 360f);
+                    if (ThebesMapFile.IsSet(pKind))
+                    {
+                        // a whole square at once (Q / E turn it): one undo, each piece then its own
+                        if (m.leftButton.wasPressedThisFrame && !overPanel) PutSet(pKind, plan, pYaw);
+                        if (m.rightButton.wasPressedThisFrame && !overPanel) pplace = false;
+                        return;
+                    }
                     if (ThebesProps.Linear(pKind))
                     {
                         // fences and hedges: dragging lays pieces end to end along the mouse, each turned along it
@@ -706,7 +742,8 @@ namespace Gladiator.Arena
             if (pplace && tool == Tool.Props && !panel.Contains(mouse))
             {
                 Vector2 pl1 = PlanOfScreen(ms);
-                DrawProp(new ThebesMapFile.Prop { kind = pKind, x = pl1.x, y = pl1.y, yaw = pYaw, tall = ThebesMapFile.PropTall(pKind) }, Color.white, true);
+                if (ThebesMapFile.IsSet(pKind)) foreach (var sp in SetAt(pKind, pl1, pYaw)) DrawProp(sp, Color.white, false);
+                else DrawProp(new ThebesMapFile.Prop { kind = pKind, x = pl1.x, y = pl1.y, yaw = pYaw, tall = ThebesMapFile.PropTall(pKind) }, Color.white, true);
             }
             if (hplace && tool == Tool.Houses && !panel.Contains(mouse))
             {

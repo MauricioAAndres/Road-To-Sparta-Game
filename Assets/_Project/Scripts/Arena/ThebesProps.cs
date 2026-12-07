@@ -17,13 +17,15 @@ namespace Gladiator.Arena
             "fountain_big", "fountain_mid", "fountain_small", "well_small", "well_big", "well_roof", "bucket",
             "fence_stone", "fence_wood", "fence_iron", "bench_stone", "bench_wood", "bench_mix",
             "hedge", "flowerbed", "flowers", "grass_tuft", "planter_round", "planter_square", "pot_plant", "pot_flowers", "pot_big",
-            "jar_small", "jar_big",
+            "jar_small", "jar_big", "paving_round", "paving_square", "tree_ring",
         };
 
         public static bool Has(string kind) => System.Array.IndexOf(Kinds, kind) >= 0 && kind != "grass_tuft";
         /// <summary>The ones laid in a row along the mouse (each piece this long at its own size).</summary>
         public static bool Linear(string kind) => kind.StartsWith("fence") || kind == "hedge";
         public const float PieceLength = 2f;
+        /// <summary>A floor of flagstones (its "tall" is its width).</summary>
+        public static bool Paving(string kind) => kind.StartsWith("paving");
 
         /// <summary>Its own height (what the editor's "alto" starts at).</summary>
         public static float Tall(string kind)
@@ -35,7 +37,8 @@ namespace Gladiator.Arena
                 case "fence_stone": return 1f; case "fence_wood": return 1f; case "fence_iron": return 1.1f;
                 case "bench_stone": return 0.5f; case "bench_wood": return 0.85f; case "bench_mix": return 0.5f;
                 case "hedge": return 0.9f; case "flowerbed": return 0.45f; case "flowers": return 0.5f; case "grass_tuft": return 0.5f;
-                case "planter_round": case "planter_square": case "oak_planter": return 0.35f;
+                case "planter_round": case "planter_square": case "oak_planter": case "tree_ring": return 0.35f;
+                case "paving_round": case "paving_square": return 12f; // (its width: it is scaled flat)
                 case "pot_plant": return 0.9f; case "pot_flowers": return 0.7f; case "pot_big": return 1.7f;
                 case "jar_small": return 0.6f; case "jar_big": return 1.3f;
             }
@@ -51,7 +54,7 @@ namespace Gladiator.Arena
                 case "well_small": return 0.8f; case "well_big": case "well_roof": return 1.3f; case "bucket": return 0.2f;
                 case "fence_stone": case "fence_wood": case "fence_iron": case "hedge": return 1f;
                 case "bench_stone": case "bench_wood": case "bench_mix": return 0.9f;
-                case "flowerbed": return 1.1f; case "flowers": return 0.35f; case "planter_round": case "oak_planter": return 1.5f; case "planter_square": return 1.4f;
+                case "flowerbed": return 1.1f; case "flowers": return 0.35f; case "planter_round": case "oak_planter": case "tree_ring": return 1.5f; case "paving_round": case "paving_square": return 6f; case "planter_square": return 1.4f;
                 case "pot_plant": case "pot_flowers": return 0.3f; case "pot_big": return 0.5f; case "jar_small": return 0.2f; case "jar_big": return 0.45f;
             }
             return 0.5f;
@@ -89,7 +92,8 @@ namespace Gladiator.Arena
             var go = new GameObject(kind);
             go.transform.SetParent(parent, false);
             go.transform.SetPositionAndRotation(pos, Quaternion.Euler(0f, yaw, 0f));
-            go.transform.localScale = Vector3.one * (tall / Tall(kind));
+            float sc = tall / Tall(kind);
+            go.transform.localScale = Paving(kind) ? new Vector3(sc, 1f, sc) : Vector3.one * sc; // a paving grows wide, not thick
             foreach (var (mesh, mat) in b.Parts)
             {
                 var m = PS2Spawn.Mesh(go.transform, kind + "_" + mat, mesh, Vector3.zero, Mat(mat));
@@ -134,7 +138,9 @@ namespace Gladiator.Arena
                 case "flowerbed": FlowerBed(k); b.Solid = new Vector3(2.1f, 0, 1.1f); b.SolidH = 0.3f; break;
                 case "flowers": Flowers(k, Vector3.zero, 1f, 0); break;
                 case "planter_round": PlanterRound(k, true); break;
-                case "oak_planter": PlanterRound(k, false); break;
+                case "oak_planter": case "tree_ring": PlanterRound(k, false); break;
+                case "paving_round": PavingRound(k); break;
+                case "paving_square": PavingSquare(k); break;
                 case "planter_square": PlanterSquare(k, true); break;
                 case "pot_plant": Pot(k, 0.26f, 0.45f, 1); b.Solid = new Vector3(0.5f, 0, 0.5f); b.SolidH = 0.45f; break;
                 case "pot_flowers": Pot(k, 0.24f, 0.4f, 2); b.Solid = new Vector3(0.45f, 0, 0.45f); b.SolidH = 0.4f; break;
@@ -377,6 +383,45 @@ namespace Gladiator.Arena
             Box(k.Stone, new Vector3(-1.0f, 0.12f, 0f), new Vector3(0.12f, 0.24f, 0.94f), Stone);
             Box(k.Clay, new Vector3(0f, 0.1f, 0f), new Vector3(1.9f, 0.18f, 0.94f), Soil);
             for (int i = 0; i < 4; i++) for (int j = 0; j < 2; j++) Flowers(k, new Vector3(-0.7f + i * 0.47f, 0.19f, -0.22f + j * 0.44f), 0.6f, i + j * 2);
+        }
+
+        // a floor of flagstones for a square: the mortar under, the slabs (each a little different), a kerb round it;
+        // its sides go down into the ground so a slope does not show under it
+        static Color Slab(System.Random rng) { float v = 0.88f + (float)rng.NextDouble() * 0.2f; var c = Stone * v; c.r *= 1f + ((float)rng.NextDouble() - 0.5f) * 0.06f; c.a = 1f; return c; }
+
+        static void PavingRound(Kit k)
+        {
+            var rng = new System.Random(21);
+            Disc(k.Stone, Vector3.up * 0.04f, 5.9f, StoneDark * 0.8f, 40);
+            Box(k.Stone, new Vector3(0f, 0.06f, 0f), new Vector3(1.2f, 0.06f, 1.2f), Slab(rng), 45f);
+            for (float r = 1.15f; r < 5.4f; r += 0.8f)
+            {
+                int n = Mathf.Max(6, Mathf.RoundToInt(2f * Mathf.PI * r / 0.95f));
+                float off = (float)rng.NextDouble() * 360f;
+                for (int i = 0; i < n; i++)
+                {
+                    float a = off + i * 360f / n, ar = a * Mathf.Deg2Rad;
+                    float w = 2f * Mathf.PI * r / n - 0.07f;
+                    Box(k.Stone, new Vector3(Mathf.Sin(ar) * r, 0.06f, Mathf.Cos(ar) * r), new Vector3(w, 0.06f, 0.72f), Slab(rng), a);
+                }
+            }
+            // the kerb, and the sides down into the ground
+            Lathe(k.Stone, Vector3.zero, new[] { 5.55f, 5.6f, 6f, 6f }, new[] { 0.1f, 0.12f, 0.12f, -0.4f }, StoneDark * 1.1f, 40);
+            Ring(k.Stone, Vector3.up * 0.04f, 5.4f, 5.6f, StoneDark, 40);
+        }
+
+        static void PavingSquare(Kit k)
+        {
+            var rng = new System.Random(22);
+            Box(k.Stone, new Vector3(0f, -0.18f, 0f), new Vector3(11.6f, 0.44f, 11.6f), StoneDark * 0.8f);
+            const int n = 8; float s = 11.6f / n;
+            for (int i = 0; i < n; i++) for (int j = 0; j < n; j++)
+                Box(k.Stone, new Vector3(-5.8f + (i + 0.5f) * s, 0.06f, -5.8f + (j + 0.5f) * s), new Vector3(s - 0.07f, 0.06f, s - 0.07f), Slab(rng));
+            foreach (float sd in new[] { -1f, 1f })
+            {
+                Box(k.Stone, new Vector3(0f, -0.14f, sd * 5.9f), new Vector3(12f, 0.52f, 0.2f), StoneDark * 1.1f);
+                Box(k.Stone, new Vector3(sd * 5.9f, -0.14f, 0f), new Vector3(0.2f, 0.52f, 11.6f), StoneDark * 1.1f);
+            }
         }
 
         static void PlanterRound(Kit k, bool plants)

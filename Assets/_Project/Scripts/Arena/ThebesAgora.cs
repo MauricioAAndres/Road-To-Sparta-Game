@@ -209,6 +209,17 @@ namespace Gladiator.Arena
                 }
             }
         }
+        /// <summary>The trade of a stall put by hand ("stall_greens"...).</summary>
+        static Trade TradeOf(string kind)
+        {
+            switch (kind)
+            {
+                case "stall_potter": return Trade.Potter; case "stall_oil": return Trade.Oil; case "stall_fish": return Trade.Fish;
+                case "stall_bread": return Trade.Bread; case "stall_cloth": return Trade.Cloth; case "stall_smith": return Trade.Smith;
+                default: return Trade.Greens;
+            }
+        }
+
         // ------------------------------------------------------------------ a stall
         static void Stall(float X, float Y, float yaw, Trade t, string keeper = null)
         {

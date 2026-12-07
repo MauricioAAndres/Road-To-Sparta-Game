@@ -82,6 +82,7 @@ namespace Gladiator.Arena
             Agora(); Flush("agora");
             Market(); Flush("market");
             Tavern(); Flush("tavern");
+            Inns(); Flush("inns");
             Workshops(); Flush("workshops");
             Baths(); Flush("baths");
             Artemis(); Flush("artemis");
@@ -201,9 +202,11 @@ namespace Gladiator.Arena
             var ps = ThebesMapFile.Props;
             if (ps == null || ps.Count == 0) return;
             int n = 0;
+            var keep = k; k = new Kit(); // the stalls put by hand go into a mesh of their own
             foreach (var p in ps)
             {
                 if (p.kind == "brasero" || p.kind == "fogata") { Brazier(p.x, p.y, p.kind == "fogata"); n++; continue; }
+                if (ThebesMapFile.IsStall(p.kind)) { Stall(p.x, p.y, p.yaw, TradeOf(p.kind), "pstall" + n); n++; continue; }
                 if (ThebesProps.Has(p.kind)) { ThebesProps.Build(models, p.kind, W(p.x, G(p.x, p.y) - 0.03f, p.y), p.tall, p.yaw); n++; continue; }
                 bool tree = ThebesMapFile.IsTree(p.kind) || p.kind == "grass_tuft";
                 var at = tree ? ThebesGen.At(p.x, p.y, -0.15f) : W(p.x, G(p.x, p.y) - 0.05f, p.y);
@@ -211,6 +214,7 @@ namespace Gladiator.Arena
                 // the oak stands in a round stone planter (its grassy foot set apart from the street's ground)
                 if (p.kind == "oak_tree") ThebesProps.Planter(models, W(p.x, G(p.x, p.y) - 0.03f, p.y), p.tall * OakPlanter);
             }
+            Flush("placedstalls"); k = keep;
             Debug.Log($"[TEB] props: {n} of {ps.Count} put by hand");
         }
 
@@ -1265,16 +1269,36 @@ namespace Gladiator.Arena
             return r;
         }
 
+        static readonly string[] NewLots = { "inn_parra", "inn_tuerto", "ring" };
+        /// <summary>A house of the map whose footprint falls on the ground of the taverns or the pit (added after the map was made).</summary>
+        static bool OnNewLot(float X, float Y, float yaw, float w, float d)
+        {
+            var q = Quaternion.Euler(0f, yaw, 0f);
+            foreach (var id in NewLots)
+            {
+                var l = ThebesGen.LotOf(id); if (l == null) continue;
+                for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++)
+                {
+                    var v = q * new Vector3(i * w * 0.45f, 0f, j * d * 0.45f);
+                    float px = X + v.x, py = Y - v.z;
+                    if (Mathf.Abs(px - l.C.x) < l.Half.x + 0.5f && Mathf.Abs(py - l.C.y) < l.Half.y + 0.5f) return true;
+                }
+            }
+            return false;
+        }
+
         static void Quarters()
         {
             feet.Clear();
             Placed.Clear(); capture = true;
             var fixd = ThebesMapFile.FixedHouses;
+            int cleared = 0;
             if (fixd != null)
             {
                 // the map's own houses, each where it was put (its colours from its place, so they stay)
                 foreach (var hs in fixd)
                 {
+                    if (OnNewLot(hs.x, hs.y, hs.yaw, hs.w, hs.d)) { cleared++; continue; } // (the taverns and the pit stand there now)
                     rng = new System.Random(Mathf.RoundToInt(hs.x * 10f) * 73856093 ^ Mathf.RoundToInt(hs.y * 10f) * 19349663);
                     if (hs.kind == "entrable" && Home(Chunk(hs.x, hs.y), hs.x, hs.y, hs.yaw, hs.w, hs.d)) continue;
                     if (hs.kind == "entrable") { capture = false; Placed.Add(Rec(hs.x, hs.y, hs.yaw, hs.w, hs.d, hs.h, "entrable")); }
@@ -1282,7 +1306,7 @@ namespace Gladiator.Arena
                     capture = true;
                 }
                 capture = false; feet.Clear();
-                Debug.Log($"[TEB] houses: {fixd.Count} from the map");
+                Debug.Log($"[TEB] houses: {fixd.Count - cleared} from the map ({cleared} left out: on the taverns' or the pit's ground)");
                 return;
             }
             // first the houses that front the streets (the main ones first), their doors on the street

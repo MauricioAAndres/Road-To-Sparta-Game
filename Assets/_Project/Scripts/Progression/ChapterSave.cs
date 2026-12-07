@@ -51,6 +51,8 @@ namespace Gladiator.Progression
             public float Hour = 22f;
             public int Saves;
             public List<string> Pack = new List<string>();
+            /// <summary>His drachmas (-1 in older saves: as he came).</summary>
+            public int Drachmas = -1;
         }
 
         public static bool HasChapter2 => PlayerPrefs.HasKey(Key2);

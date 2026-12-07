@@ -169,10 +169,11 @@ namespace Gladiator.Combat
 
             Vector3 side = Vector3.Cross(Vector3.up, dir) * strafeSign;
             Vector3 move;
+            float band = Mathf.Min(0.6f, reach * 0.4f); // short reach (fists, a dagger): keep close enough to land a blow
             float above = target.transform.position.y - transform.position.y;
             if (above > 1f) move = dir; // target up on a platform: walk at it (and climb)
-            else if (dist > ideal + 0.6f) move = dir + side * 0.3f;
-            else if (dist < ideal - 0.6f) move = -dir * 0.6f;
+            else if (dist > ideal + band) move = dir + side * 0.3f;
+            else if (dist < ideal - band) move = -dir * 0.6f;
             else move = side * 0.5f;
             if (Time.time < slideUntil && dist > ideal) move = slideWay; // round the wall that stands between
             if (wantBlock) move *= 0.5f;
