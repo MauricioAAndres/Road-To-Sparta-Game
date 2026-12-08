@@ -18,7 +18,7 @@ namespace Gladiator.Arena
             "fence_stone", "fence_wood", "fence_iron", "bench_stone", "bench_wood", "bench_mix",
             "hedge", "flowerbed", "flowers", "grass_tuft", "planter_round", "planter_square", "pot_plant", "pot_flowers", "pot_big",
             "jar_small", "jar_big", "paving_round", "paving_square", "tree_ring",
-            "torch_ground", "torch_wall", "lamp_post", "lamp_bronze",
+            "torch_ground", "torch_wall", "lamp_post", "lamp_bronze", "door_wall",
         };
 
         public static bool Has(string kind) => System.Array.IndexOf(Kinds, kind) >= 0 && kind != "grass_tuft";
@@ -42,7 +42,7 @@ namespace Gladiator.Arena
                 case "paving_round": case "paving_square": return 12f; // (its width: it is scaled flat)
                 case "pot_plant": return 0.9f; case "pot_flowers": return 0.7f; case "pot_big": return 1.7f;
                 case "jar_small": return 0.6f; case "jar_big": return 1.3f;
-                case "torch_ground": return 2f; case "torch_wall": return 2.35f; case "lamp_post": return 2.7f; case "lamp_bronze": return 1.75f;
+                case "door_wall": return 2.3f; case "torch_ground": return 2f; case "torch_wall": return 2.35f; case "lamp_post": return 2.7f; case "lamp_bronze": return 1.75f;
             }
             return 1f;
         }
@@ -58,7 +58,7 @@ namespace Gladiator.Arena
                 case "bench_stone": case "bench_wood": case "bench_mix": return 0.9f;
                 case "flowerbed": return 1.1f; case "flowers": return 0.35f; case "planter_round": case "oak_planter": case "tree_ring": return 1.5f; case "paving_round": case "paving_square": return 6f; case "planter_square": return 1.4f;
                 case "pot_plant": case "pot_flowers": return 0.3f; case "pot_big": return 0.5f; case "jar_small": return 0.2f; case "jar_big": return 0.45f;
-                case "torch_ground": return 0.25f; case "torch_wall": return 0.3f; case "lamp_post": return 0.5f; case "lamp_bronze": return 0.35f;
+                case "door_wall": return 0.65f; case "torch_ground": return 0.25f; case "torch_wall": return 0.3f; case "lamp_post": return 0.5f; case "lamp_bronze": return 0.35f;
             }
             return 0.5f;
         }
@@ -152,6 +152,7 @@ namespace Gladiator.Arena
                 case "jar_big": JarBig(k); b.Solid = new Vector3(0.85f, 0, 0.85f); b.SolidH = 1.3f; break;
                 case "torch_ground": TorchGround(k); b.Solid = new Vector3(0.2f, 0, 0.2f); b.SolidH = 1.8f; break;
                 case "torch_wall": TorchWall(k); break;
+                case "door_wall": DoorWall(k); break;
                 case "lamp_post": LampPost(k); b.Solid = new Vector3(0.25f, 0, 0.25f); b.SolidH = 2.6f; break;
                 case "lamp_bronze": LampBronze(k); b.Solid = new Vector3(0.3f, 0, 0.3f); b.SolidH = 1.6f; break;
             }
@@ -532,6 +533,29 @@ namespace Gladiator.Arena
             Lathe(k.Iron, new Vector3(0f, 1.76f, 0.27f), new[] { 0.06f, 0.065f }, new[] { 0f, 0.05f }, Iron, 8);
             Lathe(k.Iron, new Vector3(0f, 2.16f, 0.42f), new[] { 0.05f, 0.1f, 0.11f }, new[] { 0f, 0.1f, 0.13f }, Iron, 8);
             Disc(k.Flat, new Vector3(0f, 2.28f, 0.42f), 0.09f, Pitch, 8);
+        }
+
+        /// <summary>A door for the look only, against a wall (its +z out of the wall, which is 0.07 m behind): a stone sill,
+        /// a wooden frame and a door of planks with two battens, a ring for a handle and a stone lintel over it.</summary>
+        static void DoorWall(Kit k)
+        {
+            const float W = 1f, H = 2.05f, back = -0.07f;
+            Box(k.Stone, new Vector3(0f, 0.06f, 0.1f), new Vector3(W + 0.5f, 0.12f, 0.4f), Stone * 0.95f);              // the sill, a step out
+            Box(k.Stone, new Vector3(0f, H + 0.24f, back + 0.08f), new Vector3(W + 0.6f, 0.2f, 0.16f), Stone);          // the lintel
+            Box(k.Wood, new Vector3(0f, H + 0.08f, back + 0.08f), new Vector3(W + 0.26f, 0.14f, 0.16f), WoodDark);       // the frame
+            foreach (float s in new[] { -1f, 1f })
+                Box(k.Wood, new Vector3(s * (W * 0.5f + 0.07f), 0.12f + (H - 0.04f) * 0.5f, back + 0.08f), new Vector3(0.14f, H - 0.04f, 0.16f), WoodDark);
+            // the leaf: five planks, a shade apart
+            for (int i = 0; i < 5; i++)
+            {
+                float x = -W * 0.4f + i * W * 0.2f;
+                Box(k.Wood, new Vector3(x, 0.12f + (H - 0.12f) * 0.5f, back + 0.04f), new Vector3(W * 0.2f - 0.012f, H - 0.12f, 0.05f), Wood * (i % 2 == 0 ? 0.9f : 0.98f) * (i == 2 ? 1.04f : 1f));
+            }
+            foreach (float y in new[] { 0.55f, 1.65f }) Box(k.Wood, new Vector3(0f, y, back + 0.08f), new Vector3(W - 0.08f, 0.12f, 0.04f), Wood * 0.78f);
+            Box(k.Wood, new Vector3(0f, 1.1f, back + 0.08f), new Vector3(0.1f, 1.0f, 0.03f), Wood * 0.78f, 0f);       // a brace between them
+            // the ring and its plate
+            Box(k.Iron, new Vector3(W * 0.3f, 1.08f, back + 0.1f), new Vector3(0.1f, 0.1f, 0.02f), Iron);
+            Lathe(k.Iron, new Vector3(W * 0.3f, 0.98f, back + 0.13f), new[] { 0.06f, 0.06f }, new[] { 0f, 0.025f }, Iron, 8);
         }
 
         /// <summary>A post with an arm, a clay lamp hanging from it by three chains.</summary>

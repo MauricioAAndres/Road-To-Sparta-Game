@@ -92,13 +92,17 @@ namespace Gladiator.Arena
             Cadmea(); Flush("cadmea");
             Atagino(); Flush("atagino");
             homeLots.Clear();
-            Quarters();
-            BuildHomes();
-            PlacedProps();
-            PaintedFloors();
-            RoadTorches();
-            BackWindowTorches();
+            float tp = t0; string times = "";
+            void Lap(string what) { float n = Time.realtimeSinceStartup; times += $" {what} {(n - tp) * 1000f:0}"; tp = n; }
+            Lap("public");
+            Quarters(); Lap("quarters");
+            BuildHomes(); Lap("homes");
+            PlacedProps(); Lap("props");
+            PaintedFloors(); Lap("floors");
+            RoadTorches(); Lap("torches");
+            BackWindowTorches(); Lap("windows");
             foreach (var kv in chunks) { k = kv.Value; Flush("quarter" + kv.Key); }
+            Lap("meshes"); Debug.Log("[TEB] the city's parts in ms:" + times);
             chunks.Clear();
             Debug.Log($"[TEB] the city built in {(Time.realtimeSinceStartup - t0):0.00} s: {Houses} houses, {Towers} towers, {cols.childCount} colliders, {Marks.Count} marks, {Lights.Count} fires");
         }
@@ -1045,6 +1049,7 @@ namespace Gladiator.Arena
             var a = ThebesGen.LotOf("artemis");
             Temple(a.C.x, a.C.y, 180f, 14f, 24f, 6, 10, 6f, Marble);
             Model("statue_athena", a.C.x + 14f, a.C.y + 18f, 3f, 180f, new Color(0.95f, 0.92f, 0.85f));
+            ArtemisGarden();
         }
 
         static void Barracks()

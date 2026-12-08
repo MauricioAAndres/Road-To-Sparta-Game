@@ -105,9 +105,12 @@ namespace Gladiator.Arena
         }
 
         // ------------------------------------------------------------------ the Vine: a hall, a yard under a pergola
+        /// <summary>Where the Vine stands (it faces north). It is on the Cadmea's slope: <see cref="ThebesGen.Terraces"/> makes the
+        /// ground under it, the hall and the yard, one flat terrace.</summary>
+        public const float ParraX = 728f, ParraY = 941f;
         static void InnParra()
         {
-            const float X = 728f, Y = 941f, Yaw = 0f, H = 4.2f, T = 0.5f;
+            const float X = ParraX, Y = ParraY, Yaw = 0f, H = 4.2f, T = 0.5f;
             var f0 = new Frame(X, Y, Yaw, 0f);
             var bc = f0.Plan(0f, -4f);
             var sp = Span(bc.x, bc.y, 8.3f, 5.8f, Yaw);

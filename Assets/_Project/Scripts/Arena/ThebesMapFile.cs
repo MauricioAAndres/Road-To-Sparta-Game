@@ -71,8 +71,8 @@ namespace Gladiator.Arena
 
         public static readonly string[] TreeKinds = { "olive_tree", "oak_tree", "cypress_tree", "pine_tree", "greek_bush" };
         public static readonly string[] TreeNames = { "OLIVO", "ROBLE", "CIPRES", "PINO", "ARBUSTO" };
-        public static readonly string[] ThingKinds = { "greek_amphora", "jar_small", "jar_big", "crates_sacks", "supply_cart", "haystack", "weapon_rack", "canvas_tent", "greek_altar", "broken_column", "boulder_rock", "statue_athena", "statue_apollo", "statue_ares", "hoplite_statue", "goat", "sheep" };
-        public static readonly string[] ThingNames = { "ANFORA", "JARRON CHICO", "JARRON GRANDE", "CAJAS", "CARRO", "PARVA", "ARMAS", "TIENDA", "ALTAR", "COLUMNA", "ROCA", "ATENEA", "APOLO", "ARES", "HOPLITA", "CABRA", "OVEJA" };
+        public static readonly string[] ThingKinds = { "greek_amphora", "jar_small", "jar_big", "crates_sacks", "supply_cart", "haystack", "weapon_rack", "canvas_tent", "greek_altar", "broken_column", "boulder_rock", "statue_athena", "statue_apollo", "statue_ares", "hoplite_statue", "goat", "sheep", "door_wall" };
+        public static readonly string[] ThingNames = { "ANFORA", "JARRON CHICO", "JARRON GRANDE", "CAJAS", "CARRO", "PARVA", "ARMAS", "TIENDA", "ALTAR", "COLUMNA", "ROCA", "ATENEA", "APOLO", "ARES", "HOPLITA", "CABRA", "OVEJA", "PUERTA" };
         public static readonly string[] LightKinds = { "torch_ground", "torch_wall", "lamp_post", "lamp_bronze", "brasero", "fogata" };
         public static readonly string[] LightNames = { "ANTORCHA PISO", "ANTORCHA PARED", "FAROL", "LAMPARA BRONCE", "BRASERO", "FOGATA" };
         public static bool IsLight(string kind) => System.Array.IndexOf(LightKinds, kind) >= 0;

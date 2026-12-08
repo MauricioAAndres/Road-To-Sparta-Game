@@ -63,9 +63,35 @@ namespace Gladiator.Arena
         {
             var strokes = ThebesMapFile.Strokes;
             if (strokes == null || strokes.Count == 0) return;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             var painted = RasterFloors(strokes);
-            long Key(int x, int y) => ((long)x << 32) | (uint)y;
-            byte At(Dictionary<long, byte> m, int x, int y) => m.TryGetValue(Key(x, y), out byte v) ? v : (byte)0;
+            long tRaster = clock.ElapsedMilliseconds;
+            // the painted cells in a flat grid (a margin round them for the looks about)
+            int gx0 = int.MaxValue, gy0 = int.MaxValue, gx1 = int.MinValue, gy1 = int.MinValue;
+            foreach (var key in painted.Keys)
+            {
+                int x = (int)(key >> 32), y = (int)(uint)(key & 0xffffffff);
+                if (x < gx0) gx0 = x; if (x > gx1) gx1 = x; if (y < gy0) gy0 = y; if (y > gy1) gy1 = y;
+            }
+            if (painted.Count == 0) return;
+            gx0 -= 8; gy0 -= 8; gx1 += 8; gy1 += 8;
+            int gw = gx1 - gx0 + 1, gh = gy1 - gy0 + 1;
+            var grid = new byte[gw * gh];
+            foreach (var kv in painted) grid[((int)(uint)(kv.Key & 0xffffffff) - gy0) * gw + (int)(kv.Key >> 32) - gx0] = kv.Value;
+            byte At(Dictionary<long, byte> m, int x, int y)
+            {
+                x -= gx0; y -= gy0;
+                return x < 0 || y < 0 || x >= gw || y >= gh ? (byte)0 : grid[y * gw + x];
+            }
+            // the ground's colour, once a metre (it changes slowly)
+            var groundCols = new Dictionary<long, Color>();
+            Color GroundCol(float X, float Y, float h)
+            {
+                int mx = Mathf.FloorToInt(X), my = Mathf.FloorToInt(Y);
+                long gk = ((long)mx << 32) | (uint)my;
+                if (!groundCols.TryGetValue(gk, out var c)) groundCols[gk] = c = ThebesGen.GroundColor(mx + 0.5f, my + 0.5f, h);
+                return c;
+            }
             // how far (in cells, up to 4) each cell lies from the bare ground, and from another floor
             int Reach(int ix, int iy, byte kind, bool bare)
             {
@@ -124,8 +150,13 @@ namespace Gladiator.Arena
                     if (!heights.TryGetValue(ck, out float h)) heights[ck] = h = G(X, Y);
                     var tint = FloorTint(kind - 1) * (0.88f + 0.24f * Noise(X * 0.45f, Y * 0.45f)) * (0.95f + 0.1f * Noise(X * 2.1f, Y * 2.1f));
                     // toward the ground's own colour (as the ground is drawn: its tint over a sand texture)
-                    Color ground = ThebesGen.GroundColor(X, Y, h) * (0.64f / FloorShade(kind - 1));
-                    tint = Color.Lerp(tint, ground, Mathf.SmoothStep(0f, 1f, Bare(cx, cy)) * 0.9f); tint.a = 1f;
+                    float bare = Bare(cx, cy);
+                    if (bare > 0f)
+                    {
+                        Color ground = GroundCol(X, Y, h) * (0.64f / FloorShade(kind - 1));
+                        tint = Color.Lerp(tint, ground, Mathf.SmoothStep(0f, 1f, bare) * 0.9f);
+                    }
+                    tint.a = 1f;
                     float tile = FloorTile(kind - 1);
                     vi = g.b.Add(W(X, h + 0.05f, Y), Vector3.up, new Vector2(X / tile, -Y / tile), tint);
                     g.corners[ck] = vi;
@@ -141,6 +172,7 @@ namespace Gladiator.Arena
                     if (ModelProps.Spawn(models, "grass_tuft", W(X, G(X, Y), Y), 0.35f + 0.3f * Hash01(iy, ix * 5), Hash01(ix * 7, iy) * 360f, tint, false, 0.03f) != null) tufts++;
                 }
             }
+            long tCells = clock.ElapsedMilliseconds;
             var go = new GameObject("PaintedFloors"); go.transform.SetParent(Root, false);
             foreach (var kv in groups)
             {
@@ -149,7 +181,7 @@ namespace Gladiator.Arena
                 var m = PS2Spawn.Mesh(go.transform, "floor_" + kv.Key, kv.Value.b.Build("floor_" + kv.Key), Vector3.zero, mat);
                 var r = m.GetComponent<MeshRenderer>(); r.receiveShadows = true; r.shadowCastingMode = ShadowCastingMode.Off;
             }
-            Debug.Log($"[TEB] painted floors: {strokes.Count} strokes, {cells.Count} cells ({cells.Count * FloorCell * FloorCell:0} m2) in {groups.Count} meshes, {tufts} tufts of grass");
+            Debug.Log($"[TEB] painted floors: {strokes.Count} strokes, {cells.Count} cells ({cells.Count * FloorCell * FloorCell:0} m2) in {groups.Count} meshes, {tufts} tufts of grass; {tRaster} ms the strokes, {tCells - tRaster} ms the cells, {clock.ElapsedMilliseconds - tCells} ms the meshes");
         }
 
         public static Color FloorTint(int i) => i == 0 ? new Color(0.86f, 0.82f, 0.74f) : i == 1 ? new Color(0.72f, 0.68f, 0.62f) : i == 2 ? new Color(0.74f, 0.62f, 0.47f) : new Color(0.5f, 0.64f, 0.3f);

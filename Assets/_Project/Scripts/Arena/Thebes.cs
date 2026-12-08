@@ -1326,6 +1326,50 @@ namespace Gladiator.Arena
 
         static string ThebesDirectorRegion(Vector3 p) => ThebesDirector.Region(p);
 
+        /// <summary>"-ch2free": the city metre by metre, written to free_grid.txt beside the exe, for laying out squares and yards
+        /// in what is left: ' ' outside the walls (or within 4 m of them), 'L' a lot kept for a building, '#' something stands
+        /// there (anything solid that does not move), '.' open ground. The first line: X0 Y0 width height.</summary>
+        IEnumerator FreeRun()
+        {
+            yield return Wait(1f);
+            Physics.SyncTransforms();
+            float x0 = float.MaxValue, y0 = float.MaxValue, x1 = float.MinValue, y1 = float.MinValue;
+            foreach (var p in ThebesGen.CityWall) { x0 = Mathf.Min(x0, p.x); y0 = Mathf.Min(y0, p.y); x1 = Mathf.Max(x1, p.x); y1 = Mathf.Max(y1, p.y); }
+            int X0 = Mathf.FloorToInt(x0), Y0 = Mathf.FloorToInt(y0), nx = Mathf.CeilToInt(x1) - X0 + 1, ny = Mathf.CeilToInt(y1) - Y0 + 1;
+            var sb = new System.Text.StringBuilder(); sb.Append($"{X0} {Y0} {nx} {ny}\n");
+            var hits = new Collider[16]; int open = 0, solid = 0;
+            for (int j = 0; j < ny; j++)
+            {
+                var row = new char[nx];
+                for (int i = 0; i < nx; i++)
+                {
+                    float X = X0 + i + 0.5f, Y = Y0 + j + 0.5f;
+                    char c = '.';
+                    if (ThebesGen.CityDepth(X, Y) < 4f) c = ' ';
+                    else
+                    {
+                        foreach (var l in ThebesGen.Lots)
+                        {
+                            float dx = (X - l.C.x) / l.Half.x, dy = (Y - l.C.y) / l.Half.y;
+                            if (l.Round ? dx * dx + dy * dy < 1f : Mathf.Abs(dx) < 1f && Mathf.Abs(dy) < 1f) { c = 'L'; break; }
+                        }
+                        if (c == '.')
+                        {
+                            int n = Physics.OverlapBoxNonAlloc(ThebesGen.At(X, Y, 1.4f), new Vector3(0.5f, 1f, 0.5f), hits, Quaternion.identity, ~0, QueryTriggerInteraction.Ignore);
+                            for (int h = 0; h < n; h++) { var col = hits[h]; if (col.attachedRigidbody == null && !(col is CharacterController)) { c = '#'; break; } }
+                        }
+                    }
+                    if (c == '.') open++; else if (c == '#') solid++;
+                    row[i] = c;
+                }
+                sb.Append(row).Append('\n');
+                if (j % 64 == 63) yield return null;
+            }
+            string path = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Application.dataPath), "free_grid.txt");
+            System.IO.File.WriteAllText(path, sb.ToString());
+            Log($"free grid: {nx} x {ny} from ({X0}, {Y0}); open {open}, solid {solid} -> {path}");
+        }
+
         /// <summary>"-ch2spot X Y size [hour]": the editor's view straight down on a spot, one shot (then the same in the game,
         /// from a little above to the south-east), to look at a place of the map.</summary>
         IEnumerator SpotRun()
@@ -1349,6 +1393,10 @@ namespace Gladiator.Arena
             Vector3 e2 = ThebesGen.At(X - S * 0.4f, Y, 1.8f), l2 = ThebesGen.At(X + S * 0.8f, Y - S * 0.1f, 2.4f);
             yield return View("top_ojo1", e1, l1, hr); yield return View("top_ojo2", e2, l2, hr);
             yield return View("top_ojo1_noche", e1, l1, 21.5f); yield return View("top_ojo2_noche", e2, l2, 21.5f);
+            // "-ch2eye EX EY LX LY [up]": one more shot from where one likes (eye up metres over the ground, 1.8 if not given)
+            int ke = System.Array.IndexOf(a, "-ch2eye");
+            float EA(int i, float d) => ke >= 0 && ke + i < a.Length && float.TryParse(a[ke + i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float v) ? v : d;
+            if (ke >= 0) yield return View("top_eye", ThebesGen.At(EA(1, X), EA(2, Y), EA(5, 1.8f)), ThebesGen.At(EA(3, X), EA(4, Y), 1.5f), hr);
             if (System.Array.IndexOf(a, "-ch2torch") < 0) yield break;
             // the torches and Atagino's garden, at eye height by day and by night
             Log($"torches: {ThebesCity.DoorTorches} by the doors, {ThebesCity.RoadPosts.Count} on poles, {ThebesCity.Torches.Count} flames in all; {ThebesLamps.Spots.Count} spots for {ThebesLamps.Pool} lights");
@@ -1626,6 +1674,7 @@ namespace Gladiator.Arena
             if (Arg("-ch2edit")) { yield return EditRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (Arg("-ch2ring")) { yield return RingRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (Arg("-ch2spot")) { yield return SpotRun(); Log("DONE"); Application.Quit(0); yield break; }
+            if (Arg("-ch2free")) { yield return FreeRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (Arg("-ch2map")) { ThebesMap.Force = true; yield return Wait(1.5f); yield return Shot("mapa"); ThebesMap.Force = false; yield return Wait(0.5f); Log("DONE"); Application.Quit(0); yield break; }
             var M = ThebesCity.Marks;
             // the pictures, by day

@@ -273,6 +273,30 @@ namespace Gladiator.Arena
             }
         }
 
+        static List<Pad> terraces;
+        /// <summary>Ground made flat for a building that stands on a slope (no stone floor is laid on it, as on the gates').</summary>
+        public static List<Pad> Terraces
+        {
+            get
+            {
+                if (terraces != null) return terraces;
+                terraces = new List<Pad>();
+                // the Vine's terrace: the hall and its yard (21 m from the back wall to the gate) on one level, at the middle
+                // height of the slope it stands on, the ground easing back into the hill no steeper than 1 in 5
+                {
+                    var at = new Vector2(ThebesCity.ParraX, ThebesCity.ParraY - 0.5f);
+                    float lo = float.MaxValue, hi = float.MinValue;
+                    for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++)
+                    {
+                        float b = Base(at.x + i * 4.3f, at.y + j * 5.4f);
+                        lo = Mathf.Min(lo, b); hi = Mathf.Max(hi, b);
+                    }
+                    terraces.Add(new Pad { At = at, Along = Vector2.right, HU = 9f, HV = 11.5f, Level = (lo + hi) * 0.5f, Ease = Mathf.Clamp(5f * (hi - lo) * 0.5f + 5f, 8f, 30f) });
+                }
+                return terraces;
+            }
+        }
+
         static float Raw(float X, float Y)
         {
             float h = Base(X, Y);
@@ -285,6 +309,7 @@ namespace Gladiator.Arena
             // the gates: their floor flat, the ground easing into it over 14 m around (and the squares paved by hand)
             foreach (var p in floors) Flat(p);
             foreach (var p in Pads) Flat(p);
+            foreach (var p in Terraces) Flat(p);
             return h;
             void Flat(Pad p)
             {

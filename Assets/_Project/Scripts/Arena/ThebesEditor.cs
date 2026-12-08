@@ -298,6 +298,9 @@ namespace Gladiator.Arena
         public void SetPropKind(int i, string kind) { var p = map.props[i]; if (p.kind == kind) return; Push(); p.kind = kind; p.tall = ThebesMapFile.PropTall(kind); }
 
         /// <summary>A wall torch near a house (within 1.6 m of a wall, or inside it): on that wall, looking out.</summary>
+        /// <summary>The things that stick to the nearest wall: the wall torch and the door.</summary>
+        static bool OnWall(string kind) => kind == "torch_wall" || kind == "door_wall";
+
         public bool WallSnap(Vector2 plan, out Vector2 at, out float yaw)
         {
             at = plan; yaw = 0f;
@@ -394,7 +397,7 @@ namespace Gladiator.Arena
             GUILayout.Space(4f);
             Grid(CatKinds(pCat), CatNames(pCat), cur, pick, 3);
             if (ThebesProps.Linear(cur)) GUILayout.Label("Arrastrando se pone en fila, una pieza tras otra, siguiendo el mouse.", small);
-            if (cur == "torch_wall") GUILayout.Label("Se pega sola a la pared de la casa mas cercana (a menos de 1,6 m), mirando hacia afuera.", small);
+            if (OnWall(cur)) GUILayout.Label("Se pega sola a la pared de la casa mas cercana (a menos de 1,6 m), mirando hacia afuera.", small);
             if (ThebesMapFile.IsSet(cur)) GUILayout.Label("Click: pone la plaza entera (despues cada cosa se edita sola). Q / E: girarla. Un deshacer la saca toda.", small);
             if (GUILayout.Toggle(pplace, pplace ? "PONIENDO: CLICK EN EL MAPA" : "PONER EN EL MAPA", button)) { if (!pplace) { pplace = true; psel = -1; } } else pplace = false;
             if (pplace) GUILayout.Label("Click: uno. Arrastrar: una fila (pintar). Q / E: girar. Click derecho o Esc: dejar de poner.", small);
@@ -644,7 +647,7 @@ namespace Gladiator.Arena
                         if (m.rightButton.wasPressedThisFrame && !overPanel) pplace = false;
                         return;
                     }
-                    if (pKind == "torch_wall")
+                    if (OnWall(pKind))
                     {
                         // on the nearest wall of a house, looking out (with no wall near: where the mouse is, turned with Q / E)
                         if (m.leftButton.wasPressedThisFrame && !overPanel)
@@ -680,7 +683,7 @@ namespace Gladiator.Arena
                 if (pdrag && m.leftButton.isPressed && psel >= 0)
                 {
                     Vector2 to = plan - poff; var p = map.props[psel];
-                    if (p.kind == "torch_wall" && WallSnap(to, out var wat, out float wyaw)) to = wat; else wyaw = p.yaw;
+                    if (OnWall(p.kind) && WallSnap(to, out var wat, out float wyaw)) to = wat; else wyaw = p.yaw;
                     if ((to - new Vector2(p.x, p.y)).magnitude > 0.1f) { MoveProp(psel, to, !pdragPushed); pdragPushed = true; p.yaw = Mathf.Round(Mathf.Repeat(wyaw, 360f) * 10f) / 10f; }
                 }
                 if (!m.leftButton.isPressed) pdrag = false;
@@ -860,7 +863,7 @@ namespace Gladiator.Arena
             {
                 Vector2 pl1 = PlanOfScreen(ms);
                 if (ThebesMapFile.IsSet(pKind)) foreach (var sp in SetAt(pKind, pl1, pYaw)) DrawProp(sp, Color.white, false);
-                else if (pKind == "torch_wall" && WallSnap(pl1, out var wat, out float wy)) DrawProp(new ThebesMapFile.Prop { kind = pKind, x = wat.x, y = wat.y, yaw = wy, tall = ThebesMapFile.PropTall(pKind) }, new Color(1f, 0.6f, 0.2f), true);
+                else if (OnWall(pKind) && WallSnap(pl1, out var wat, out float wy)) DrawProp(new ThebesMapFile.Prop { kind = pKind, x = wat.x, y = wat.y, yaw = wy, tall = ThebesMapFile.PropTall(pKind) }, new Color(1f, 0.6f, 0.2f), true);
                 else DrawProp(new ThebesMapFile.Prop { kind = pKind, x = pl1.x, y = pl1.y, yaw = pYaw, tall = ThebesMapFile.PropTall(pKind) }, Color.white, true);
             }
             // the painted floors (as they will be once applied), the brush on the mouse
