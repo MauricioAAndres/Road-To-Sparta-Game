@@ -21,7 +21,7 @@ namespace Gladiator.Arena
         /// <summary>After APLICAR: the editor opens again on the new city, the view where it was.</summary>
         static bool reopen; static Vector3 reCenter; static float reSize = 160f;
 
-        enum Tool { Select, Draw, Houses, Props }
+        enum Tool { Select, Draw, Houses, Props, Paint }
 
         Fighter player;
         bool open;
@@ -30,6 +30,7 @@ namespace Gladiator.Arena
         /// <summary>Tests: the houses tool on (their outlines drawn).</summary>
         public void HousesTool() { tool = Tool.Houses; drawing = null; }
         public void PropsTool() { tool = Tool.Props; drawing = null; }
+        public void PaintTool() { tool = Tool.Paint; drawing = null; }
         readonly List<Behaviour> paused = new List<Behaviour>();
         bool fog; float shadow, timeScale = 1f;
 
@@ -69,6 +70,8 @@ namespace Gladiator.Arena
             var fx = ThebesMapFile.FixedHouses;
             if (fx != null) { map.fixedHouses = true; foreach (var h0 in fx) map.houses.Add(h0.Copy()); }
             var fp = ThebesMapFile.Props; if (fp != null) foreach (var p0 in fp) map.props.Add(p0.Copy());
+            var fs = ThebesMapFile.Strokes; if (fs != null) foreach (var s0 in fs) if (s0 != null && s0.pts != null) map.floors.Add(new ThebesMapFile.Stroke { kind = s0.kind, r = s0.r, pts = new List<Vector2>(s0.pts) });
+            stroke = null;
             psel = -1; pplace = false;
             hsel = -1; hplace = false;
             undo.Clear(); redo.Clear(); dirty = false; sel = selPt = -1; drawing = null; tool = Tool.Select;
@@ -125,7 +128,7 @@ namespace Gladiator.Arena
         void Push() { undo.Add(JsonUtility.ToJson(map)); if (undo.Count > 100) undo.RemoveAt(0); redo.Clear(); dirty = true; }
         public void Undo() { if (undo.Count == 0) return; redo.Add(JsonUtility.ToJson(map)); map = JsonUtility.FromJson<ThebesMapFile.Map>(undo[undo.Count - 1]); undo.RemoveAt(undo.Count - 1); Fix(); dirty = true; Say("DESHECHO"); }
         public void Redo() { if (redo.Count == 0) return; undo.Add(JsonUtility.ToJson(map)); map = JsonUtility.FromJson<ThebesMapFile.Map>(redo[redo.Count - 1]); redo.RemoveAt(redo.Count - 1); Fix(); dirty = true; Say("REHECHO"); }
-        void Fix() { if (psel >= map.props.Count) psel = -1; if (hsel >= map.houses.Count) hsel = -1; if (sel >= map.roads.Count) sel = -1; if (sel < 0 || selPt >= map.roads[sel].pts.Count) selPt = -1; }
+        void Fix() { if (map.floors == null) map.floors = new List<ThebesMapFile.Stroke>(); stroke = null; if (psel >= map.props.Count) psel = -1; if (hsel >= map.houses.Count) hsel = -1; if (sel >= map.roads.Count) sel = -1; if (sel < 0 || selPt >= map.roads[sel].pts.Count) selPt = -1; }
 
         public int RoadCount => map != null ? map.roads.Count : 0;
         public ThebesMapFile.Road RoadAt(int i) => map.roads[i];
@@ -294,6 +297,52 @@ namespace Gladiator.Arena
         public void SizeProp(int i, float f) { Push(); var p = map.props[i]; p.tall = Mathf.Clamp(Mathf.Round(p.tall * f * 100f) / 100f, 0.3f, 25f); }
         public void SetPropKind(int i, string kind) { var p = map.props[i]; if (p.kind == kind) return; Push(); p.kind = kind; p.tall = ThebesMapFile.PropTall(kind); }
 
+        /// <summary>A wall torch near a house (within 1.6 m of a wall, or inside it): on that wall, looking out.</summary>
+        public bool WallSnap(Vector2 plan, out Vector2 at, out float yaw)
+        {
+            at = plan; yaw = 0f;
+            if (map == null) return false;
+            float best = 1.6f; bool hit = false;
+            Vector3 p = ThebesGen.Flat(plan.x, plan.y);
+            foreach (var h in map.houses)
+            {
+                if (Mathf.Abs(h.x - plan.x) > 30f || Mathf.Abs(h.y - plan.y) > 30f) continue;
+                var q = HQ(h); Vector3 o = ThebesGen.Flat(h.x, h.y);
+                Vector3 l = Quaternion.Inverse(q) * (p - o);
+                float hw = h.w * 0.5f, hd = h.d * 0.5f, ax = Mathf.Abs(l.x), az = Mathf.Abs(l.z);
+                bool inside = ax <= hw && az <= hd;
+                // which wall: inside, the nearest one; outside, the one it stands furthest beyond
+                bool side = inside ? hw - ax < hd - az : ax - hw > az - hd;
+                float cx = Mathf.Clamp(l.x, -hw, hw), cz = Mathf.Clamp(l.z, -hd, hd);
+                Vector3 n;
+                if (side) { cx = Mathf.Sign(l.x) * hw; n = new Vector3(Mathf.Sign(l.x), 0f, 0f); }
+                else { cz = Mathf.Sign(l.z) * hd; n = new Vector3(0f, 0f, Mathf.Sign(l.z)); }
+                float d = (new Vector3(cx, 0f, cz) - new Vector3(l.x, 0f, l.z)).magnitude;
+                if (d >= best) continue;
+                best = d; hit = true;
+                Vector3 wn = q * n, w = o + q * new Vector3(cx, 0f, cz) + wn * 0.07f;
+                at = new Vector2(ThebesGen.PX(w.x), ThebesGen.PY(w.z));
+                yaw = Mathf.Repeat(Mathf.Atan2(wn.x, wn.z) * Mathf.Rad2Deg, 360f);
+            }
+            return hit;
+        }
+
+        // ------------------------------------------------------------------ the painted floors
+        public int StrokeCount => map != null && map.floors != null ? map.floors.Count : 0;
+        public ThebesMapFile.Stroke StrokeAt(int i) => map.floors[i];
+        string fKind = "lajas"; float fR = 1.5f; ThebesMapFile.Stroke stroke;
+
+        /// <summary>A whole stroke of the brush (one undo): a floor (or "borrar") along the points.</summary>
+        public int PaintStroke(string kind, float r, IList<Vector2> pts)
+        {
+            Push();
+            if (map.floors == null) map.floors = new List<ThebesMapFile.Stroke>();
+            var s = new ThebesMapFile.Stroke { kind = kind, r = Mathf.Clamp(r, 0.25f, 6f) };
+            foreach (var p in pts) s.pts.Add(new Vector2(Mathf.Round(p.x * 10f) / 10f, Mathf.Round(p.y * 10f) / 10f));
+            map.floors.Add(s);
+            return map.floors.Count - 1;
+        }
+
         /// <summary>The prop under the mouse (within its reach, or a few pixels for the small ones), or -1.</summary>
         int PropUnder(Vector2 plan, Vector2 mouse)
         {
@@ -307,7 +356,7 @@ namespace Gladiator.Arena
             return best;
         }
 
-        static Color PropColor(string kind) => System.Array.IndexOf(ThebesMapFile.WaterKinds, kind) >= 0 ? new Color(0.4f, 0.75f, 1f) : System.Array.IndexOf(ThebesMapFile.GardenKinds, kind) >= 0 ? new Color(0.6f, 1f, 0.5f) : ThebesMapFile.IsTree(kind) ? new Color(0.35f, 0.9f, 0.35f) : kind == "brasero" || kind == "fogata" ? new Color(1f, 0.5f, 0.15f) : kind.StartsWith("statue") || kind == "hoplite_statue" || kind == "broken_column" || kind == "greek_altar" ? new Color(0.92f, 0.92f, 0.98f) : new Color(0.95f, 0.8f, 0.45f);
+        static Color PropColor(string kind) => System.Array.IndexOf(ThebesMapFile.WaterKinds, kind) >= 0 ? new Color(0.4f, 0.75f, 1f) : System.Array.IndexOf(ThebesMapFile.GardenKinds, kind) >= 0 ? new Color(0.6f, 1f, 0.5f) : ThebesMapFile.IsTree(kind) ? new Color(0.35f, 0.9f, 0.35f) : ThebesMapFile.IsLight(kind) ? new Color(1f, 0.5f, 0.15f) : kind.StartsWith("statue") || kind == "hoplite_statue" || kind == "broken_column" || kind == "greek_altar" ? new Color(0.92f, 0.92f, 0.98f) : new Color(0.95f, 0.8f, 0.45f);
 
         void DrawProp(ThebesMapFile.Prop p, Color c, bool on)
         {
@@ -321,9 +370,11 @@ namespace Gladiator.Arena
             else Dot(g, Mathf.Min(6f, r), c);
         }
 
-        static readonly string[] Cats = { "ARBOLES", "COSAS", "AGUA", "JARDIN", "CERCAS", "MERCADO", "PLAZAS" };
-        static string[] CatKinds(int c) => c == 0 ? ThebesMapFile.TreeKinds : c == 1 ? ThebesMapFile.ThingKinds : c == 2 ? ThebesMapFile.WaterKinds : c == 3 ? ThebesMapFile.GardenKinds : c == 4 ? ThebesMapFile.FenceKinds : c == 5 ? ThebesMapFile.StallKinds : ThebesMapFile.SetKinds;
-        static string[] CatNames(int c) => c == 0 ? ThebesMapFile.TreeNames : c == 1 ? ThebesMapFile.ThingNames : c == 2 ? ThebesMapFile.WaterNames : c == 3 ? ThebesMapFile.GardenNames : c == 4 ? ThebesMapFile.FenceNames : c == 5 ? ThebesMapFile.StallNames : ThebesMapFile.SetNames;
+        static readonly string[] Cats = { "ARBOLES", "COSAS", "LUCES", "AGUA", "JARDIN", "CERCAS", "MERCADO", "PLAZAS" };
+        static readonly string[][] CatK = { ThebesMapFile.TreeKinds, ThebesMapFile.ThingKinds, ThebesMapFile.LightKinds, ThebesMapFile.WaterKinds, ThebesMapFile.GardenKinds, ThebesMapFile.FenceKinds, ThebesMapFile.StallKinds, ThebesMapFile.SetKinds };
+        static readonly string[][] CatN = { ThebesMapFile.TreeNames, ThebesMapFile.ThingNames, ThebesMapFile.LightNames, ThebesMapFile.WaterNames, ThebesMapFile.GardenNames, ThebesMapFile.FenceNames, ThebesMapFile.StallNames, ThebesMapFile.SetNames };
+        static string[] CatKinds(int c) => CatK[c];
+        static string[] CatNames(int c) => CatN[c];
 
         void PropPanel()
         {
@@ -343,6 +394,7 @@ namespace Gladiator.Arena
             GUILayout.Space(4f);
             Grid(CatKinds(pCat), CatNames(pCat), cur, pick, 3);
             if (ThebesProps.Linear(cur)) GUILayout.Label("Arrastrando se pone en fila, una pieza tras otra, siguiendo el mouse.", small);
+            if (cur == "torch_wall") GUILayout.Label("Se pega sola a la pared de la casa mas cercana (a menos de 1,6 m), mirando hacia afuera.", small);
             if (ThebesMapFile.IsSet(cur)) GUILayout.Label("Click: pone la plaza entera (despues cada cosa se edita sola). Q / E: girarla. Un deshacer la saca toda.", small);
             if (GUILayout.Toggle(pplace, pplace ? "PONIENDO: CLICK EN EL MAPA" : "PONER EN EL MAPA", button)) { if (!pplace) { pplace = true; psel = -1; } } else pplace = false;
             if (pplace) GUILayout.Label("Click: uno. Arrastrar: una fila (pintar). Q / E: girar. Click derecho o Esc: dejar de poner.", small);
@@ -484,7 +536,7 @@ namespace Gladiator.Arena
                 Vector3 after = cam.ScreenToWorldPoint(new Vector3(ms.x, ms.y, 10f));
                 cam.transform.position += new Vector3(before.x - after.x, 0f, before.z - after.z);
             }
-            if (m.middleButton.isPressed || (m.rightButton.isPressed && ((tool == Tool.Select && hoverPt < 0) || (tool == Tool.Houses && !hplace) || (tool == Tool.Props && !pplace))))
+            if (m.middleButton.isPressed || (m.rightButton.isPressed && ((tool == Tool.Select && hoverPt < 0) || (tool == Tool.Houses && !hplace) || (tool == Tool.Props && !pplace) || tool == Tool.Paint)))
             {
                 Vector2 d = m.delta.ReadValue() * MetresPerPixel;
                 cam.transform.position -= new Vector3(d.x, 0f, d.y);
@@ -498,6 +550,7 @@ namespace Gladiator.Arena
             if (!ctrl && k.digit2Key.wasPressedThisFrame) { tool = Tool.Draw; drawing = null; }
             if (!ctrl && k.digit3Key.wasPressedThisFrame) { tool = Tool.Houses; drawing = null; }
             if (!ctrl && k.digit4Key.wasPressedThisFrame) { tool = Tool.Props; drawing = null; }
+            if (!ctrl && k.digit5Key.wasPressedThisFrame) { tool = Tool.Paint; drawing = null; }
             if (k.escapeKey.wasPressedThisFrame) { if (drawing != null) drawing = null; else if (hplace) hplace = false; else if (pplace) pplace = false; else { sel = -1; selPt = -1; hsel = -1; psel = -1; } }
 
             Vector2 plan = PlanOfScreen(ms);
@@ -528,6 +581,28 @@ namespace Gladiator.Arena
                     if (to != map.roads[sel].pts[selPt]) { MovePoint(sel, selPt, to, !dragPushed); dragPushed = true; }
                 }
                 if (!m.leftButton.isPressed) dragging = false;
+            }
+            else if (tool == Tool.Paint)
+            {
+                // the brush: Q / E smaller, bigger; dragging paints (one undo a stroke); Shift+click a straight line on
+                // from where the last stroke ended
+                if (k.qKey.wasPressedThisFrame) fR = Mathf.Max(0.25f, fR - (fR > 2f ? 0.5f : 0.25f));
+                if (k.eKey.wasPressedThisFrame) fR = Mathf.Min(6f, fR + (fR >= 2f ? 0.5f : 0.25f));
+                if (m.leftButton.wasPressedThisFrame && !overPanel)
+                {
+                    var last = map.floors.Count > 0 ? map.floors[map.floors.Count - 1] : null;
+                    var pts = new List<Vector2>();
+                    if (shift && last != null && last.pts.Count > 0) pts.Add(last.pts[last.pts.Count - 1]);
+                    pts.Add(plan);
+                    PaintStroke(fKind, fR, pts);
+                    stroke = shift && pts.Count > 1 ? null : map.floors[map.floors.Count - 1];
+                }
+                else if (stroke != null && m.leftButton.isPressed)
+                {
+                    var last = stroke.pts[stroke.pts.Count - 1];
+                    if ((plan - last).magnitude >= Mathf.Max(0.3f, fR * 0.35f)) stroke.pts.Add(new Vector2(Mathf.Round(plan.x * 10f) / 10f, Mathf.Round(plan.y * 10f) / 10f));
+                }
+                if (!m.leftButton.isPressed) stroke = null;
             }
             else if (tool == Tool.Props)
             {
@@ -569,6 +644,18 @@ namespace Gladiator.Arena
                         if (m.rightButton.wasPressedThisFrame && !overPanel) pplace = false;
                         return;
                     }
+                    if (pKind == "torch_wall")
+                    {
+                        // on the nearest wall of a house, looking out (with no wall near: where the mouse is, turned with Q / E)
+                        if (m.leftButton.wasPressedThisFrame && !overPanel)
+                        {
+                            bool w = WallSnap(plan, out var at, out float wy);
+                            AddProp(pKind, w ? at : plan, w ? wy : pYaw, true);
+                            if (!w) Say("SIN PARED CERCA: QUEDA DONDE ESTA EL MOUSE");
+                        }
+                        if (m.rightButton.wasPressedThisFrame && !overPanel) pplace = false;
+                        return;
+                    }
                     if (m.leftButton.wasPressedThisFrame && !overPanel) { AddProp(pKind, plan, pYaw, true); painting = true; lastPaint = plan; }
                     else if (painting && m.leftButton.isPressed && !overPanel)
                     {
@@ -593,7 +680,8 @@ namespace Gladiator.Arena
                 if (pdrag && m.leftButton.isPressed && psel >= 0)
                 {
                     Vector2 to = plan - poff; var p = map.props[psel];
-                    if ((to - new Vector2(p.x, p.y)).magnitude > 0.1f) { MoveProp(psel, to, !pdragPushed); pdragPushed = true; }
+                    if (p.kind == "torch_wall" && WallSnap(to, out var wat, out float wyaw)) to = wat; else wyaw = p.yaw;
+                    if ((to - new Vector2(p.x, p.y)).magnitude > 0.1f) { MoveProp(psel, to, !pdragPushed); pdragPushed = true; p.yaw = Mathf.Round(Mathf.Repeat(wyaw, 360f) * 10f) / 10f; }
                 }
                 if (!m.leftButton.isPressed) pdrag = false;
             }
@@ -662,6 +750,35 @@ namespace Gladiator.Arena
         }
 
         void Dot(Vector2 p, float s, Color c) { GUI.color = c; GUI.DrawTexture(new Rect(p.x - s * 0.5f, p.y - s * 0.5f, s, s), Texture2D.whiteTexture); }
+
+        static Texture2D disk;
+        /// <summary>A round spot <paramref name="s"/> pixels across.</summary>
+        void Disk(Vector2 p, float s, Color c)
+        {
+            if (disk == null)
+            {
+                const int N = 64; disk = new Texture2D(N, N, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+                for (int y = 0; y < N; y++) for (int x = 0; x < N; x++) { float d = new Vector2(x + 0.5f - N * 0.5f, y + 0.5f - N * 0.5f).magnitude; disk.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.Clamp01(N * 0.5f - d))); }
+                disk.Apply();
+            }
+            GUI.color = c; GUI.DrawTexture(new Rect(p.x - s * 0.5f, p.y - s * 0.5f, s, s), disk);
+        }
+
+        void PaintPanel()
+        {
+            GUILayout.Label($"Pisos pintados: {StrokeCount} trazos", small);
+            var kinds = new string[ThebesMapFile.FloorKinds.Length + 1]; var names = new string[kinds.Length];
+            for (int i = 0; i < ThebesMapFile.FloorKinds.Length; i++) { kinds[i] = ThebesMapFile.FloorKinds[i]; names[i] = ThebesMapFile.FloorNames[i]; }
+            kinds[kinds.Length - 1] = "borrar"; names[kinds.Length - 1] = "BORRAR";
+            KindButtons(kinds, names, fKind, kd => fKind = kd, kd => { int i = System.Array.IndexOf(ThebesMapFile.FloorKinds, kd); return i >= 0 ? ThebesCity.FloorTint(i) : new Color(1f, 0.4f, 0.35f); });
+            GUILayout.BeginHorizontal();
+            GUILayout.Label($"Pincel: {fR * 2f:0.0} m", label, GUILayout.Width(130f));
+            if (GUILayout.Button("-", button, GUILayout.Width(40f))) fR = Mathf.Max(0.25f, fR - (fR > 2f ? 0.5f : 0.25f));
+            if (GUILayout.Button("+", button, GUILayout.Width(40f))) fR = Mathf.Min(6f, fR + (fR >= 2f ? 0.5f : 0.25f));
+            GUILayout.EndHorizontal();
+            GUILayout.Label("Arrastrar: pintar. Shift+click: una linea recta desde donde termino el ultimo trazo (para caminos). Q / E: pincel mas chico / mas grande. BORRAR saca el piso pintado.", small);
+            GUILayout.Label("El piso se ve en el juego al APLICAR; aca se ve el dibujo.", small);
+        }
 
         static Color KindColor(string kind) => kind == "principal" ? new Color(1f, 0.82f, 0.3f) : kind == "calle" ? new Color(0.45f, 0.85f, 1f) : kind == "callejon" ? new Color(0.75f, 0.6f, 1f) : new Color(0.85f, 0.55f, 0.3f);
 
@@ -743,7 +860,22 @@ namespace Gladiator.Arena
             {
                 Vector2 pl1 = PlanOfScreen(ms);
                 if (ThebesMapFile.IsSet(pKind)) foreach (var sp in SetAt(pKind, pl1, pYaw)) DrawProp(sp, Color.white, false);
+                else if (pKind == "torch_wall" && WallSnap(pl1, out var wat, out float wy)) DrawProp(new ThebesMapFile.Prop { kind = pKind, x = wat.x, y = wat.y, yaw = wy, tall = ThebesMapFile.PropTall(pKind) }, new Color(1f, 0.6f, 0.2f), true);
                 else DrawProp(new ThebesMapFile.Prop { kind = pKind, x = pl1.x, y = pl1.y, yaw = pYaw, tall = ThebesMapFile.PropTall(pKind) }, Color.white, true);
+            }
+            // the painted floors (as they will be once applied), the brush on the mouse
+            if (Event.current.type == EventType.Repaint && tool == Tool.Paint && map.floors != null)
+            {
+                foreach (var s in map.floors)
+                {
+                    if (s == null || s.pts.Count == 0) continue;
+                    int fk = System.Array.IndexOf(ThebesMapFile.FloorKinds, s.kind);
+                    Color c = fk >= 0 ? ThebesCity.FloorTint(fk) : new Color(0.55f, 0.12f, 0.1f); c.a = 0.6f;
+                    float w = Mathf.Max(2f, s.r * 2f / mpp);
+                    for (int i = 0; i + 1 < s.pts.Count; i++) Line(Gui(s.pts[i]), Gui(s.pts[i + 1]), w, c);
+                    foreach (var p in s.pts) Disk(Gui(p), w, c);
+                }
+                if (!panel.Contains(mouse)) { float w = fR * 2f / mpp; Disk(mouse, w + 4f, Color.black); Disk(mouse, w, fKind == "borrar" ? new Color(1f, 0.3f, 0.25f, 0.5f) : new Color(1f, 1f, 1f, 0.35f)); }
             }
             if (hplace && tool == Tool.Houses && !panel.Contains(mouse))
             {
@@ -770,8 +902,10 @@ namespace Gladiator.Arena
             if (GUILayout.Toggle(tool == Tool.Houses, "3 CASAS", button)) { if (tool != Tool.Houses) { tool = Tool.Houses; drawing = null; } }
             if (GUILayout.Toggle(tool == Tool.Props, "4 ARBOLES Y COSAS", smallButton, GUILayout.Height(26f))) { if (tool != Tool.Props) { tool = Tool.Props; drawing = null; } }
             GUILayout.EndHorizontal();
+            if (GUILayout.Toggle(tool == Tool.Paint, "5 PISOS (PINCEL)", button)) { if (tool != Tool.Paint) { tool = Tool.Paint; drawing = null; } }
             GUILayout.Space(8f);
-            if (tool == Tool.Props) PropPanel();
+            if (tool == Tool.Paint) PaintPanel();
+            else if (tool == Tool.Props) PropPanel();
             else if (tool == Tool.Houses) HousePanel();
             else if (tool == Tool.Draw)
             {

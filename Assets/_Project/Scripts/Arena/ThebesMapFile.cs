@@ -41,6 +41,8 @@ namespace Gladiator.Arena
             public List<House> houses = new List<House>();
             /// <summary>Trees and things put by hand (over what the land and the city raise themselves).</summary>
             public List<Prop> props = new List<Prop>();
+            /// <summary>The floors painted by hand (brush strokes, in order: a later one over an earlier).</summary>
+            public List<Stroke> floors = new List<Stroke>();
         }
 
         /// <summary>A tree or a thing put by hand: its model (or "brasero" / "fogata", a fire with its light), plan X/Y, yaw, height.</summary>
@@ -52,10 +54,28 @@ namespace Gladiator.Arena
             public Prop Copy() => (Prop)MemberwiseClone();
         }
 
+        /// <summary>A stroke of the floor brush: its floor ("lajas", "empedrado", "tierra" or "borrar"), its radius, the
+        /// points the brush went through (plan X/Y).</summary>
+        [System.Serializable]
+        public class Stroke
+        {
+            public string kind;
+            public float r;
+            public List<Vector2> pts = new List<Vector2>();
+        }
+
+        public static readonly string[] FloorKinds = { "lajas", "empedrado", "tierra", "pasto" };
+        public static readonly string[] FloorNames = { "LAJAS", "EMPEDRADO", "TIERRA", "PASTO" };
+        /// <summary>The painted floors of the standing city's map (null: none).</summary>
+        public static List<Stroke> Strokes => Current != null ? Current.floors : null;
+
         public static readonly string[] TreeKinds = { "olive_tree", "oak_tree", "cypress_tree", "pine_tree", "greek_bush" };
         public static readonly string[] TreeNames = { "OLIVO", "ROBLE", "CIPRES", "PINO", "ARBUSTO" };
-        public static readonly string[] ThingKinds = { "greek_amphora", "jar_small", "jar_big", "crates_sacks", "supply_cart", "haystack", "weapon_rack", "canvas_tent", "greek_altar", "broken_column", "boulder_rock", "statue_athena", "statue_apollo", "statue_ares", "hoplite_statue", "brasero", "fogata", "goat", "sheep" };
-        public static readonly string[] ThingNames = { "ANFORA", "JARRON CHICO", "JARRON GRANDE", "CAJAS", "CARRO", "PARVA", "ARMAS", "TIENDA", "ALTAR", "COLUMNA", "ROCA", "ATENEA", "APOLO", "ARES", "HOPLITA", "BRASERO", "FOGATA", "CABRA", "OVEJA" };
+        public static readonly string[] ThingKinds = { "greek_amphora", "jar_small", "jar_big", "crates_sacks", "supply_cart", "haystack", "weapon_rack", "canvas_tent", "greek_altar", "broken_column", "boulder_rock", "statue_athena", "statue_apollo", "statue_ares", "hoplite_statue", "goat", "sheep" };
+        public static readonly string[] ThingNames = { "ANFORA", "JARRON CHICO", "JARRON GRANDE", "CAJAS", "CARRO", "PARVA", "ARMAS", "TIENDA", "ALTAR", "COLUMNA", "ROCA", "ATENEA", "APOLO", "ARES", "HOPLITA", "CABRA", "OVEJA" };
+        public static readonly string[] LightKinds = { "torch_ground", "torch_wall", "lamp_post", "lamp_bronze", "brasero", "fogata" };
+        public static readonly string[] LightNames = { "ANTORCHA PISO", "ANTORCHA PARED", "FAROL", "LAMPARA BRONCE", "BRASERO", "FOGATA" };
+        public static bool IsLight(string kind) => System.Array.IndexOf(LightKinds, kind) >= 0;
         public static readonly string[] WaterKinds = { "fountain_big", "fountain_mid", "fountain_small", "well_small", "well_big", "well_roof", "bucket" };
         public static readonly string[] WaterNames = { "FUENTE GRANDE", "FUENTE MEDIANA", "FUENTE CHICA", "POZO CHICO", "POZO GRANDE", "POZO TECHO", "BALDE" };
         public static readonly string[] GardenKinds = { "hedge", "flowerbed", "flowers", "grass_tuft", "planter_round", "planter_square", "pot_plant", "pot_flowers", "pot_big", "tree_ring", "paving_round", "paving_square" };

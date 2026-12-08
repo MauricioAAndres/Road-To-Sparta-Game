@@ -273,7 +273,9 @@ namespace Gladiator.Arena
             float r = night ? (t.Crouching ? 7.5f : 17f) : (t.Crouching ? 16f : 34f);
             Vector3 p = t.transform.position;
             if (t.Crouching && ThebesLand.InVines(p)) r *= 0.55f;
-            if (night) foreach (var l in ThebesCity.Lights) if ((l - p).sqrMagnitude < 9f * 9f) { r *= 1.6f; break; }
+            if (night) { bool lit = false; foreach (var l in ThebesCity.Lights) if ((l - p).sqrMagnitude < 9f * 9f) { lit = true; break; }
+                if (!lit) foreach (var l in ThebesCity.Torches) if ((l - p).sqrMagnitude < 6f * 6f) { lit = true; break; }
+                if (lit) r *= 1.6f; }
             if (night && ThebesCity.InTavern(p)) r = 0f;
             return r;
         }

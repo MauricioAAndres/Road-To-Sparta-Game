@@ -121,6 +121,19 @@ namespace Gladiator.Arena
                         fire[k] = true; if (open[k]) { open[k] = false; OpenCells--; }
                     }
             }
+            // the torches on poles along the streets: the cells round each shut
+            foreach (var L in ThebesCity.RoadPosts)
+            {
+                Vector2 F = new Vector2(ThebesGen.PX(L.x), ThebesGen.PY(L.z));
+                for (float a = -0.7f; a <= 0.7f; a += CellM * 0.5f)
+                    for (float b = -0.7f; b <= 0.7f; b += CellM * 0.5f)
+                    {
+                        var cl = CellOf(F.x + a, F.y + b);
+                        if (cl.x < 0 || cl.y < 0 || cl.x >= NX || cl.y >= NY) continue;
+                        int k = Idx(cl.x, cl.y);
+                        if (open[k]) { open[k] = false; OpenCells--; }
+                    }
+            }
             // through the gates (their leaves are shut while this is made; by day they stand open)
             foreach (var gt in ThebesGen.Gates)
             {

@@ -49,7 +49,7 @@ namespace Gladiator.Arena
         public static int Towers { get; private set; }
         static System.Random rng;
 
-        class Kit { public MeshBuilder Stone = new MeshBuilder(), Plaster = new MeshBuilder(), Roof = new MeshBuilder(), Wood = new MeshBuilder(), Cloth = new MeshBuilder(), Dark = new MeshBuilder(), Iron = new MeshBuilder(), Pave = new MeshBuilder(); }
+        class Kit { public MeshBuilder Stone = new MeshBuilder(), Plaster = new MeshBuilder(), Roof = new MeshBuilder(), Wood = new MeshBuilder(), Cloth = new MeshBuilder(), Dark = new MeshBuilder(), Iron = new MeshBuilder(), Pave = new MeshBuilder(), Fire = new MeshBuilder(); }
         static Kit k;
         static readonly Dictionary<int, Kit> chunks = new Dictionary<int, Kit>();
 
@@ -60,13 +60,14 @@ namespace Gladiator.Arena
         public static void Build(Transform parent)
         {
             float t0 = Time.realtimeSinceStartup;
-            Marks.Clear(); Faces.Clear(); Lights.Clear(); chunks.Clear();
+            Marks.Clear(); Faces.Clear(); Lights.Clear(); chunks.Clear(); ClearTorches();
             Gates.Clear();
             Houses = 0; Towers = 0; SteepRise = 0f; SteepList.Clear();
             rng = new System.Random(1702);
             var go = new GameObject("ThebesCity"); go.transform.SetParent(parent, false); Root = go.transform;
             cols = new GameObject("Colliders").transform; cols.SetParent(Root, false);
             models = new GameObject("Models").transform; models.SetParent(Root, false);
+            go.AddComponent<ThebesLamps>();
             k = new Kit();
             Boeotia(); Flush("boeotia");
             Messengers(); Flush("msgcamp");
@@ -94,6 +95,9 @@ namespace Gladiator.Arena
             Quarters();
             BuildHomes();
             PlacedProps();
+            PaintedFloors();
+            RoadTorches();
+            BackWindowTorches();
             foreach (var kv in chunks) { k = kv.Value; Flush("quarter" + kv.Key); }
             chunks.Clear();
             Debug.Log($"[TEB] the city built in {(Time.realtimeSinceStartup - t0):0.00} s: {Houses} houses, {Towers} towers, {cols.childCount} colliders, {Marks.Count} marks, {Lights.Count} fires");
@@ -121,6 +125,13 @@ namespace Gladiator.Arena
                 var mat = Chapter1Land.Painted("teb_pave", Chapter1Land.Grey(PS2Textures.Stone));
                 var go = PS2Spawn.Mesh(Root, id + "_pave", k.Pave.Build(id + "_pave"), Vector3.zero, mat);
                 go.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+            }
+            if (k.Fire.VertexCount > 0)
+            {
+                // the torches' flames: their own colour, unlit, no shadow
+                var mat = Chapter1Land.Painted("teb_fire", PS2Textures.White, 0f);
+                var go = PS2Spawn.Mesh(Root, id + "_fire", k.Fire.Build(id + "_fire"), Vector3.zero, mat);
+                var r = go.GetComponent<MeshRenderer>(); r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false;
             }
             k = new Kit();
         }
@@ -207,7 +218,13 @@ namespace Gladiator.Arena
             {
                 if (p.kind == "brasero" || p.kind == "fogata") { Brazier(p.x, p.y, p.kind == "fogata"); n++; continue; }
                 if (ThebesMapFile.IsStall(p.kind)) { Stall(p.x, p.y, p.yaw, TradeOf(p.kind), "pstall" + n); n++; continue; }
-                if (ThebesProps.Has(p.kind)) { ThebesProps.Build(models, p.kind, W(p.x, G(p.x, p.y) - 0.03f, p.y), p.tall, p.yaw); n++; continue; }
+                if (ThebesProps.Has(p.kind))
+                {
+                    var pos = W(p.x, G(p.x, p.y) - 0.03f, p.y);
+                    ThebesProps.Build(models, p.kind, pos, p.tall, p.yaw); n++;
+                    if (ThebesProps.Lit(p.kind, out var fl, out float fs, out float fr, out float fi)) { float sc = p.tall / ThebesProps.Tall(p.kind); Flame(pos + Quaternion.Euler(0f, p.yaw, 0f) * (fl * sc), fs * sc, fr, fi); }
+                    continue;
+                }
                 bool tree = ThebesMapFile.IsTree(p.kind) || p.kind == "grass_tuft";
                 var at = tree ? ThebesGen.At(p.x, p.y, -0.15f) : W(p.x, G(p.x, p.y) - 0.05f, p.y);
                 if (ModelProps.Spawn(models, p.kind, at, p.tall, p.yaw, null, p.kind != "grass_tuft", tree ? 0.006f : 0.012f) != null) n++;
@@ -216,6 +233,26 @@ namespace Gladiator.Arena
             }
             Flush("placedstalls"); k = keep;
             Debug.Log($"[TEB] props: {n} of {ps.Count} put by hand");
+        }
+
+        /// <summary>A small fire (a torch's, a lamp's): two crossed flames that flicker, its light.</summary>
+        static void Flame(Vector3 at, float size, float range, float intensity)
+        {
+            var fl = PS2Materials.Flat(new Color(1f, 0.62f, 0.2f), 0.3f);
+            var go = new GameObject("Flames"); go.transform.SetParent(models, false); go.transform.position = at;
+            // a tongue of fire: crossed orange blades narrowing up, a yellow core through them
+            var core = PS2Materials.Flat(new Color(1f, 0.9f, 0.45f), 0.3f); var tip = PS2Materials.Flat(new Color(0.95f, 0.42f, 0.12f), 0.3f);
+            for (int i = 0; i < 3; i++)
+            {
+                var q = Quaternion.Euler(0f, i * 60f, 0f);
+                PS2Spawn.Box(go.transform, "Flame", new Vector3(size * 0.55f, size * 0.8f, 0.02f), Vector3.up * size * 0.4f, fl, q);
+                PS2Spawn.Box(go.transform, "Flame", new Vector3(size * 0.3f, size * 0.55f, 0.02f), Vector3.up * size * 1.0f, tip, q * Quaternion.Euler(0f, 0f, 8f));
+                PS2Spawn.Box(go.transform, "Flame", new Vector3(size * 0.28f, size * 0.5f, size * 0.12f), Vector3.up * size * 0.32f, core, q);
+            }
+            // its light: lent at night by the lamps' pool (the nearest torches get one)
+            var fk = go.AddComponent<TorchFlicker>(); fk.Flame = go.transform;
+            ThebesLamps.Spots.Add(new ThebesLamps.Spot { At = at + Vector3.up * (size + 0.25f), Range = range, Intensity = intensity });
+            Torches.Add(at); Lights.Add(at);
         }
 
         /// <summary>A fire in a bronze brazier (or a camp fire on the ground): its light, its flames.</summary>
@@ -354,6 +391,7 @@ namespace Gladiator.Arena
             if (!court) rng.NextDouble(); // (the draw the door's place once took: the rest of the city as it was)
             Box(kit.Dark, L(dx, foot + 1.1f, d * 0.5f + 0.04f), new Vector3(1.3f, 2.2f, 0.1f), yaw, J(Door, 0.1f));
             Box(kit.Wood, L(dx, foot + 2.3f, d * 0.5f + 0.08f), new Vector3(1.7f, 0.18f, 0.14f), yaw, J(Timber));
+            DoorTorch(kit, c, yaw, w, d * 0.5f, dx, foot, kind == Kind.Noble, kind == Kind.Noble ? 1.4f : 1.15f); // a torch by the door (two at a noble's)
             // still above the street: steps down from the door
             {
                 float rise = foot - gF;
@@ -384,14 +422,17 @@ namespace Gladiator.Arena
             if (!court)
             {
                 int nwin = w > 9f ? 2 : 1;
+                bool backTorch = false;
                 for (int i = 0; i < nwin; i++)
                 {
                     float wx = nwin == 1 ? (dx > 0f ? -w * 0.28f : w * 0.28f) : (i == 0 ? -w * 0.33f : w * 0.33f);
                     if (Mathf.Abs(wx - dx) < 1.4f) continue;
-                    Box(kit.Dark, L(wx, foot + Mathf.Min(2.4f, h - 1f), d * 0.5f + 0.04f), new Vector3(0.6f, 0.7f, 0.1f), yaw, Hole);
-                    Box(kit.Dark, L(-wx, foot + Mathf.Min(2.4f, h - 1f), -d * 0.5f - 0.04f), new Vector3(0.6f, 0.7f, 0.1f), yaw, Hole);
+                    float wy = foot + Mathf.Min(2.4f, h - 1f);
+                    Window(kit, c, yaw, wx, wy, d * 0.5f);
+                    Window(kit, c, yaw + 180f, wx, wy, d * 0.5f); // the back's (seen from behind: the same place along it)
+                    if (!backTorch) { BackWindows.Add((c, yaw + 180f, wx, wy, d * 0.5f, w)); backTorch = true; }
                 }
-                if (h > 5.6f) Box(kit.Dark, L(0f, foot + h - 1.2f, d * 0.5f + 0.04f), new Vector3(0.6f, 0.7f, 0.1f), yaw, Hole);
+                if (h > 5.6f) Window(kit, c, yaw, 0f, foot + h - 1.2f, d * 0.5f);
             }
             Houses++;
         }
@@ -1132,8 +1173,9 @@ namespace Gladiator.Arena
         static void Atagino()
         {
             var a = ThebesGen.LotOf("atagino");
-            House(k, a.C.x, a.C.y, 0f, 32f, 26f, 6f, Kind.Noble);
-            Mark("atagino", a.C.x, a.C.y - 16f, 0.1f, Vector3.back);
+            House(k, a.C.x, (AtaginoFront + AtaginoBack) * 0.5f, 0f, 32f, AtaginoBack - AtaginoFront, 6f, Kind.Noble); // 8 m before the lot's middle: the garden closes behind it
+            AtaginoGarden();
+            Mark("atagino", a.C.x, AtaginoFront - 3f, 0.1f, Vector3.back);
         }
 
         // ------------------------------------------------------------------ homes you walk into
@@ -1173,6 +1215,7 @@ namespace Gladiator.Arena
                     Col(L(dx, (hgt + gy - 0.5f) * 0.5f, d * 0.5f + 1.6f + s * 0.4f), new Vector3(1.8f, hgt - gy + 0.5f, 0.42f), yaw);
                 }
             }
+            DoorTorch(kit, c, yaw, w, d * 0.5f, dx, floor, big, 1.2f); // the torch by the door
             homeLots.Add(new Gladiator.Town.TownLot
             {
                 Id = 3000 + i, Kind = Gladiator.Town.BuildingKind.Domus, Center = L(0f, floor, 0f), Front = q * Vector3.forward, Width = w, Depth = d,

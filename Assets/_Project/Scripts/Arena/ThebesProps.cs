@@ -18,6 +18,7 @@ namespace Gladiator.Arena
             "fence_stone", "fence_wood", "fence_iron", "bench_stone", "bench_wood", "bench_mix",
             "hedge", "flowerbed", "flowers", "grass_tuft", "planter_round", "planter_square", "pot_plant", "pot_flowers", "pot_big",
             "jar_small", "jar_big", "paving_round", "paving_square", "tree_ring",
+            "torch_ground", "torch_wall", "lamp_post", "lamp_bronze",
         };
 
         public static bool Has(string kind) => System.Array.IndexOf(Kinds, kind) >= 0 && kind != "grass_tuft";
@@ -41,6 +42,7 @@ namespace Gladiator.Arena
                 case "paving_round": case "paving_square": return 12f; // (its width: it is scaled flat)
                 case "pot_plant": return 0.9f; case "pot_flowers": return 0.7f; case "pot_big": return 1.7f;
                 case "jar_small": return 0.6f; case "jar_big": return 1.3f;
+                case "torch_ground": return 2f; case "torch_wall": return 2.35f; case "lamp_post": return 2.7f; case "lamp_bronze": return 1.75f;
             }
             return 1f;
         }
@@ -56,6 +58,7 @@ namespace Gladiator.Arena
                 case "bench_stone": case "bench_wood": case "bench_mix": return 0.9f;
                 case "flowerbed": return 1.1f; case "flowers": return 0.35f; case "planter_round": case "oak_planter": case "tree_ring": return 1.5f; case "paving_round": case "paving_square": return 6f; case "planter_square": return 1.4f;
                 case "pot_plant": case "pot_flowers": return 0.3f; case "pot_big": return 0.5f; case "jar_small": return 0.2f; case "jar_big": return 0.45f;
+                case "torch_ground": return 0.25f; case "torch_wall": return 0.3f; case "lamp_post": return 0.5f; case "lamp_bronze": return 0.35f;
             }
             return 0.5f;
         }
@@ -147,6 +150,10 @@ namespace Gladiator.Arena
                 case "pot_big": Pot(k, 0.45f, 0.8f, 3); b.Solid = new Vector3(0.85f, 0, 0.85f); b.SolidH = 0.8f; break;
                 case "jar_small": JarSmall(k); b.Solid = new Vector3(0.36f, 0, 0.36f); b.SolidH = 0.6f; break;
                 case "jar_big": JarBig(k); b.Solid = new Vector3(0.85f, 0, 0.85f); b.SolidH = 1.3f; break;
+                case "torch_ground": TorchGround(k); b.Solid = new Vector3(0.2f, 0, 0.2f); b.SolidH = 1.8f; break;
+                case "torch_wall": TorchWall(k); break;
+                case "lamp_post": LampPost(k); b.Solid = new Vector3(0.25f, 0, 0.25f); b.SolidH = 2.6f; break;
+                case "lamp_bronze": LampBronze(k); b.Solid = new Vector3(0.3f, 0, 0.3f); b.SolidH = 1.6f; break;
             }
             void P(MeshBuilder m, string mat) { if (m.VertexCount > 0) b.Parts.Add((m.Build("tp_" + kind + "_" + mat), mat)); }
             P(k.Stone, "stone"); P(k.Wood, "wood"); P(k.Iron, "iron"); P(k.Flat, "flat"); P(k.Leaf, "leaf"); P(k.Clay, "clay");
@@ -486,6 +493,78 @@ namespace Gladiator.Arena
             foreach (float y in new[] { 0.5f, 0.82f }) Lathe(k.Clay, Vector3.zero, new[] { 0.445f, 0.455f, 0.445f }, new[] { y - 0.03f, y, y + 0.03f }, Clay * 0.8f, 14);
             Ring(k.Clay, Vector3.up * 1.3f, 0.2f, 0.26f, Clay, 14);
             Disc(k.Flat, Vector3.up * 1.2f, 0.2f, ClayDark, 12);
+        }
+
+        // ------------------------------------------------------------------ lights
+        static readonly Color Bronze = new Color(0.66f, 0.47f, 0.24f), Pitch = new Color(0.16f, 0.12f, 0.1f);
+
+        /// <summary>The ones that burn: where the flame is at their own size (their +z out), how big, how far its light reaches.</summary>
+        public static bool Lit(string kind, out Vector3 flame, out float size, out float range, out float intensity)
+        {
+            switch (kind)
+            {
+                case "torch_ground": flame = new Vector3(0f, 2.02f, 0f); size = 0.42f; range = 10f; intensity = 1.8f; return true;
+                case "torch_wall": flame = new Vector3(0f, 2.3f, 0.45f); size = 0.36f; range = 9f; intensity = 1.6f; return true;
+                case "lamp_post": flame = new Vector3(0f, 2.02f, 0.66f); size = 0.18f; range = 8f; intensity = 1.4f; return true;
+                case "lamp_bronze": flame = new Vector3(0f, 1.76f, 0f); size = 0.26f; range = 8f; intensity = 1.5f; return true;
+            }
+            flame = Vector3.zero; size = range = intensity = 0f; return false;
+        }
+
+        /// <summary>A torch stuck in the ground: a pole, a stone at its foot, an iron basket of pitch at the top.</summary>
+        static void TorchGround(Kit k)
+        {
+            Lathe(k.Stone, Vector3.zero, new[] { 0.2f, 0.17f, 0.08f }, new[] { 0f, 0.12f, 0.2f }, StoneDark, 8);
+            Box(k.Wood, new Vector3(0f, 0.92f, 0f), new Vector3(0.08f, 1.75f, 0.08f), WoodDark);
+            Box(k.Iron, new Vector3(0f, 1.55f, 0f), new Vector3(0.1f, 0.05f, 0.1f), Iron);
+            Lathe(k.Iron, Vector3.up * 1.76f, new[] { 0.05f, 0.12f, 0.13f }, new[] { 0f, 0.18f, 0.22f }, Iron, 8);
+            Disc(k.Flat, Vector3.up * 1.95f, 0.11f, Pitch, 8);
+        }
+
+        /// <summary>A torch on a wall: an iron plate on it (z 0), an arm out, the torch leaning out in a ring.</summary>
+        static void TorchWall(Kit k)
+        {
+            Box(k.Iron, new Vector3(0f, 1.85f, 0.02f), new Vector3(0.16f, 0.4f, 0.03f), Iron);
+            Box(k.Iron, new Vector3(0f, 1.78f, 0.14f), new Vector3(0.04f, 0.04f, 0.26f), Iron);
+            Box(k.Iron, new Vector3(0f, 2.0f, 0.1f), new Vector3(0.03f, 0.03f, 0.2f), Iron, 0f);
+            var lean = Quaternion.Euler(22f, 0f, 0f);
+            BoxQ(k.Wood, new Vector3(0f, 1.95f, 0.32f), new Vector3(0.07f, 0.62f, 0.07f), lean, WoodDark);
+            Lathe(k.Iron, new Vector3(0f, 1.76f, 0.27f), new[] { 0.06f, 0.065f }, new[] { 0f, 0.05f }, Iron, 8);
+            Lathe(k.Iron, new Vector3(0f, 2.16f, 0.42f), new[] { 0.05f, 0.1f, 0.11f }, new[] { 0f, 0.1f, 0.13f }, Iron, 8);
+            Disc(k.Flat, new Vector3(0f, 2.28f, 0.42f), 0.09f, Pitch, 8);
+        }
+
+        /// <summary>A post with an arm, a clay lamp hanging from it by three chains.</summary>
+        static void LampPost(Kit k)
+        {
+            Box(k.Stone, new Vector3(0f, 0.1f, 0f), new Vector3(0.36f, 0.2f, 0.36f), StoneDark);
+            Box(k.Wood, new Vector3(0f, 1.35f, 0f), new Vector3(0.14f, 2.5f, 0.14f), WoodDark);
+            Box(k.Wood, new Vector3(0f, 2.55f, 0.36f), new Vector3(0.1f, 0.1f, 0.86f), WoodDark);
+            BoxQ(k.Wood, new Vector3(0f, 2.33f, 0.2f), new Vector3(0.06f, 0.5f, 0.06f), Quaternion.Euler(45f, 0f, 0f), WoodDark);
+            Box(k.Iron, new Vector3(0f, 2.66f, 0f), new Vector3(0.18f, 0.06f, 0.18f), Iron);
+            // the chains, the lamp: a closed clay bowl with its spout, a plate under it
+            foreach (float a in new[] { 0f, 120f, 240f })
+            {
+                float r = a * Mathf.Deg2Rad;
+                var foot = new Vector3(Mathf.Sin(r) * 0.11f, 2.0f, 0.66f + Mathf.Cos(r) * 0.11f);
+                var top = new Vector3(0f, 2.5f, 0.66f);
+                var mid = (foot + top) * 0.5f; var d = top - foot;
+                BoxQ(k.Iron, mid, new Vector3(0.015f, d.magnitude, 0.015f), Quaternion.FromToRotation(Vector3.up, d), Iron);
+            }
+            Lathe(k.Clay, new Vector3(0f, 1.88f, 0.66f), new[] { 0.05f, 0.12f, 0.13f, 0.08f, 0.05f }, new[] { 0f, 0.03f, 0.07f, 0.12f, 0.13f }, Clay, 10);
+            Box(k.Clay, new Vector3(0f, 1.97f, 0.66f + 0.12f), new Vector3(0.05f, 0.04f, 0.1f), Clay * 0.9f);
+            Lathe(k.Iron, new Vector3(0f, 1.86f, 0.66f), new[] { 0.15f, 0.16f }, new[] { 0f, 0.02f }, Iron, 10);
+        }
+
+        /// <summary>A bronze lampstand: three lion's feet, a slim stem with rings, an oil dish on top.</summary>
+        static void LampBronze(Kit k)
+        {
+            foreach (float a in new[] { 0f, 120f, 240f })
+                BoxQ(k.Iron, Quaternion.Euler(0f, a, 0f) * new Vector3(0f, 0.08f, 0.13f), new Vector3(0.05f, 0.05f, 0.3f), Quaternion.Euler(-25f, a, 0f), Bronze * 0.9f);
+            Lathe(k.Iron, Vector3.zero, new[] { 0.07f, 0.05f, 0.025f, 0.025f }, new[] { 0.1f, 0.2f, 0.28f, 1.55f }, Bronze, 8);
+            foreach (float y in new[] { 0.6f, 1.05f, 1.45f }) Lathe(k.Iron, Vector3.up * y, new[] { 0.025f, 0.045f, 0.025f }, new[] { 0f, 0.03f, 0.06f }, Bronze * 1.1f, 8);
+            Lathe(k.Iron, Vector3.up * 1.55f, new[] { 0.03f, 0.16f, 0.18f }, new[] { 0f, 0.1f, 0.13f }, Bronze, 12);
+            Disc(k.Flat, Vector3.up * 1.67f, 0.15f, Pitch * 1.6f, 12);
         }
     }
 }

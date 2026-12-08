@@ -1326,6 +1326,46 @@ namespace Gladiator.Arena
 
         static string ThebesDirectorRegion(Vector3 p) => ThebesDirector.Region(p);
 
+        /// <summary>"-ch2spot X Y size [hour]": the editor's view straight down on a spot, one shot (then the same in the game,
+        /// from a little above to the south-east), to look at a place of the map.</summary>
+        IEnumerator SpotRun()
+        {
+            var a = System.Environment.GetCommandLineArgs(); int k = System.Array.IndexOf(a, "-ch2spot");
+            float F(int i, float d) => k >= 0 && k + i < a.Length && float.TryParse(a[k + i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float v) ? v : d;
+            float X = F(1, 745f), Y = F(2, 860f), S = F(3, 40f), hr = F(4, 11f);
+            var E = ThebesEditor.Instance;
+            if (E == null) { Log("FAIL top: no editor"); yield break; }
+            E.Open(); yield return Wait(0.5f);
+            E.HousesTool();
+            E.Cam.transform.position = ThebesGen.Flat(X, Y) + Vector3.up * 700f; E.Cam.orthographicSize = S;
+            yield return Wait(0.6f); yield return Shot("top_plano");
+            E.PropsTool(); yield return Wait(0.3f); yield return Shot("top_plano_cosas");
+            E.Close(); yield return Wait(0.5f);
+            foreach (var c in FindObjectsByType<PlayerController>(FindObjectsSortMode.None)) c.enabled = false;
+            yield return View("top_juego", ThebesGen.At(X + S * 0.45f, Y + S * 0.6f, S * 0.45f), ThebesGen.At(X, Y, 0f), hr);
+            yield return View("top_juego_noche", ThebesGen.At(X + S * 0.45f, Y + S * 0.6f, S * 0.45f), ThebesGen.At(X, Y, 0f), 21.5f);
+            // at eye height: toward the north and toward the east, by day and by night
+            Vector3 e1 = ThebesGen.At(X + S * 0.35f, Y + S * 0.3f, 1.8f), l1 = ThebesGen.At(X - S * 0.1f, Y - S * 0.5f, 2.4f);
+            Vector3 e2 = ThebesGen.At(X - S * 0.4f, Y, 1.8f), l2 = ThebesGen.At(X + S * 0.8f, Y - S * 0.1f, 2.4f);
+            yield return View("top_ojo1", e1, l1, hr); yield return View("top_ojo2", e2, l2, hr);
+            yield return View("top_ojo1_noche", e1, l1, 21.5f); yield return View("top_ojo2_noche", e2, l2, 21.5f);
+            if (System.Array.IndexOf(a, "-ch2torch") < 0) yield break;
+            // the torches and Atagino's garden, at eye height by day and by night
+            Log($"torches: {ThebesCity.DoorTorches} by the doors, {ThebesCity.RoadPosts.Count} on poles, {ThebesCity.Torches.Count} flames in all; {ThebesLamps.Spots.Count} spots for {ThebesLamps.Pool} lights");
+            var views = new (string n, Vector3 eye, Vector3 at)[]
+            {
+                ("g1_jardin_entrada", ThebesGen.At(1045f, 1031f, 4.5f), ThebesGen.At(1045f, 1060f, 1.5f)),
+                ("g2_jardin_fuente", ThebesGen.At(1022f, 1041f, 4f), ThebesGen.At(1006f, 1054f, 1f)),
+                ("g3_jardin_olivar", ThebesGen.At(994f, 1122f, 4f), ThebesGen.At(1018f, 1088f, 1f)),
+                ("g4_jardin_alto", ThebesGen.At(1000f, 1015f, 50f), ThebesGen.At(1045f, 1080f, 0f)),
+                ("g5_detras_casa", ThebesGen.At(1060f, 1113f, 7f), ThebesGen.At(1046f, 1088f, 1f)),
+                ("g6_puerta_atagino", ThebesGen.At(1045f, 1061.5f, 2.2f), ThebesGen.At(1045f, 1067f, 2f)),
+                ("g7_casa_esquina", ThebesGen.At(1084f, 1043f, 3f), ThebesGen.At(1104f, 1050f, 2f)),
+            };
+            foreach (var v in views) yield return View(v.n, v.eye, v.at, 12f);
+            foreach (var v in views) { yield return View(v.n + "_noche", v.eye, v.at, 21.5f); Log($"{v.n}: {ThebesLamps.Lit} torch lights on"); }
+        }
+
         /// <summary>"-ch2ring": the two new taverns (wine at a counter) and the boxers' pit: a fight lost (the player does
         /// nothing), one won, a bet on two of the pit's men; the pit closed at night.</summary>
         IEnumerator RingRun()
@@ -1448,7 +1488,7 @@ namespace Gladiator.Arena
             bool okp = E.PropCount == p0 + 7 && Mathf.Abs(E.PropAt(E.PropCount - 1).x - 622f) < 0.01f;
             Log((okp ? "" : "FAIL ") + $"edit: trees and things: {E.PropCount - p0} put (5 olives, a cypress, a brazier, a statue; one taken away)");
             // one of each new model, on the open field south of the wall (fences and the hedge three pieces in a row)
-            int ps = E.PropCount;
+            int ps = E.PropCount; Vector3 wallTorch = Vector3.zero, wallLook = Vector3.forward;
             {
                 string[] r1 = { "fountain_big", "fountain_mid", "fountain_small", "well_small", "well_big", "well_roof", "bucket" };
                 float[] x1 = { 594f, 603f, 609f, 614f, 619f, 625f, 629f };
@@ -1464,12 +1504,40 @@ namespace Gladiator.Arena
                 // the two squares, whole
                 E.PutSet("set_plazuela", new Vector2(612f, 534f), 0f);
                 E.PutSet("set_plazuela_fuente", new Vector2(642f, 534f), 0f);
+                // lights round the fountain's square; a wall torch on the first house's front
+                E.AddProp("fountain_small", new Vector2(670f, 512f), 180f);
+                E.AddProp("torch_ground", new Vector2(667.5f, 525f), 0f); E.AddProp("torch_ground", new Vector2(672.5f, 525f), 0f);
+                E.AddProp("lamp_post", new Vector2(665f, 507f), 90f); E.AddProp("lamp_bronze", new Vector2(675f, 507f), 0f);
+            }
+            {
+                var h = E.HouseAt(0); var q = Quaternion.Euler(0f, h.yaw, 0f);
+                Vector3 fw = ThebesGen.Flat(h.x, h.y) + q * new Vector3(1f, 0f, h.d * 0.5f + 0.8f);
+                bool snapped = E.WallSnap(new Vector2(ThebesGen.PX(fw.x), ThebesGen.PY(fw.z)), out var wat, out float wyaw);
+                Vector3 onWall = ThebesGen.Flat(wat.x, wat.y), front = ThebesGen.Flat(h.x, h.y) + q * new Vector3(1f, 0f, h.d * 0.5f);
+                bool okw = snapped && Mathf.Abs(Mathf.DeltaAngle(wyaw, h.yaw)) < 1f && (onWall - front).magnitude < 0.2f;
+                Log((okw ? "" : "FAIL ") + $"edit: a wall torch by a house's front: on its wall={snapped}, looking {wyaw:0} (the house {h.yaw:0}), {(onWall - front).magnitude:0.00} m from the wall");
+                E.AddProp("torch_wall", wat, wyaw);
+                wallTorch = onWall + Vector3.up * ThebesGen.HeightAt(onWall.x, onWall.z); wallLook = q * Vector3.forward;
+            }
+            // painted floors: flagstones from the south to the fountain, cobbles round it, beaten earth to the other square; a spot erased
+            int s0 = E.StrokeCount;
+            {
+                E.PaintStroke("lajas", 1.25f, new[] { new Vector2(670f, 533f), new Vector2(670f, 515.5f) });
+                var ring = new List<Vector2>(); for (int a = 0; a <= 24; a++) { float r = a / 24f * Mathf.PI * 2f; ring.Add(new Vector2(670f + Mathf.Sin(r) * 2.7f, 512f - Mathf.Cos(r) * 2.7f)); }
+                E.PaintStroke("empedrado", 0.9f, ring);
+                E.PaintStroke("tierra", 1f, new[] { new Vector2(667f, 512f), new Vector2(660f, 513f), new Vector2(652f, 512f) });
+                E.PaintStroke("borrar", 0.8f, new[] { new Vector2(656f, 512.5f) });
+                Log((E.StrokeCount == s0 + 4 ? "" : "FAIL ") + $"edit: floors painted: {E.StrokeCount - s0} strokes (expected 4)");
+            }
+            {
             }
             int nShow = E.PropCount - ps;
             Look(612f, 498f, 22f); E.PropsTool();
             yield return Wait(0.5f); yield return Shot("edit_02d_modelos");
             Look(627f, 534f, 22f); E.PropsTool();
             yield return Wait(0.5f); yield return Shot("edit_02e_plazas");
+            Look(664f, 520f, 18f); E.PaintTool();
+            yield return Wait(0.5f); yield return Shot("edit_02f_pisos_pincel");
             Look(615f, 476f, 25f); E.PropsTool();
             yield return Wait(0.5f); yield return Shot("edit_02c_arboles");
             var before = ThebesDirector.Instance;
@@ -1490,6 +1558,16 @@ namespace Gladiator.Arena
                 Log((okp2 ? "" : "FAIL ") + $"edit: trees and things from the map: {(pr != null ? pr.Count : 0)} (expected {p0 + 7 + nShow})");
                 Log((okh2 ? "" : "FAIL ") + $"edit: houses from the map: {(fx != null ? fx.Count : 0)} fixed, {ThebesCity.Placed.Count} raised, the first where it was moved={moved}; {ground} homes to walk into (expected {homes0})");
             }
+            {
+                var fl = ThebesMapFile.Strokes;
+                var cells = ThebesCity.RasterFloors(fl);
+                long Key(float X, float Y) => ((long)Mathf.FloorToInt(X / ThebesCity.FloorCell) << 32) | (uint)Mathf.FloorToInt(Y / ThebesCity.FloorCell);
+                cells.TryGetValue(Key(670.1f, 528.1f), out byte kLaja); cells.TryGetValue(Key(662.1f, 512.8f), out byte kTierra);
+                bool erased = !cells.ContainsKey(Key(656.1f, 512.6f));
+                int lit = 0; foreach (var p in ThebesMapFile.Props) if (ThebesProps.Lit(p.kind, out _, out _, out _, out _)) lit++;
+                bool okf = fl != null && fl.Count == E.StrokeCount && cells.Count > 500 && kLaja == 1 && kTierra == 3 && erased && GameObject.Find("PaintedFloors") != null && lit >= 5;
+                Log((okf ? "" : "FAIL ") + $"edit: floors from the map: {(fl != null ? fl.Count : 0)} strokes, {cells.Count} cells; flagstones on the way in={kLaja == 1}, earth to the olive={kTierra == 3}, the spot erased={erased}; {lit} torches and lamps");
+            }
             Log((ok2 ? "" : "FAIL ") + $"edit: applied, Thebes again from the file: from file={ThebesMapFile.FromFile}, {ThebesGen.Roads.Length} roads, {id} {(nl != null ? (nl.Paved ? "paved rank " + nl.Rank : "dirt") : "missing")}; editor open again={ThebesEditor.IsOpen}; {ThebesCity.Houses} houses");
             if (E != null && E.Cam != null)
             {
@@ -1508,6 +1586,11 @@ namespace Gladiator.Arena
                 yield return View("edit_12_plazuela", ThebesGen.At(612f, 515f, 13f), ThebesGen.At(612f, 536f, 0f), 11f);
                 yield return View("edit_13_plazuela_cerca", ThebesGen.At(622f, 544f, 2.2f), ThebesGen.At(610f, 532f, 1.2f), 11f);
                 yield return View("edit_14_plazuela_fuente", ThebesGen.At(642f, 515f, 13f), ThebesGen.At(642f, 536f, 0f), 11f);
+                yield return View("edit_15_pisos", ThebesGen.At(682f, 538f, 9f), ThebesGen.At(667f, 514f, 0f), 11f);
+                yield return View("edit_16_pisos_cerca", ThebesGen.At(673f, 532f, 2f), ThebesGen.At(669f, 517f, 0.2f), 11f);
+                yield return View("edit_17_luces_noche", ThebesGen.At(682f, 538f, 6f), ThebesGen.At(669f, 514f, 1f), 21.5f);
+                yield return View("edit_18_antorcha_pared", wallTorch + wallLook * 5f + Vector3.up * 2.4f + Vector3.Cross(Vector3.up, wallLook) * 2f, wallTorch + Vector3.up * 2f, 21.5f);
+                yield return View("edit_19_faroles_noche", ThebesGen.At(670f, 499f, 2.5f), ThebesGen.At(670f, 508f, 1.2f), 21.5f);
             }
             if (System.IO.File.Exists(ThebesMapFile.FilePath)) System.IO.File.Delete(ThebesMapFile.FilePath);
             ThebesMapFile.PathOverride = null;
@@ -1542,6 +1625,7 @@ namespace Gladiator.Arena
             if (Arg("-ch2fix")) { yield return FixShots(); Log("DONE"); Application.Quit(0); yield break; }
             if (Arg("-ch2edit")) { yield return EditRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (Arg("-ch2ring")) { yield return RingRun(); Log("DONE"); Application.Quit(0); yield break; }
+            if (Arg("-ch2spot")) { yield return SpotRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (Arg("-ch2map")) { ThebesMap.Force = true; yield return Wait(1.5f); yield return Shot("mapa"); ThebesMap.Force = false; yield return Wait(0.5f); Log("DONE"); Application.Quit(0); yield break; }
             var M = ThebesCity.Marks;
             // the pictures, by day
