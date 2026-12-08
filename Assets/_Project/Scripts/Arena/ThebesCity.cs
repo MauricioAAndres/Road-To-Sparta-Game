@@ -60,7 +60,7 @@ namespace Gladiator.Arena
         public static void Build(Transform parent)
         {
             float t0 = Time.realtimeSinceStartup;
-            Marks.Clear(); Faces.Clear(); Lights.Clear(); chunks.Clear(); ClearTorches();
+            Marks.Clear(); Faces.Clear(); Climbs.Clear(); Lights.Clear(); chunks.Clear(); ClearTorches();
             Gates.Clear();
             Houses = 0; Towers = 0; SteepRise = 0f; SteepList.Clear();
             rng = new System.Random(1702);
@@ -499,14 +499,14 @@ namespace Gladiator.Arena
 
         // ------------------------------------------------------------------ walls
         /// <summary>A stretch of wall from a to b (plan): its body, its walk, merlons on both faces. Returns the top at its ends.</summary>
-        static void WallRun(Vector2 a, Vector2 b, float thick, float tall, float piece = 12f, bool walkCols = false)
+        static void WallRun(Vector2 a, Vector2 b, float thick, float tall, float piece = 12f, bool walkCols = false, bool stairGap = false)
         {
             float len = Vector2.Distance(a, b);
             int n = Mathf.Max(1, Mathf.CeilToInt(len / piece));
             for (int i = 0; i < n; i++)
             {
                 Vector2 p = Vector2.Lerp(a, b, i / (float)n), r = Vector2.Lerp(a, b, (i + 1) / (float)n);
-                WallPiece(p, r, thick, tall, walkCols);
+                WallPiece(p, r, thick, tall, walkCols, stairGap);
             }
         }
 
@@ -517,7 +517,7 @@ namespace Gladiator.Arena
             return Mathf.Max(s / c, G(X, Y)) + tall;
         }
 
-        static void WallPiece(Vector2 a, Vector2 b, float thick, float tall, bool walkCols)
+        static void WallPiece(Vector2 a, Vector2 b, float thick, float tall, bool walkCols, bool stairGap)
         {
             Vector2 d = b - a; float len = d.magnitude; if (len < 0.1f) return;
             Vector3 wa = W(a.x, 0f, a.y), wb = W(b.x, 0f, b.y), dir = (wb - wa).normalized;
@@ -533,13 +533,16 @@ namespace Gladiator.Arena
             Vector3 side = Vector3.Cross(Vector3.up, dir);
             foreach (float s in new[] { -1f, 1f })
             {
-                for (float u = 1f; u < len - 0.4f; u += 2.2f)
+                // the parapet: a low wall of a metre along the walk, a merlon standing on it every other stretch
+                for (float u0 = 0f; u0 < len - 0.05f; u0 += 2.2f)
                 {
-                    Vector3 p = wa + dir * u + side * s * (thick * 0.5f - 0.25f);
-                    if (walkCols && s > 0f && Mathf.Abs(ThebesGen.PX(p.x) - ThebesGen.StairTopX) < 3.2f) continue; // where the steps come up
-                    float t = Mathf.Lerp(ta, tb, u / len);
-                    p.y = t + 0.65f;
-                    BoxP(k.Stone, p, new Vector3(0.5f, 1.3f, 1.1f), q, J(WallStone * 1.03f, 0.05f));
+                    float u1 = Mathf.Min(len, u0 + 2.2f), uc = (u0 + u1) * 0.5f;
+                    Vector3 p = wa + dir * uc + side * s * (thick * 0.5f - 0.25f);
+                    if (stairGap && s > 0f && Mathf.Abs(ThebesGen.PX(p.x) - ThebesGen.StairTopX) < 3.2f) continue; // where the steps come up
+                    float t = Mathf.Lerp(ta, tb, uc / len);
+                    p.y = t + 0.5f;
+                    BoxP(k.Stone, p, new Vector3(0.5f, 1f, u1 - u0 + 0.04f), q, J(WallStone * 1.01f, 0.03f));
+                    if (u1 - u0 > 1.3f) { p.y = t + 1.4f; BoxP(k.Stone, p, new Vector3(0.52f, 0.8f, 1.1f), q, J(WallStone * 1.04f, 0.05f)); }
                 }
                 if (!walkCols) continue;
                 // the parapets one cannot step over (the walk itself is open)
@@ -561,7 +564,8 @@ namespace Gladiator.Arena
                 for (int i = -1; i <= 1; i++)
                 {
                     Vector3 o = q * (Quaternion.Euler(0f, s * 90f, 0f) * new Vector3(i * size * 0.36f, 0f, size * 0.5f + 0.25f));
-                    Box(k.Stone, W(X, top + 1.25f, Y) + o, new Vector3(1.2f, 1.3f, 0.6f), yaw + s * 90f, J(WallStone, 0.05f));
+                    Box(k.Stone, W(X, top + 2f, Y) + o, new Vector3(1.2f, 0.8f, 0.6f), yaw + s * 90f, J(WallStone, 0.05f));
+                    if (i == 0) Box(k.Stone, W(X, top + 1.1f, Y) + q * (Quaternion.Euler(0f, s * 90f, 0f) * new Vector3(0f, 0f, size * 0.5f + 0.25f)), new Vector3(size + 1.1f, 1f, 0.6f), yaw + s * 90f, J(WallStone * 1.01f, 0.03f));
                     Vector3 slit = q * (Quaternion.Euler(0f, s * 90f, 0f) * new Vector3(0f, 0f, size * 0.5f + 0.03f));
                     Box(k.Dark, W(X, top - 4f - (i + 1) * 3.5f, Y) + slit, new Vector3(0.3f, 1.2f, 0.06f), yaw + s * 90f, Hole);
                 }
@@ -580,10 +584,10 @@ namespace Gladiator.Arena
             float x = ThebesGen.BoeotiaX0;
             foreach (var cut in cuts)
             {
-                if (cut.x > x) WallRun(new Vector2(x, Yw), new Vector2(cut.x, Yw), thick, ThebesGen.BoeotiaTop, 8f, true);
+                if (cut.x > x) WallRun(new Vector2(x, Yw), new Vector2(cut.x, Yw), thick, ThebesGen.BoeotiaTop, 8f, true, true);
                 x = Mathf.Max(x, cut.y);
             }
-            WallRun(new Vector2(x, Yw), new Vector2(ThebesGen.BoeotiaX1, Yw), thick, ThebesGen.BoeotiaTop, 8f, true);
+            WallRun(new Vector2(x, Yw), new Vector2(ThebesGen.BoeotiaX1, Yw), thick, ThebesGen.BoeotiaTop, 8f, true, true);
             // the inner parapet stays open where the steps come up
             foreach (var (c, s) in walkParapets)
             {
@@ -817,38 +821,55 @@ namespace Gladiator.Arena
         {
             var poly = ThebesGen.CityWall;
             float thick = 4.2f, tall = 10f;
-            for (int i = 0; i < poly.Length; i++)
+            int n = poly.Length;
+            // the towers: at every corner, and along each side every hundred metres or so (not by a gate); one goes into
+            // them and up to the wall's walk
+            var towers = new List<(Vector2 at, float size, float yaw, float extra, List<Vector2> ways)>();
+            for (int i = 0; i < n; i++)
             {
-                Vector2 a = poly[i], b = poly[(i + 1) % poly.Length];
-                // the gates on this side: cut out of the run
-                var cuts = new List<(float t0, float t1, ThebesGen.Gate g)>();
+                Vector2 a = poly[i], b = poly[(i + 1) % n];
+                towers.Add((a, 9f, 0f, 4f, new List<Vector2>()));
+                int m = Mathf.FloorToInt(Vector2.Distance(a, b) / 100f);
+                for (int s = 1; s <= m; s++)
+                {
+                    Vector2 p = Vector2.Lerp(a, b, s / (float)(m + 1));
+                    bool nearGate = false; foreach (var g in ThebesGen.Gates) if (Vector2.Distance(g.At, p) < 22f) nearGate = true;
+                    if (!nearGate) towers.Add((p, 8f, Mathf.Atan2(b.x - a.x, -(b.y - a.y)) * Mathf.Rad2Deg, 3.5f, new List<Vector2>()));
+                }
+            }
+            for (int i = 0; i < n; i++)
+            {
+                Vector2 a = poly[i], b = poly[(i + 1) % n], dir = (b - a).normalized;
                 float len = Vector2.Distance(a, b);
+                // the gates and the towers on this side: cut out of the run (the run stops at a tower's face)
+                var cuts = new List<(float t0, float t1, ThebesGen.Gate g)>();
                 foreach (var g in ThebesGen.Gates)
                 {
                     float d = ThebesGen.DistTo(new[] { a, b }, g.At.x, g.At.y, out float along);
                     if (d > 3f) continue;
-                    float half = g.Width * 0.5f + (g.Postern ? 0f : 5f);
+                    float half = g.Width * 0.5f + (g.Postern ? 0f : 8.9f);
                     cuts.Add(((along - half) / len, (along + half) / len, g));
+                }
+                foreach (var tw in towers)
+                {
+                    float d = ThebesGen.DistTo(new[] { a, b }, tw.at.x, tw.at.y, out float along);
+                    if (d > 1f) continue;
+                    float exit = TowerExit(tw.size, tw.yaw, dir) - 0.3f;
+                    cuts.Add(((along - exit) / len, (along + exit) / len, null));
+                    if (along - exit > 0.5f) tw.ways.Add(-dir);
+                    if (along + exit < len - 0.5f) tw.ways.Add(dir);
                 }
                 cuts.Sort((p, q) => p.t0.CompareTo(q.t0));
                 float t = 0f;
                 foreach (var c in cuts)
                 {
-                    if (c.t0 > t) WallRun(Vector2.Lerp(a, b, t), Vector2.Lerp(a, b, c.t0), thick, tall, 14f);
-                    t = c.t1;
-                    GateHouse(c.g, (b - a).normalized, thick, tall);
+                    if (c.t0 > t) WallRun(Vector2.Lerp(a, b, t), Vector2.Lerp(a, b, c.t0), thick, tall, 14f, true);
+                    t = Mathf.Max(t, c.t1);
+                    if (c.g != null) GateHouse(c.g, dir, thick, tall);
                 }
-                WallRun(Vector2.Lerp(a, b, t), b, thick, tall, 14f);
-                // towers: at the corner, and along the side every hundred metres or so
-                Tower(a.x, a.y, 9f, tall + 4f);
-                int n = Mathf.FloorToInt(len / 100f);
-                for (int s = 1; s <= n; s++)
-                {
-                    Vector2 p = Vector2.Lerp(a, b, s / (float)(n + 1));
-                    bool nearGate = false; foreach (var g in ThebesGen.Gates) if (Vector2.Distance(g.At, p) < 22f) nearGate = true;
-                    if (!nearGate) Tower(p.x, p.y, 8f, tall + 3.5f, Mathf.Atan2(b.x - a.x, -(b.y - a.y)) * Mathf.Rad2Deg);
-                }
+                if (t < 1f) WallRun(Vector2.Lerp(a, b, t), b, thick, tall, 14f, true);
             }
+            foreach (var tw in towers) WalkTower(tw.at.x, tw.at.y, tw.size, tw.yaw, tall, tw.extra, tw.ways, false);
         }
 
         static void GateHouse(ThebesGen.Gate g, Vector2 along, float thick, float tall)
@@ -876,12 +897,21 @@ namespace Gladiator.Arena
             foreach (float s in new[] { -1f, 1f })
             {
                 Vector3 tp = mid + dir * s * (g.Width * 0.5f + 4.6f);
-                Tower(ThebesGen.PX(tp.x), ThebesGen.PY(tp.z), 9.2f, tall + 5f, yaw, s > 0f && !g.Postern);
+                WalkTower(ThebesGen.PX(tp.x), ThebesGen.PY(tp.z), 9.2f, yaw, tall, 5f, new List<Vector2> { along, -along }, s > 0f && !g.Postern);
             }
             float arch = gy + 6.5f;
             Vector3 lm = mid; lm.y = (arch + top) * 0.5f;
             Solid(k.Stone, lm, new Vector3(thick + 0.6f, top - arch, g.Width + 0.4f), yaw, J(WallStone));
             Box(k.Stone, mid + Vector3.up * (arch + 0.3f) + inward * (thick * 0.5f + 0.1f), new Vector3(0.4f, 0.6f, g.Width + 1.2f), yaw, J(Marble));
+            // over the arch the walk goes on from one tower to the other: parapets with their merlons either side
+            foreach (float s in new[] { -1f, 1f })
+            {
+                Vector3 pc = mid + inward * s * ((thick + 0.6f) * 0.5f - 0.25f);
+                Col(pc + Vector3.up * (top + 0.8f), new Vector3(0.5f, 1.6f, g.Width + 0.4f), yaw);
+                Box(k.Stone, pc + Vector3.up * (top + 0.5f), new Vector3(0.5f, 1f, g.Width + 0.4f), yaw, J(WallStone * 1.01f, 0.03f));
+                for (float u = -g.Width * 0.5f + 0.6f; u < g.Width * 0.5f; u += 2.2f)
+                    Box(k.Stone, pc + dir * u + Vector3.up * (top + 1.4f), new Vector3(0.52f, 0.8f, 1.1f), yaw, J(WallStone * 1.04f, 0.05f));
+            }
             // the leaves, each on its hinge (they swing open inwards by day once the city has its carts going), the bar across
             var rig = new GateRig { Id = g.Id, Col = Col(mid + Vector3.up * (gy + 3.2f), new Vector3(0.6f, 6.4f, g.Width), yaw) };
             var wood = PS2Materials.Get("gate_leaf", PS2Textures.Wood, Door);

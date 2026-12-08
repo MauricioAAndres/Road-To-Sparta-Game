@@ -1329,6 +1329,64 @@ namespace Gladiator.Arena
         /// <summary>"-ch2free": the city metre by metre, written to free_grid.txt beside the exe, for laying out squares and yards
         /// in what is left: ' ' outside the walls (or within 4 m of them), 'L' a lot kept for a building, '#' something stands
         /// there (anything solid that does not move), '.' open ground. The first line: X0 Y0 width height.</summary>
+        /// <summary>"-ch2climb": up the city wall's towers, walking: in by the door at the foot, up the stairs to the walk's
+        /// floor, out onto the wall and along it, back and on up to the top (a tower along a side, a corner one, a gate's).</summary>
+        IEnumerator ClimbRun()
+        {
+            var cs = ThebesCity.Climbs;
+            Log($"climb: {cs.Count} towers one goes up");
+            if (cs.Count == 0) { Log("FAIL climb: no towers"); yield break; }
+            foreach (var c in FindObjectsByType<PlayerController>(FindObjectsSortMode.None)) c.enabled = false;
+            D.DebugFact("rope"); D.DebugFact("tavern"); // (the mission done: the watch does not send him back)
+            Thebes.Hour = 11f; DayNightCycle.ForcedHour = 11f;
+            // the doors at the foot: is anything (a house) in the way before them?
+            { var hits = new Collider[8]; var shut = new List<string>(); foreach (var c in cs) { int nh = Physics.OverlapBoxNonAlloc(c.Out + Vector3.up * 1.2f, new Vector3(0.6f, 0.8f, 0.6f), hits, Quaternion.identity, ~0, QueryTriggerInteraction.Ignore); int solid = 0; for (int h = 0; h < nh; h++) if (hits[h].attachedRigidbody == null && !(hits[h] is CharacterController) && !(hits[h] is TerrainCollider) && !(hits[h] is MeshCollider)) solid++; if (solid > 0) shut.Add($"({ThebesGen.PX(c.Out.x):0},{ThebesGen.PY(c.Out.z):0})"); }
+              Log((shut.Count == 0 ? "" : "FAIL ") + $"climb: {cs.Count - shut.Count} of {cs.Count} doors clear; in the way: {string.Join(" ", shut)}"); }
+            // which: the one nearest the start along a side (two ways out), a corner, the first of a gate's (the ones with a brazier aside)
+            var picks = new List<(string n, ThebesCity.Climb c)>();
+            ThebesCity.Climb Near(System.Predicate<ThebesCity.Climb> ok) { ThebesCity.Climb best = null; float bd = 1e9f; foreach (var c in cs) { if (!ok(c)) continue; float d = (c.Out - Thebes.StartPos).magnitude; if (d < bd) { bd = d; best = c; } } return best; }
+            var side = Near(c => c.Ways.Count == 2 && Mathf.Abs(Vector3.Dot((c.Ways[0].wall - c.Ways[0].door).normalized, (c.Ways[1].wall - c.Ways[1].door).normalized) + 1f) < 0.05f);
+            if (side != null) picks.Add(("lado", side));
+            var corner = Near(c => c.Ways.Count == 2 && c != side && Mathf.Abs(Vector3.Dot((c.Ways[0].wall - c.Ways[0].door).normalized, (c.Ways[1].wall - c.Ways[1].door).normalized) + 1f) > 0.1f);
+            if (corner != null) picks.Add(("esquina", corner));
+            int k = 0, ok2 = 0;
+            foreach (var (n, c) in picks)
+            {
+                k++;
+                for (int tries = 0; tries < 45 && (pl.transform.position - c.Out).magnitude > 2f; tries++) { ThebesDirector.Put(pl, c.Out); yield return Wait(1f); } // (the cart that brings him may hold him a while)
+                yield return Wait(1f);
+                Vector3 o = c.Out, inn = c.Up[0];
+                yield return View($"c{k}a_{n}_puerta", o + (o - inn).normalized * 9f + Vector3.up * 2.5f + Vector3.Cross(Vector3.up, (o - inn).normalized) * 4f, inn + Vector3.up * 4f, 11f);
+                bool good = true; string trail = "";
+                Log($"climb {n}: foot {c.Foot:0.00}, walk {c.Walk:0.00}, top {c.TopY:0.00}, {c.Flights} flights; out at {c.Out}, the player at {pl.transform.position}");
+                foreach (var p in c.Up) { yield return Walk(p, 8f, 0.45f); good &= walked; var pp = pl.transform.position; trail += $" [{pp.y:0.0}/{p.y:0.0}{(walked ? "" : " stuck " + new Vector2(pp.x - p.x, pp.z - p.z).magnitude.ToString("0.0"))}]"; }
+                yield return Walk(c.Floor, 5f, 0.6f);
+                float onFloor = pl.transform.position.y;
+                Log((good && Mathf.Abs(onFloor - c.Walk) < 0.5f ? "" : "FAIL ") + $"climb {n}: up the stairs={good}, heights over the door{trail}; on the walk's floor at {onFloor:0.00} (the walk {c.Walk:0.00})");
+                { Vector3 wd = c.Ways[0].door; Vector3 back = c.Floor + (c.Floor - wd).normalized * 0.8f; back.y = c.Walk + 1.7f; yield return View($"c{k}b_{n}_piso_adarve", back, wd + Vector3.up * 0.9f, 11f); }
+                { Vector3 e = c.Ways[0].door + (c.Floor - c.Ways[0].door) * 0.3f; e.y = c.Walk + 2.3f; Vector3 lk = c.Up[c.Up.Count - 4]; yield return View($"c{k}b2_{n}_escalera_abajo", e, lk, 11f); }
+                // out onto the wall, along it a way, back
+                var w = c.Ways[0];
+                yield return Walk(w.door, 4f, 0.4f); yield return Walk(w.wall, 4f, 0.5f);
+                Vector3 along = (w.wall - c.Floor); along.y = 0f; along.Normalize();
+                yield return Walk(w.wall + along * 16f, 8f, 0.8f);
+                Vector3 at = pl.transform.position;
+                bool onWall = Mathf.Abs(at.y - c.Walk) < 1.2f && walked;
+                Log((onWall ? "" : "FAIL ") + $"climb {n}: out on the wall={walked}, {16f:0} m along it at {at.y:0.00} (the walk {c.Walk:0.00})");
+                cam.SnapToTarget(); yield return Wait(0.6f);
+                yield return View($"c{k}c_{n}_adarve", at - along * 6f + Vector3.up * 3.2f, at + along * 10f + Vector3.up * 0.5f, 11f);
+                yield return Walk(w.wall, 8f, 0.6f); yield return Walk(w.door, 4f, 0.4f); yield return Walk(c.Floor, 4f, 0.6f);
+                // up to the top
+                bool top = c.ToTop.Count > 0;
+                foreach (var p in c.ToTop) { yield return Walk(p, 6f, 0.45f); top &= walked; }
+                float ty = pl.transform.position.y;
+                Log((top && Mathf.Abs(ty - c.TopY) < 0.5f ? "" : "FAIL ") + $"climb {n}: up to the top={top} at {ty:0.00} (the top {c.TopY:0.00})");
+                yield return View($"c{k}d_{n}_arriba", c.Top + Vector3.up * 1.7f - along * 2f, c.Top + along * 30f - Vector3.up * 4f, 11f);
+                if (good && onWall && top) ok2++;
+            }
+            Log($"climb: {ok2} of {picks.Count} towers gone up all the way");
+        }
+
         IEnumerator FreeRun()
         {
             yield return Wait(1f);
@@ -1674,6 +1732,7 @@ namespace Gladiator.Arena
             if (Arg("-ch2edit")) { yield return EditRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (Arg("-ch2ring")) { yield return RingRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (Arg("-ch2spot")) { yield return SpotRun(); Log("DONE"); Application.Quit(0); yield break; }
+            if (Arg("-ch2climb")) { yield return ClimbRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (Arg("-ch2free")) { yield return FreeRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (Arg("-ch2map")) { ThebesMap.Force = true; yield return Wait(1.5f); yield return Shot("mapa"); ThebesMap.Force = false; yield return Wait(0.5f); Log("DONE"); Application.Quit(0); yield break; }
             var M = ThebesCity.Marks;
