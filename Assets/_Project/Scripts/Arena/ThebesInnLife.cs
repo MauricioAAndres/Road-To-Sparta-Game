@@ -102,6 +102,7 @@ namespace Gladiator.Arena
             {
                 ("inn_parra", "LA TABERNA DE LA PARRA", "Filon, el tabernero", 9101, new[] { 0, 3, 5, 8, 11 }),
                 ("inn_tuerto", "LA TABERNA DEL TUERTO", "Polidoro el Tuerto", 9202, new[] { 0, 2, 3 }),
+                ("inn_lechuza", "LA TABERNA DE LA LECHUZA", "Eufranor, el tabernero", 9404, new[] { 0, 3, 6, 9, 12, 14, 16 }),
             };
             string[] drinkers = { "Alfarero", "Arriero", "Ciudadano", "Mercader", "Pescador", "Curtidor", "Ciudadana", "Esclavo" };
             int n = 0;
@@ -124,6 +125,8 @@ namespace Gladiator.Arena
                 }
                 inns.Add(inn);
             }
+            // the masons at the temple being built in the agora
+            foreach (var (mark, who, seed) in new[] { ("work0", "Cantero", 9601), ("work1", "Albañil", 9602), ("work2", "Cantero", 9603) }) Folk(who, seed, mark);
             // the pit: Lisandro at his table, the four who fight there, the crowd (some on the benches, some at the fence)
             if (M.TryGetValue("ring_boss", out var bp))
             {
@@ -226,7 +229,9 @@ namespace Gladiator.Arena
         void Counter(Inn inn)
         {
             var m = ChoiceMenu.Ensure();
-            string hello = inn.Id == "inn_tuerto" ? "Aqui no se pregunta de donde viene nadie. ¿Que va a ser?" : "Bienvenido a la Parra, forastero. El vino de Beocia es el mejor de Grecia.";
+            string hello = inn.Id == "inn_tuerto" ? "Aqui no se pregunta de donde viene nadie. ¿Que va a ser?"
+                : inn.Id == "inn_lechuza" ? "Bienvenido a la Lechuza. Arriba se bebe recostado, como los señores; aqui abajo, como se pueda."
+                : "Bienvenido a la Parra, forastero. El vino de Beocia es el mejor de Grecia.";
             m.Open(inn.Name, new List<ChoiceMenu.Option>
             {
                 new ChoiceMenu.Option { Label = "VINO AGUADO  (2 DRACMAS)", Blurb = "Recuperas un poco de fuerzas.", Enabled = Purse >= 2, OnChoose = () => Order(inn, 2, 0.25f, "BEBES UN VASO DE VINO AGUADO") },

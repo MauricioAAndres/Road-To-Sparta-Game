@@ -75,7 +75,7 @@ namespace Gladiator.Arena
                 Guards.Add(new Guard { F = f, Id = mark, Persian = persian, Post = at, Face = face, Sentry = true });
                 n++;
             }
-            foreach (var s in new[] { "g_boeotia0", "g_boeotia1", "g_proitide0", "g_proitide1", "g_neita0", "g_neita1", "g_homoloide0", "g_homoloide1", "g_electra_in0", "g_cadmea0", "g_cadmea1", "g_barracks0", "g_barracks1", "g_jail0" }) Sentry(s, false);
+            foreach (var s in new[] { "g_boeotia0", "g_boeotia1", "g_proitide0", "g_proitide1", "g_neita0", "g_neita1", "g_homoloide0", "g_homoloide1", "g_electra_in0", "g_cadmea0", "g_cadmea1", "g_barracks0", "g_barracks1", "g_jail0", "g_agora0", "g_agora1" }) Sentry(s, false);
             foreach (var s in new[] { "post1_0", "post1_1", "post2_0", "post2_1", "g_pcamp0", "g_pcamp1", "g_pcamp2", "g_pcamp3", "g_palace0", "g_palace1" }) Sentry(s, true, s.StartsWith("g_palace") ? "Inmortal" : null);
             // the patrols: (who, men, speed, the road, how far along it they start)
             Patrol("pa_north", false, 3, 1f, 0f, Path(700, 96, 704, 200, 692, 320, 712, 420, 734, 500, 745, 532));

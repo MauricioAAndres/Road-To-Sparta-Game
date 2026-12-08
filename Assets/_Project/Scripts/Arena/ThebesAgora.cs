@@ -27,68 +27,115 @@ namespace Gladiator.Arena
         {
             var lot = ThebesGen.LotOf("agora");
             Pave(lot.C.x - lot.Half.x, lot.C.y - lot.Half.y, lot.C.x + lot.Half.x, lot.C.y + lot.Half.y, new Color(0.8f, 0.76f, 0.68f), 0.12f);
-            Stoa(lot.C.x, lot.C.y - lot.Half.y + 6f, 180f, 150f, 9f);  // the north side, looking south
-            Stoa(lot.C.x - lot.Half.x + 6f, lot.C.y + 10f, 90f, 90f, 9f); // the west side, looking east
-            float X = lot.C.x, Y = lot.C.y, y = G(X, Y);
-            // Athena in the middle, where the two open ways cross
-            Pedestal(X, Y, 3.2f, 2.2f);
-            Model("statue_athena", X, Y, 4.2f, 180f, null, y + 2.45f);
-
-            // the stalls, in rows facing each other across their aisle (the backs to the open ways)
+            float X = lot.C.x, Y = lot.C.y;
             AgoraStalls = 0;
-            Trade[] nw1 = { Trade.Potter, Trade.Potter, Trade.Oil, Trade.Potter, Trade.Oil, Trade.Potter, Trade.Oil, Trade.Potter, Trade.Oil };
-            Trade[] nw2 = { Trade.Cloth, Trade.Smith, Trade.Cloth, Trade.Potter, Trade.Smith, Trade.Cloth, Trade.Potter, Trade.Smith, Trade.Cloth };
-            Trade[] sw1 = { Trade.Fish, Trade.Greens, Trade.Fish, Trade.Greens, Trade.Fish, Trade.Greens, Trade.Greens, Trade.Fish, Trade.Greens };
-            Trade[] sw2 = { Trade.Bread, Trade.Greens, Trade.Bread, Trade.Greens, Trade.Bread };
-            Trade[] se1 = { Trade.Bread, Trade.Cloth, Trade.Fish, Trade.Cloth, Trade.Bread };
-            Row(656f, 760f, 180f, nw1);
-            Row(656f, 785f, 0f, nw2);
-            Row(656f, 828f, 180f, sw1);
-            Row(656f, 851f, 0f, sw2);
-            Row(758f, 828f, 180f, se1);
-            Trade[] ne1 = { Trade.Smith, Trade.Potter, Trade.Oil, Trade.Cloth, Trade.Smith };
-            Row(758f, 785f, 0f, ne1);
-            // an island of stalls in the south, between the carts' two ways out (to the Cadmea, to the Electra gate), facing the south stoa
-            Row(728f, 845f, 180f, new[] { Trade.Fish, Trade.Greens, Trade.Bread, Trade.Oil });
-            // a row along the east side, looking west
-            RowN(822f, 826f, 270f, new[] { Trade.Greens, Trade.Potter, Trade.Fish, Trade.Cloth, Trade.Bread });
-            // goods stacked at the rows' ends
-            foreach (var (gx, gy) in new[] { (660f, 792f), (670f, 822f), (700f, 822f), (760f, 822f), (780f, 822f), (792f, 790f) }) Heap(gx, gy);
 
-            // the north-east: the bema one speaks from, the temple of Zeus Agoraios and its altar, Apollo Ismenios and the hoplite of the city's dead
+            // the two stoas, each cut in two where a street comes in (the north one from the main street, the west one from
+            // the west road): the ways in through them, a torch on each side of the gap
+            Stoa(691.5f, 741f, 180f, 73f, 9f); Stoa(771.5f, 741f, 180f, 67f, 9f);
+            Stoa(638f, 789f, 90f, 38f, 9f); Stoa(638f, 839f, 90f, 42f, 9f);
+            {
+                float yn = Span(691.5f, 741f, 36.5f, 4.5f, 180f).y + 0.2f, yn2 = Span(771.5f, 741f, 33.5f, 4.5f, 180f).y + 0.2f;
+                WallTorch(k, W(728.32f, yn + 2.6f, 741f), 90f); WallTorch(k, W(737.68f, yn2 + 2.6f, 741f), 270f);
+                float yw = Span(638f, 789f, 19f, 4.5f, 90f).y + 0.2f, yw2 = Span(638f, 839f, 21f, 4.5f, 90f).y + 0.2f;
+                WallTorch(k, W(638f, yw + 2.6f, 808.32f), 180f); WallTorch(k, W(638f, yw2 + 2.6f, 817.68f), 0f);
+            }
+            // B: the north gallery, D: the west one (shops, tables of goods, the stores, a corner to sit)
+            Gallery(691.5f, 741f, 180f, 73f, 9f, 0);
+            Gallery(771.5f, 741f, 180f, 67f, 9f, 5);
+            Gallery(638f, 789f, 90f, 38f, 9f, 2);
+            Gallery(638f, 839f, 90f, 42f, 9f, 7);
+
+            // A: the square in the middle: the fountain on its round floor, benches round it, lamps, plane trees in planters
+            Plaza(X, Y + 1f);
+            // Athena, moved off the carts' cross to look at the square
+            Pedestal(760f, 786f, 3.2f, 2.2f);
+            Model("statue_athena", 760f, 786f, 4.2f, ALook(760f, 786f, X, Y), null, G(760f, 786f) + 2.45f);
+
+            // C: the market in the west, in groups that differ (stalls big and small, the awnings, barrels, a cart, the pen)
+            // row A (facing south) and row B (facing north) across their aisle; row C beyond the walk
+            Stall(656f, 757.5f, 180f, Trade.Potter); Stall(662.6f, 757.5f, 180f, Trade.Potter);
+            Toldo(676f, 757.6f, 180f, Trade.Potter);
+            Stall(690f, 757.5f, 180f, Trade.Oil); Stall(696.6f, 757.5f, 180f, Trade.Oil);
+            SmallStall(706f, 757.8f, 180f, Trade.Greens); SmallStall(711.5f, 757.8f, 180f, Trade.Bread);
+            Stall(658f, 766f, 0f, Trade.Cloth); Stall(664.6f, 766f, 0f, Trade.Smith);
+            Barrels(671.4f, 766.2f, 4);
+            Stall(677.6f, 766f, 0f, Trade.Cloth);
+            Toldo(690.5f, 765.6f, 0f, Trade.Smith);
+            SmallStall(703f, 765.8f, 0f, Trade.Potter);
+            Heap(711f, 766f);
+            SmallStall(655.5f, 777.7f, 180f, Trade.Bread); SmallStall(661f, 777.7f, 180f, Trade.Greens);
+            Stall(668f, 777.5f, 180f, Trade.Bread);
+            Model("supply_cart", 678.5f, 779f, 2.2f, 75f);
+            Toldo(692f, 777.6f, 180f, Trade.Greens);
+            Stall(704f, 777.5f, 180f, Trade.Fish); Stall(710.6f, 777.5f, 180f, Trade.Greens);
+            Pen(686f, 795f);
+            Heap(700f, 793f); Barrels(668f, 793f, 3);
+            AProp("well_roof", 709f, 795f, 30f);
+            // the south-west: row D, the island of awnings (bread, cloth), row E before the council's house
+            Stall(655f, 828f, 180f, Trade.Fish); Stall(661.6f, 828f, 180f, Trade.Greens); Stall(668.2f, 828f, 180f, Trade.Fish);
+            Barrels(674.2f, 827.6f, 3);
+            SmallStall(679.5f, 828.2f, 180f, Trade.Greens); SmallStall(685f, 828.2f, 180f, Trade.Oil);
+            Toldo(661f, 840f, 180f, Trade.Bread); Oven(W(666.4f, G(666.4f, 838.4f) + 0.12f, 838.4f));
+            Toldo(677f, 840f, 0f, Trade.Cloth);
+            SmallStall(656f, 847.8f, 0f, Trade.Potter); Stall(662.6f, 847.5f, 0f, Trade.Oil);
+            Heap(670f, 848f);
+            Stall(677f, 847.5f, 0f, Trade.Smith); SmallStall(684f, 847.8f, 0f, Trade.Fish);
+            // the east, between the square, the fountain house and the tavern
+            Stall(754f, 829f, 180f, Trade.Cloth); Stall(760.6f, 829f, 180f, Trade.Potter);
+            Toldo(772f, 829.1f, 180f, Trade.Oil);
+            SmallStall(782f, 829.2f, 180f, Trade.Greens); SmallStall(787.5f, 829.2f, 180f, Trade.Bread);
+            Stall(754f, 846f, 0f, Trade.Bread); Barrels(760.4f, 846.4f, 4);
+            Stall(766.5f, 846f, 0f, Trade.Fish);
+            SmallStall(776f, 846.3f, 0f, Trade.Cloth); Heap(786f, 846.5f);
+            // lamps at the rows' ends
+            foreach (var (lx, ly) in new[] { (650.5f, 762f), (718.5f, 762f), (650.5f, 781.5f), (718.5f, 781.5f), (650.5f, 836.5f), (688.5f, 836.5f), (749.5f, 833f), (794f, 841.5f) })
+                AProp("lamp_post", lx, ly, 0f);
+
+            // E: the city's corner in the north-east: the bema with seats before it, the open altar in its precinct (where
+            // the temple was), the stelae of the city's decrees, columns with offerings, Apollo Ismenios, the hoplite
             Bema(764f, 762f, 180f);
-            Temple(790f, 775f);
-            Altar(774f, 775f, 270f);
+            foreach (float by in new[] { 769f, 772.6f }) foreach (float bx in new[] { 760.5f, 767.5f })
+                    Solid(k.Stone, W(bx, G(bx, by) + 0.37f, by), new Vector3(2.6f, 0.5f, 0.7f), 0f, J(Marble * 0.95f));
+            Votive(756.2f, 762f, 0); Votive(771.8f, 762f, 1);
+            AProp("torch_ground", 756.2f, 757.6f, 0f); AProp("torch_ground", 771.8f, 757.6f, 0f);
+            Sanctuary(792f, 774f);
+            for (int i = 0; i < 6; i++) Stele(778f + i * 4f, 755f, 180f, 1.7f + (i % 3) * 0.25f);
+            GuardPost(817f, 741f);
             Pedestal(814f, 762f, 2.4f, 1.8f); Model("statue_apollo", 814f, 762f, 3.6f, 270f, null, G(814f, 762f) + 1.95f);
             Pedestal(814f, 788f, 2.4f, 1.8f); Model("hoplite_statue", 814f, 788f, 3.4f, 270f, null, G(814f, 788f) + 1.95f);
+
+            // the temple the city is building, south of the square (half done)
+            TempleWorks(730f, 840f);
             // the south: a stoa, the fountain house at its end; the council's house in the south-west
             Stoa(738f, 869f, 0f, 46f, 8f);
             Krene(771f, 858f, 0f);
             Bouleuterion(668f, 865f);
-            StoaShops(730f, 741f);
-            foreach (var (bx, by) in new[] { (761f, 853f), (785f, 853f), (708f, 794f), (754f, 794f), (708f, 820f), (754f, 820f) })
-                Solid(k.Stone, W(bx, G(bx, by) + 0.37f, by), new Vector3(2.6f, 0.5f, 0.7f), 0f, J(Marble * 0.95f));
-            ThebesLand.Tree("oak_tree", 645f, 868f, 9f);
-            // plane trees round Athena (clear of the carts' way through the middle), a pen of goats and sheep for sale
-            foreach (var (tx, ty) in new[] { (704f, 804f), (748f, 793f), (714f, 822f), (748f, 822f) }) ThebesLand.Tree("oak_tree", tx, ty, R(7.5f, 9f));
-            Pen(686f, 792f); ThebesLand.Tree("oak_tree", 822f, 870f, 9.5f);
-            // herms at the ways in
-            foreach (var (hx, hy) in new[] { (646f, 794f), (646f, 824f), (818f, 792f), (818f, 822f), (716f, 756f), (750f, 756f), (690f, 870f), (788f, 870f) }) Herm(hx, hy);
+            ThebesLand.Tree("oak_tree", 645f, 868f, 9f); ThebesLand.Tree("oak_tree", 822f, 870f, 9.5f);
 
-            // where the people walk: the open cross (round Athena), the aisles between the rows
+            // F: the ways in: a herm each side, a strip of darker flags from the street, nothing big within reach
+            AgoraWay(733f, 731f, 733f, 756f, 9f);      // the main street, through the north stoa
+            AgoraWay(626f, 813f, 650f, 813f, 9f);      // the west road, through the west stoa
+            AgoraWay(626f, 752.5f, 648f, 752.5f, 8f);  // from the armourer's
+            AgoraWay(699f, 879f, 699f, 858f, 8f);      // the way down to the Cadmea
+            AgoraWay(805.5f, 879f, 805.5f, 856f, 8f);  // to the Electra gate
+            AgoraWay(834f, 808f, 818f, 808f, 10f);     // from the market
+
+            // where the people walk: before the north stoa, round the square, the aisles between the rows
             AgoraWalks.Clear();
-            AgoraWalks.Add(V2(648f, 811f, 740f, 811f, 740f, 798f, 822f, 798f));
-            AgoraWalks.Add(V2(738f, 752f, 738f, 816f, 722f, 816f, 722f, 858f));
-            AgoraWalks.Add(V2(650f, 772.5f, 714f, 772.5f, 738f, 772f, 777f, 769.5f));
-            AgoraWalks.Add(V2(650f, 839.5f, 714f, 839.5f, 738f, 840f, 790f, 840f));
-            AgoraWalks.Add(V2(800f, 816f, 800f, 840f, 756f, 840f, 756f, 858f));
-            AgoraWalks.Add(V2(654f, 751f, 714f, 751f, 760f, 751f, 822f, 751f));
-            AgoraWalks.Add(V2(648f, 798f, 714f, 798f, 714f, 772.5f, 652f, 772.5f));
-            AgoraWalks.Add(V2(822f, 811f, 742f, 811f, 742f, 840f, 650f, 840f));
-            AgoraWalks.Add(V2(806f, 820f, 806f, 850f, 760f, 850f, 722f, 850f));
+            AgoraWalks.Add(V2(648f, 749.5f, 822f, 749.5f));
+            AgoraWalks.Add(V2(733f, 750.5f, 730f, 795f, 741f, 806f, 730f, 817f, 719f, 806f, 730f, 795f));
+            AgoraWalks.Add(V2(647f, 813f, 719f, 806f));
+            AgoraWalks.Add(V2(741f, 806f, 826f, 808f));
+            AgoraWalks.Add(V2(730f, 817f, 718f, 826f, 718f, 852f, 692f, 852f));
+            AgoraWalks.Add(V2(718f, 852f, 796f, 852f, 804f, 846f, 804f, 812f));
+            AgoraWalks.Add(V2(646.5f, 752f, 646.5f, 858f));
+            AgoraWalks.Add(V2(650f, 772f, 722f, 772f));
+            AgoraWalks.Add(V2(650f, 833f, 690f, 833f));
+            AgoraWalks.Add(V2(748f, 837.5f, 795f, 837.5f));
+            AgoraWalks.Add(V2(742f, 766.3f, 781f, 766.3f, 781f, 784f, 806f, 784f));
             Mark("agora", X, Y + 8f);
         }
-
         static Vector2[] V2(params float[] a) { var r = new Vector2[a.Length / 2]; for (int i = 0; i < r.Length; i++) r[i] = new Vector2(a[i * 2], a[i * 2 + 1]); return r; }
 
         static void Row(float X0, float Y, float yaw, Trade[] trades)
@@ -115,48 +162,6 @@ namespace Gladiator.Arena
         }
 
         // ------------------------------------------------------------------ the agora's buildings
-        /// <summary>The temple of Zeus Agoraios: columns all round on three steps, the cella with its door to the west.</summary>
-        static void Temple(float X, float Y)
-        {
-            const float len = 17f, wid = 11f, tall = 5.6f, step = 0.3f;
-            var sp = Span(X, Y, len * 0.5f + 1f, wid * 0.5f + 1f);
-            float lo = sp.x - 0.6f, y0 = sp.y + 0.15f;
-            for (int s = 0; s < 3; s++)
-            {
-                float grow = (2 - s) * 0.45f, top = y0 + (s + 1) * step;
-                Solid(k.Stone, W(X, (lo + top) * 0.5f, Y), new Vector3(len + 2f * grow, top - lo, wid + 2f * grow), 0f, J(s == 2 ? Marble : WallStone * 1.05f, 0.02f));
-            }
-            float st = y0 + 3f * step;
-            // the cella: walls, the door in the west wall
-            const float cl = 11f, cw = 6.4f, t = 0.5f;
-            Color wall = J(Marble * 0.97f, 0.02f);
-            Solid(k.Stone, W(X + cl * 0.5f, st + tall * 0.5f, Y), new Vector3(t, tall, cw), 0f, wall);
-            foreach (float s in new[] { -1f, 1f })
-            {
-                Solid(k.Stone, W(X, st + tall * 0.5f, Y + s * cw * 0.5f), new Vector3(cl, tall, t), 0f, wall);
-                Solid(k.Stone, W(X - cl * 0.5f, st + tall * 0.5f, Y + s * (cw * 0.25f + 0.7f)), new Vector3(t, tall, cw * 0.5f - 1.4f), 0f, wall);
-            }
-            Box(k.Stone, W(X - cl * 0.5f, st + tall - 0.8f, Y), new Vector3(t, 1.6f, 2.8f), 0f, wall);
-            Box(k.Dark, W(X - cl * 0.5f + 0.3f, st + (tall - 1.6f) * 0.5f, Y), new Vector3(0.08f, tall - 1.6f, 2.8f), 0f, Hole);
-            Box(k.Wood, W(X - cl * 0.5f - 0.05f, st + (tall - 1.6f) * 0.5f, Y - 1.05f), new Vector3(0.12f, tall - 1.6f, 0.7f), 0f, J(Door)); // a leaf swung back
-            // the columns round it
-            for (int i = 0; i < 7; i++) foreach (float s in new[] { -1f, 1f })
-                {
-                    float cx = X - len * 0.5f + 0.8f + i * (len - 1.6f) / 6f, cy = Y + s * (wid * 0.5f - 0.8f);
-                    Column(k.Stone, W(cx, st, cy), 0.36f, tall, J(Marble, 0.02f)); Col(W(cx, st + tall * 0.5f, cy), new Vector3(0.7f, tall, 0.7f));
-                }
-            for (int i = 1; i < 4; i++) foreach (float s in new[] { -1f, 1f })
-                {
-                    float cx = X + s * (len * 0.5f - 0.8f), cy = Y - wid * 0.5f + 0.8f + i * (wid - 1.6f) / 4f;
-                    Column(k.Stone, W(cx, st, cy), 0.36f, tall, J(Marble, 0.02f)); Col(W(cx, st + tall * 0.5f, cy), new Vector3(0.7f, tall, 0.7f));
-                }
-            // the entablature, the pediments and the roof
-            Box(k.Stone, W(X, st + tall + 0.4f, Y), new Vector3(len, 0.8f, wid), 0f, J(Marble));
-            Box(k.Plaster, W(X, st + tall + 0.9f, Y), new Vector3(len + 0.1f, 0.2f, wid + 0.1f), 0f, new Color(0.55f, 0.24f, 0.2f)); // the painted frieze
-            Gable(k.Roof, W(X, st + tall + 1f, Y), len, wid, wid * 0.22f, 0f, J(Tile), 0.35f);
-            Mark("temple", X - len * 0.5f - 2f, Y, 0.1f, Vector3.left);
-        }
-
         /// <summary>The bouleuterion: the council's hall, a porch of columns to the north, stone benches in tiers inside.</summary>
         static void Bouleuterion(float X, float Y)
         {
@@ -191,24 +196,6 @@ namespace Gladiator.Arena
             Mark("bouleuterion", X, Y - d * 0.5f - 4.5f, 0.1f, Vector3.forward);
         }
 
-        /// <summary>Shops inside the north stoa: counters along its back wall with their goods.</summary>
-        static void StoaShops(float X, float Y)
-        {
-            float f = Span(X, Y, 75f, 4.5f, 180f).y + 0.2f;
-            for (int i = 0; i < 13; i++)
-            {
-                float sx = X - 66f + i * 11f, sy = Y - 1.6f;
-                Solid(k.Wood, W(sx, f + 0.45f, sy), new Vector3(2.6f, 0.9f, 0.7f), 0f, J(Timber * 1.1f));
-                Box(k.Wood, W(sx, f + 0.93f, sy), new Vector3(2.75f, 0.06f, 0.8f), 0f, J(Timber * 1.35f));
-                switch (i % 4)
-                {
-                    case 0: for (int a = 0; a < 3; a++) Amphora(W(sx - 0.8f + a * 0.8f, f + 0.96f, sy), 0.5f, J(a % 2 == 0 ? Clay : ClayDark)); Pithos(W(sx + 2f, f, sy - 1.2f), 1.1f); break;
-                    case 1: for (int a = 0; a < 3; a++) Basket(W(sx - 0.8f + a * 0.8f, f + 0.96f, sy), 0.3f, J(new Color(0.5f + a * 0.12f, 0.45f, 0.25f))); Sack(W(sx + 1.9f, f, sy - 1.1f), 0.85f); break;
-                    case 2: for (int a = 0; a < 4; a++) Box(k.Cloth, W(sx - 0.9f + a * 0.6f, f + 1.08f, sy), new Vector3(0.25f, 0.25f, 0.7f), 0f, J(new Color(0.3f + a * 0.15f, 0.25f, 0.5f - a * 0.08f))); Crate(W(sx + 2f, f, sy - 1.1f), 0.8f); break;
-                    default: for (int a = 0; a < 4; a++) Krater(W(sx - 0.9f + a * 0.6f, f + 0.96f, sy), 0.3f, J(a % 2 == 0 ? Black : Clay)); Amphora(W(sx + 2f, f, sy - 1.1f), 1f, J(Clay)); break;
-                }
-            }
-        }
         /// <summary>The trade of a stall put by hand ("stall_greens"...).</summary>
         static Trade TradeOf(string kind)
         {
@@ -220,21 +207,16 @@ namespace Gladiator.Arena
             }
         }
 
-        // ------------------------------------------------------------------ a stall
-        static void Stall(float X, float Y, float yaw, Trade t, string keeper = null)
-        {
-            float f = Span(X, Y, 2.3f, 1.5f, yaw).y + 0.12f;
-            var q = Quaternion.Euler(0f, yaw, 0f);
-            Vector3 c = W(X, 0f, Y);
-            Vector3 L(float x, float y, float z) { var v = c + q * new Vector3(x, 0f, z); v.y = f + y; return v; }
-            Color awn = t switch
+        static Color AwnColor(Trade t) => t switch
             {
                 Trade.Potter => new Color(0.74f, 0.38f, 0.2f), Trade.Oil => new Color(0.52f, 0.58f, 0.28f), Trade.Fish => new Color(0.28f, 0.44f, 0.62f),
                 Trade.Greens => new Color(0.4f, 0.58f, 0.28f), Trade.Bread => new Color(0.84f, 0.68f, 0.38f), Trade.Cloth => new Color(0.6f, 0.22f, 0.44f),
                 _ => new Color(0.36f, 0.34f, 0.33f),
             };
-            Color cream = new Color(0.9f, 0.86f, 0.74f);
-            // posts (front lower), the awning in stripes, the counter, the shelf behind
+
+        /// <summary>A stall's posts (the front ones lower) and its awning in stripes with the fringe hanging at the front.</summary>
+        static void StallAwning(System.Func<float, float, float, Vector3> L, float yaw, Quaternion q, Color awn, Color cream)
+        {
             foreach (float sx in new[] { -1.95f, 1.95f })
             {
                 Solid(k.Wood, L(sx, 1.15f, 1.15f), new Vector3(0.13f, 2.3f, 0.13f), yaw, J(Timber));
@@ -247,6 +229,19 @@ namespace Gladiator.Arena
                 BoxP(k.Cloth, L(-1.84f + s * 0.92f, 2.56f, 0.05f), new Vector3(0.93f, 0.05f, 3.1f), tilt, s % 2 == 0 ? J(awn, 0.04f) : J(cream, 0.03f));
             // the valance: a fringe hanging at the front
             for (int s = 0; s < 5; s++) Box(k.Cloth, L(-1.84f + s * 0.92f, 2.12f, 1.62f), new Vector3(0.9f, 0.3f, 0.03f), yaw, s % 2 == 0 ? J(awn * 0.9f) : J(cream * 0.95f));
+        }
+
+        // ------------------------------------------------------------------ a stall
+        static void Stall(float X, float Y, float yaw, Trade t, string keeper = null, bool awning = true, float? floor = null)
+        {
+            float f = floor ?? Span(X, Y, 2.3f, 1.5f, yaw).y + 0.12f;
+            var q = Quaternion.Euler(0f, yaw, 0f);
+            Vector3 c = W(X, 0f, Y);
+            Vector3 L(float x, float y, float z) { var v = c + q * new Vector3(x, 0f, z); v.y = f + y; return v; }
+            Color awn = AwnColor(t);
+            Color cream = new Color(0.9f, 0.86f, 0.74f);
+            // posts (front lower), the awning in stripes, the counter, the shelf behind (no posts nor awning under a stoa's roof)
+            if (awning) StallAwning(L, yaw, q, awn, cream);
             Solid(k.Wood, L(0f, 0.45f, 0.72f), new Vector3(3.7f, 0.9f, 0.75f), yaw, J(Timber * 1.12f));
             Box(k.Wood, L(0f, 0.93f, 0.72f), new Vector3(3.85f, 0.06f, 0.88f), yaw, J(Timber * 1.35f));
             Solid(k.Wood, L(0f, 0.65f, -0.85f), new Vector3(3.6f, 1.3f, 0.45f), yaw, J(Timber * 0.95f));
@@ -305,8 +300,7 @@ namespace Gladiator.Arena
             // the stall keeper's place, behind the counter
             var kp = L(0f, 0f, -0.1f);
             if (keeper != null) { Mark(keeper, ThebesGen.PX(kp.x), ThebesGen.PY(kp.z), 0.1f, q * Vector3.forward); return; }
-            Mark("astall" + AgoraStalls, ThebesGen.PX(kp.x), ThebesGen.PY(kp.z), 0.1f, q * Vector3.forward);
-            AgoraStalls++;
+            KeeperMark(kp, q * Vector3.forward);
         }
 
         // ------------------------------------------------------------------ the goods
@@ -472,16 +466,16 @@ namespace Gladiator.Arena
             for (int i = 0; i < 4; i++) Column(k.Stone, L(-w * 0.5f + 0.6f + i * (w - 1.2f) / 3f, 0.3f, d * 0.5f - 0.4f), 0.26f, tall, J(Marble, 0.03f));
             Box(k.Stone, L(0f, 0.3f + tall + 0.3f, 0f), new Vector3(w + 0.4f, 0.6f, d + 0.4f), yaw, J(Marble));
             Gable(k.Roof, L(0f, 0.3f + tall + 0.6f, 0f), w, d, d * 0.25f, yaw, J(Tile));
-            // the basin, its water, the spouts
-            Solid(k.Stone, L(0f, 0.75f, -0.6f), new Vector3(w - 1.4f, 0.9f, 0.25f), yaw, J(Marble));
-            Solid(k.Stone, L(0f, 0.75f, 1.05f), new Vector3(w - 1.4f, 0.9f, 0.25f), yaw, J(Marble));
-            foreach (float s in new[] { -1f, 1f }) Solid(k.Stone, L(s * (w * 0.5f - 0.82f), 0.75f, 0.22f), new Vector3(0.25f, 0.9f, 1.9f), yaw, J(Marble));
-            var bw = new MeshBuilder(); bw.AddBox(L(0f, 1.1f, 0.22f), new Vector3(w - 1.8f, 0.04f, 1.5f), q, new Color(0.3f, 0f, 0f, 1f));
+            // the basin against the back wall (the spouts pour into it), its water
+            Solid(k.Stone, L(0f, 0.75f, -0.45f), new Vector3(w - 1.4f, 0.9f, 0.25f), yaw, J(Marble));
+            foreach (float s in new[] { -1f, 1f }) Solid(k.Stone, L(s * (w * 0.5f - 0.82f), 0.75f, -1.3f), new Vector3(0.25f, 0.9f, 1.7f), yaw, J(Marble));
+            Box(k.Stone, L(0f, 0.32f, -1.3f), new Vector3(w - 1.4f, 0.06f, 1.7f), yaw, J(Marble * 0.8f));
+            var bw = new MeshBuilder(); bw.AddBox(L(0f, 1.05f, -1.32f), new Vector3(w - 1.85f, 0.04f, 1.45f), q, new Color(0.3f, 0f, 0f, 1f));
             PS2Spawn.Mesh(Root, "Krene_water", bw.Build("teb_krene"), Vector3.zero, ThebesLand.WaterMat());
             for (int i = -1; i <= 1; i++)
             {
                 Box(k.Iron, L(i * 2.2f, 2f, -d * 0.5f + 0.75f), new Vector3(0.3f, 0.3f, 0.4f), yaw, J(Bronze));
-                Box(k.Cloth, L(i * 2.2f, 1.5f, -d * 0.5f + 0.95f), new Vector3(0.07f, 0.85f, 0.07f), yaw, new Color(0.62f, 0.75f, 0.85f)); // the falling water
+                Box(k.Cloth, L(i * 2.2f, 1.5f, -d * 0.5f + 0.95f), new Vector3(0.07f, 0.95f, 0.07f), yaw, new Color(0.62f, 0.75f, 0.85f)); // the falling water
             }
             for (int i = 0; i < 3; i++) Amphora(L(-w * 0.5f - 0.9f, 0f, -1f + i * 0.7f), 0.95f, J(Clay)); // the water jars left by
             Mark("krene", ThebesGen.PX(L(0f, 0f, 2.6f).x), ThebesGen.PY(L(0f, 0f, 2.6f).z), 0.1f, q * Vector3.back);

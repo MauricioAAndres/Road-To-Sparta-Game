@@ -101,6 +101,7 @@ namespace Gladiator.Arena
         {
             InnParra();
             InnTuerto();
+            InnLechuza();
             FightPit();
         }
 
@@ -215,6 +216,148 @@ namespace Gladiator.Arena
             FModel(f, "crates_sacks", -3.6f, 5.4f, 1.1f, 20f, false);
             FSign(f, -1.5f, 4.2f, 2.9f, new Color(0.62f, 0.34f, 0.2f));
             Marks["inn_tuerto_door"] = f.Ground(0f, 6f, 0.1f);
+        }
+
+        // ------------------------------------------------------------------ the Owl's: two floors on the agora
+        /// <summary>Where the Owl stands: on the east side of the agora, its porch to the square (it faces west).</summary>
+        public const float LechuzaX = 818f, LechuzaY = 838f;
+        /// <summary>The Owl: a hall below (the counter, the hearth, four tables), a stair along the wall up to the room above
+        /// where they lie on couches to drink (a krater in the middle), and a balcony over the porch, on its columns, looking
+        /// over the square; two tables under the porch.</summary>
+        static void InnLechuza()
+        {
+            const float X = LechuzaX, Y = LechuzaY, Yaw = 270f, H1 = 3.6f, U = 3.9f, H2 = 3.0f, T = 0.5f;
+            var f0 = new Frame(X, Y, Yaw, 0f);
+            var bc = f0.Plan(0f, 1.9f);
+            var sp = Span(bc.x, bc.y, 7.6f, 7f, Yaw);
+            float floor = sp.y + 0.25f, lo = sp.x - 0.8f;
+            var f = new Frame(X, Y, Yaw, floor);
+            var fu = new Frame(X, Y, Yaw, floor + U);
+            Color wall = J(Plasters[1], 0.03f), wall2 = J(Plasters[4], 0.03f), beam = J(Timber * 0.8f);
+            // the footing under the hall and the porch, the floors (boards inside, flags under the porch)
+            Solid(k.Stone, f.At(0f, (lo - floor) * 0.5f, 1.9f), new Vector3(15f, floor - lo, 13.8f), Yaw, J(WallStone * 0.85f));
+            Box(k.Wood, f.At(0f, 0.02f, 0f), new Vector3(13.6f, 0.06f, 9.6f), Yaw, J(Timber * 0.9f), 0.5f);
+            Box(k.Stone, f.At(0f, 0.02f, 6.95f), new Vector3(14.6f, 0.05f, 3.7f), Yaw, J(PathStone));
+            // the walls below: the door in the middle of the front, windows
+            FWall(k.Plaster, f, -7.25f, -5f, 7.25f, -5f, 0f, U, T, wall);
+            FWall(k.Plaster, f, -7f, -5f, -7f, 5f, 0f, U, T, wall);
+            FWall(k.Plaster, f, 7f, -5f, 7f, 5f, 0f, U, T, wall);
+            FWall(k.Plaster, f, -7.25f, 5f, -1.2f, 5f, 0f, U, T, wall);
+            FWall(k.Plaster, f, 1.2f, 5f, 7.25f, 5f, 0f, U, T, wall);
+            FWall(k.Plaster, f, -1.2f, 5f, 1.2f, 5f, 2.5f, U - 2.5f, T, wall);
+            Box(k.Wood, f.At(0f, 2.45f, 5.3f), new Vector3(2.9f, 0.2f, 0.2f), Yaw, J(Timber));
+            foreach (float x in new[] { -4.5f, 4.5f }) { Box(k.Dark, f.At(x, 2.1f, 5.27f), new Vector3(1f, 0.8f, 0.06f), Yaw, Hole); for (int i = 0; i < 3; i++) Box(k.Wood, f.At(x - 0.3f + i * 0.3f, 2.1f, 5.3f), new Vector3(0.05f, 0.8f, 0.05f), Yaw, J(Timber)); }
+            foreach (float s in new[] { -1f, 1f }) foreach (float z in new[] { -2.2f, 2.2f }) Box(k.Dark, f.At(s * 7.27f, 2.3f, z), new Vector3(0.06f, 0.7f, 0.9f), Yaw, Hole);
+            // the walls above (whiter), the door out to the balcony, windows with their shutters
+            FWall(k.Plaster, fu, -7.25f, -5f, 7.25f, -5f, 0f, H2, T, wall2);
+            FWall(k.Plaster, fu, -7f, -5f, -7f, 5f, 0f, H2, T, wall2);
+            FWall(k.Plaster, fu, 7f, -5f, 7f, 5f, 0f, H2, T, wall2);
+            FWall(k.Plaster, fu, -7.25f, 5f, -1f, 5f, 0f, H2, T, wall2);
+            FWall(k.Plaster, fu, 1f, 5f, 7.25f, 5f, 0f, H2, T, wall2);
+            FWall(k.Plaster, fu, -1f, 5f, 1f, 5f, 2.3f, H2 - 2.3f, T, wall2);
+            foreach (var (x, z, side) in new[] { (-4f, 5.27f, false), (4f, 5.27f, false), (-3f, -5.27f, false), (3f, -5.27f, false), (-7.27f, -2.4f, true), (-7.27f, 1.6f, true), (7.27f, -2.4f, true), (7.27f, 1.6f, true) })
+            {
+                var size = side ? new Vector3(0.06f, 0.9f, 0.8f) : new Vector3(0.8f, 0.9f, 0.06f);
+                Box(k.Dark, fu.At(x, 1.6f, z), size, Yaw, Hole);
+                foreach (float q in new[] { -1f, 1f })
+                {
+                    var o = side ? new Vector3(0f, 0f, q * 0.62f) : new Vector3(q * 0.62f, 0f, 0f);
+                    Box(k.Wood, fu.At(x + o.x, 1.6f, z + o.z), side ? new Vector3(0.05f, 0.92f, 0.42f) : new Vector3(0.42f, 0.92f, 0.05f), Yaw, J(new Color(0.36f, 0.42f, 0.3f), 0.05f));
+                }
+            }
+            // the beam between the floors all round, the roof
+            Box(k.Wood, f.At(0f, H1 + 0.15f, 5.3f), new Vector3(14.6f, 0.3f, 0.12f), Yaw, beam);
+            Box(k.Wood, f.At(0f, H1 + 0.15f, -5.3f), new Vector3(14.6f, 0.3f, 0.12f), Yaw, beam);
+            foreach (float s in new[] { -1f, 1f }) Box(k.Wood, f.At(s * 7.3f, H1 + 0.15f, 0f), new Vector3(0.12f, 0.3f, 10.6f), Yaw, beam);
+            Gable(k.Roof, fu.At(0f, H2, 0f), 14.5f, 10.5f, 2.6f, Yaw, J(Tile));
+            for (float x = -5.5f; x <= 5.6f; x += 2.75f) Box(k.Wood, fu.At(x, H2 - 0.15f, 0f), new Vector3(0.22f, 0.22f, 9.6f), Yaw, beam);
+
+            // the upper floor (its underside the hall's ceiling), open over the stair along the left wall
+            Color boards = J(Timber * 0.95f);
+            Solid(k.Wood, f.At(0.65f, H1 + 0.15f, 0f), new Vector3(12.2f, 0.3f, 9.5f), Yaw, boards);
+            Solid(k.Wood, f.At(-6.1f, H1 + 0.15f, -3.325f), new Vector3(1.3f, 0.3f, 2.85f), Yaw, boards);
+            Solid(k.Wood, f.At(-6.1f, H1 + 0.15f, 4.275f), new Vector3(1.3f, 0.3f, 0.95f), Yaw, boards);
+            for (float z = -4f; z <= 4.1f; z += 2f) Box(k.Wood, f.At(0.65f, H1 - 0.1f, z), new Vector3(12.2f, 0.2f, 0.2f), Yaw, beam);
+            // the stair: from the front (below) up to the back, its steps on a sloping board; a rail beside it
+            {
+                Vector3 s0 = f.At(-6.1f, 0f, 3.6f), s1 = f.At(-6.1f, U, -1.9f), d = s1 - s0;
+                float len = d.magnitude; var rot = Quaternion.LookRotation(d / len, Vector3.up);
+                Vector3 mid = (s0 + s1) * 0.5f + rot * Vector3.down * 0.14f;
+                BoxP(k.Wood, mid, new Vector3(1.3f, 0.28f, len + 0.2f), rot, J(Timber * 0.75f));
+                PS2Spawn.BoxCollider(cols, mid, new Vector3(1.3f, 0.28f, len + 0.2f), rot);
+                BoxP(k.Wood, mid + rot * Vector3.down * 0.4f + f.Dir(0.62f, 0f), new Vector3(0.08f, 0.8f, len), rot, J(Timber * 0.7f));
+                const int ns = 16;
+                float flat = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+                for (int s = 0; s < ns; s++) Box(k.Wood, Vector3.Lerp(s0, s1, (s + 0.5f) / ns), new Vector3(1.26f, U / ns + 0.02f, 5.5f / ns), flat, J(Timber * 1.15f, 0.04f));
+                for (int i = 0; i <= 4; i++) { var p = Vector3.Lerp(s0, s1, i / 4.5f) + f.Dir(0.66f, 0f); Box(k.Wood, p + Vector3.up * 0.5f, new Vector3(0.07f, 1f, 0.07f), Yaw, J(Timber)); }
+                BoxP(k.Wood, mid + Vector3.up * 1.12f + f.Dir(0.66f, 0f), new Vector3(0.07f, 0.07f, len * 0.85f), rot, J(Timber * 1.1f));
+            }
+            // the rail round the stairwell above (open where one steps off at the back)
+            Solid(k.Wood, fu.At(-5.4f, 0.5f, 0.95f), new Vector3(0.1f, 1f, 5.7f), Yaw, J(Timber * 0.9f));
+            Solid(k.Wood, fu.At(-6.08f, 0.5f, 3.8f), new Vector3(1.36f, 1f, 0.1f), Yaw, J(Timber * 0.9f));
+            Box(k.Wood, fu.At(-5.4f, 1.02f, 0.95f), new Vector3(0.16f, 0.06f, 5.8f), Yaw, J(Timber * 1.2f));
+
+            // the hall: the counter at the back, the hearth in the corner, four tables; stores under the landing
+            FCounter(f, 2f, -3.3f, 5f, -4.75f, 3);
+            Solid(k.Stone, f.At(5.7f, 0.25f, -3.9f), new Vector3(1.6f, 0.5f, 1.5f), Yaw, J(WallStone * 0.8f));
+            FFire(f, 5.7f, -3.9f, floor + 0.5f, 11f);
+            for (int i = 0; i < 4; i++) FModel(f, "greek_amphora", 6.3f, -1.2f + i * 1.15f, 1.05f, R(0f, 360f));
+            Crate(f.At(-6.2f, 0f, -4.2f), 0.85f, Yaw + 8f); Crate(f.At(-6.2f, 0.85f, -4.2f), 0.7f, Yaw - 12f);
+            Amphora(f.At(-6.3f, 0f, -3.1f), 1f, J(Clay)); Sack(f.At(-6.2f, 0f, -2.3f), 0.85f);
+            int seat = 0;
+            foreach (var (tx, tz) in new[] { (-2.6f, -0.4f), (3.6f, 0.2f), (-2.6f, 3f), (3.6f, 3.2f) }) FTable(f, tx, tz, "inn_lechuza_seat", ref seat, 2.2f);
+            FMark(f, "inn_lechuza_keeper", 2f, -4.15f, 0f, 1f);
+            FMark(f, "inn_lechuza_in", 0.5f, 1.6f, 0f, -1f);
+
+            // the porch: its columns carry the balcony; two tables under it, barrels at its ends
+            foreach (float x in new[] { -5.9f, -2f, 2f, 5.9f }) Column(k.Stone, f.At(x, 0f, 8.2f), 0.25f, H1, J(Marble, 0.02f));
+            Solid(k.Wood, f.At(0f, H1 + 0.15f, 6.93f), new Vector3(12.6f, 0.3f, 3.36f), Yaw, boards);
+            Box(k.Wood, f.At(0f, H1 + 0.15f, 8.62f), new Vector3(12.8f, 0.34f, 0.14f), Yaw, beam);
+            foreach (float x in new[] { -3.8f, 3.8f }) FTable(f, x, 6.75f, "inn_lechuza_seat", ref seat, 2.2f);
+            foreach (float s in new[] { -1f, 1f }) { Barrel(f.At(s * 6.85f, 0f, 7.5f), 1f); Barrel(f.At(s * 6.9f, 0f, 6.6f), 0.95f); }
+            FSign(f, -2.4f, 5f, 2.8f, new Color(0.3f, 0.3f, 0.33f));
+            foreach (float s in new[] { -1f, 1f }) WallTorch(k, f.At(s * 1.9f, 2.3f, 5.26f), Yaw);
+            var dp = f.Plan(0f, 10.4f); float dg = G(dp.x, dp.y);
+            if (floor - dg > 0.15f) Ramp(W(dp.x, dg, dp.y), f.At(0f, 0f, 8.8f), 3.2f, k.Stone, J(WallStone));
+
+            // the balcony: its rail, flowers, a bench to look at the square; torches on the wall
+            Color rail = J(Timber * 1.05f);
+            Solid(k.Wood, fu.At(0f, 0.5f, 8.5f), new Vector3(12.6f, 1f, 0.1f), Yaw, J(Timber * 0.85f));
+            foreach (float s in new[] { -1f, 1f }) Solid(k.Wood, fu.At(s * 6.25f, 0.5f, 6.88f), new Vector3(0.1f, 1f, 3.3f), Yaw, J(Timber * 0.85f));
+            Box(k.Wood, fu.At(0f, 1.03f, 8.5f), new Vector3(12.8f, 0.08f, 0.18f), Yaw, rail);
+            foreach (float s in new[] { -1f, 1f }) Box(k.Wood, fu.At(s * 6.25f, 1.03f, 6.88f), new Vector3(0.18f, 0.08f, 3.4f), Yaw, rail);
+            foreach (float x in new[] { -5.6f, -2.2f, 2.2f, 5.6f }) FProp(fu, "pot_flowers", x, 8.1f, 0f);
+            FProp(fu, "bench_wood", -3.6f, 6.2f, 0f); FProp(fu, "bench_wood", 3.6f, 6.2f, 0f);
+            foreach (float s in new[] { -1f, 1f }) WallTorch(k, fu.At(s * 3.1f, 2f, 5.26f), Yaw);
+
+            // the room above: couches along the back and the right wall, a low table before each, the krater in the middle
+            void Kline(float x, float z, bool alongZ)
+            {
+                Vector3 sz(float a, float b, float c) => alongZ ? new Vector3(c, b, a) : new Vector3(a, b, c);
+                Solid(k.Wood, fu.At(x, 0.24f, z), sz(2f, 0.48f, 0.85f), Yaw, J(Timber * 1.1f));
+                Box(k.Cloth, fu.At(x, 0.53f, z), sz(1.9f, 0.12f, 0.78f), Yaw, J(new Color(0.62f, 0.24f, 0.2f), 0.1f));
+                Box(k.Cloth, alongZ ? fu.At(x, 0.68f, z - 0.8f) : fu.At(x - 0.8f, 0.68f, z), sz(0.3f, 0.24f, 0.7f), Yaw, J(new Color(0.82f, 0.74f, 0.5f), 0.06f));
+                var tp = alongZ ? fu.At(x - 1.05f, 0f, z) : fu.At(x, 0f, z + 1.05f);
+                Solid(k.Wood, tp + Vector3.up * 0.25f, sz(0.9f, 0.5f, 0.5f), Yaw, J(Timber * 1.25f));
+                Cup(tp + Vector3.up * 0.5f, J(Black));
+                if (alongZ) FMark(fu, "inn_lechuza_seat" + seat, x, z, -1f, 0f, 0.05f); else FMark(fu, "inn_lechuza_seat" + seat, x, z, 0f, 1f, 0.05f);
+                seat++;
+            }
+            foreach (float x in new[] { -3.1f, -0.8f, 1.5f }) Kline(x, -4.3f, false);
+            foreach (float z in new[] { -2.3f, 0f, 2.3f }) Kline(6.3f, z, true);
+            Solid(k.Stone, fu.At(1.2f, 0.3f, 1f), new Vector3(0.5f, 0.6f, 0.5f), Yaw, J(Marble));
+            Krater(fu.At(1.2f, 0.6f, 1f), 0.55f, J(Black));
+            FFire(fu, -3.8f, 3.6f, floor + U, 9f);
+            Amphora(fu.At(-6.3f, 0f, -4.3f), 1f, J(ClayDark));
+            Marks["inn_lechuza_door"] = f.Ground(0f, 11.2f, 0.1f);
+            Faces["inn_lechuza_door"] = f.Dir(0f, -1f);
+            Marks["inn_lechuza_up"] = fu.At(1f, 0.05f, 2.5f);
+            Marks["inn_lechuza_aisle0"] = f.At(-4.6f, 0.05f, 1.2f);
+            Marks["inn_lechuza_aisle1"] = f.At(-4.6f, 0.05f, 4.3f);
+            Marks["inn_lechuza_stair0"] = f.At(-6.1f, 0.05f, 4.3f);
+            Marks["inn_lechuza_stair1"] = fu.At(-6.1f, 0.05f, -3f);
+            Marks["inn_lechuza_landing"] = fu.At(-4.2f, 0.05f, -2.8f);
+            Marks["inn_lechuza_balcony"] = fu.At(0f, 0.05f, 7.2f);
         }
 
         // ------------------------------------------------------------------ the pit of the boxers

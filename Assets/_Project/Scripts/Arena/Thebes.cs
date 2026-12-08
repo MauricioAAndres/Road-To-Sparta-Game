@@ -1024,13 +1024,13 @@ namespace Gladiator.Arena
                         Vector2 p = Vector2.Lerp(w[s], w[s + 1], len > 0f ? t / len : 0f);
                         Vector3 at = ThebesGen.At(p.x, p.y, 0f);
                         pts++;
-                        if (Physics.CheckCapsule(at + Vector3.up * 0.6f, at + Vector3.up * 1.6f, 0.35f, Ragdoll.GroundMask, QueryTriggerInteraction.Ignore)) { blocked++; if (blocked <= 5) Log($"agora: an aisle blocked at plan ({p.x:0.0},{p.y:0.0})"); }
+                        if (Physics.CheckCapsule(at + Vector3.up * 0.6f, at + Vector3.up * 1.6f, 0.35f, Ragdoll.GroundMask, QueryTriggerInteraction.Ignore)) { blocked++; if (blocked <= 5) { var hc = Physics.OverlapCapsule(at + Vector3.up * 0.6f, at + Vector3.up * 1.6f, 0.35f, Ragdoll.GroundMask, QueryTriggerInteraction.Ignore); Log($"agora: an aisle blocked at plan ({p.x:0.0},{p.y:0.0}) by {(hc.Length > 0 ? hc[0].name + " < " + (hc[0].transform.parent != null ? hc[0].transform.parent.name : "") : "?")}"); } }
                     }
                 }
             int keepers = 0; foreach (var kv in ThebesCity.Marks) if (kv.Key.StartsWith("astall")) keepers++;
-            Log($"agora: {ThebesCity.AgoraStalls} stalls (expected 51), {ThebesCity.AgoraWalks.Count} aisles walked, {blocked} of {pts} points blocked (expected 0); bema={ThebesCity.Marks.ContainsKey("bema")} krene={ThebesCity.Marks.ContainsKey("krene")}");
+            Log($"agora: {ThebesCity.AgoraStalls} stalls, {ThebesCity.AgoraWalks.Count} aisles walked, {blocked} of {pts} points blocked (expected 0); bema={ThebesCity.Marks.ContainsKey("bema")} krene={ThebesCity.Marks.ContainsKey("krene")}");
             cam.enabled = false;
-            var shots = new[] { (new Vector2(700f, 800f), new Vector2(680f, 772f), "w12_agora_puestos"), (new Vector2(752f, 800f), new Vector2(786f, 772f), "w13_agora_templo"), (new Vector2(745f, 830f), new Vector2(771f, 856f), "w14_agora_fuente"), (new Vector2(735f, 900f), new Vector2(730f, 805f), "w15_agora_entera"), (new Vector2(705f, 838f), new Vector2(668f, 860f), "w16_agora_bouleuterion"), (new Vector2(770f, 836f), new Vector2(740f, 866f), "w17_agora_stoa_sur"), (new Vector2(732f, 760f), new Vector2(760f, 739f), "w18_agora_tiendas_stoa"), (new Vector2(872f, 760f), new Vector2(872f, 800f), "w19_mercado") };
+            var shots = new[] { (new Vector2(700f, 800f), new Vector2(680f, 772f), "w12_agora_puestos"), (new Vector2(770f, 792f), new Vector2(792f, 774f), "w13_agora_altar"), (new Vector2(745f, 830f), new Vector2(771f, 856f), "w14_agora_fuente"), (new Vector2(735f, 900f), new Vector2(730f, 805f), "w15_agora_entera"), (new Vector2(705f, 838f), new Vector2(668f, 860f), "w16_agora_bouleuterion"), (new Vector2(770f, 836f), new Vector2(740f, 866f), "w17_agora_stoa_sur"), (new Vector2(733f, 752f), new Vector2(700f, 741f), "w18_agora_tiendas_stoa"), (new Vector2(730f, 830f), new Vector2(730f, 806f), "w18b_agora_plaza"), (new Vector2(652f, 812f), new Vector2(638f, 830f), "w18c_agora_stoa_oeste"), (new Vector2(790f, 822f), new Vector2(818f, 838f), "w18d_agora_taberna"), (new Vector2(748f, 822f), new Vector2(730f, 842f), "w18e_agora_templo_obra"), (new Vector2(712f, 852f), new Vector2(732f, 836f), "w18f_agora_obra_oeste"), (new Vector2(806f, 755f), new Vector2(817f, 742f), "w18g_agora_guardia"), (new Vector2(771f, 850f), new Vector2(771f, 860f), "w18h_agora_krene"), (new Vector2(872f, 760f), new Vector2(872f, 800f), "w19_mercado") };
             foreach (var (from, to, name) in shots)
             {
                 Vector3 a = ThebesGen.At(from.x, from.y, name == "w15_agora_entera" ? 38f : 7f), b = ThebesGen.At(to.x, to.y, 1.2f);
@@ -1331,6 +1331,34 @@ namespace Gladiator.Arena
         /// there (anything solid that does not move), '.' open ground. The first line: X0 Y0 width height.</summary>
         /// <summary>"-ch2climb": up the city wall's towers, walking: in by the door at the foot, up the stairs to the walk's
         /// floor, out onto the wall and along it, back and on up to the top (a tower along a side, a corner one, a gate's).</summary>
+        /// <summary>"-ch2agora": the agora (its aisles clear, its stalls, the pictures) and the Owl: in at its door, up its stair,
+        /// round the room above, out on the balcony.</summary>
+        IEnumerator AgoraRun()
+        {
+            foreach (var c in FindObjectsByType<PlayerController>(FindObjectsSortMode.None)) c.enabled = false;
+            D.DebugFact("rope"); D.DebugFact("tavern");
+            Thebes.Hour = 11f; DayNightCycle.ForcedHour = 11f;
+            var M = ThebesCity.Marks;
+            if (!M.ContainsKey("inn_lechuza_door")) { Log("FAIL agora: no tavern"); yield break; }
+            for (int tries = 0; tries < 45 && (pl.transform.position - M["inn_lechuza_door"]).magnitude > 2f; tries++) { ThebesDirector.Put(pl, M["inn_lechuza_door"]); yield return Wait(1f); }
+            yield return Wait(1.5f);
+            Vector3 door = M["inn_lechuza_door"], o = ThebesCity.Faces["inn_lechuza_door"];
+            yield return View("t1_lechuza_fuera", door - o * 14f + Vector3.Cross(Vector3.up, o) * 9f + Vector3.up * 6f, door + o * 6f + Vector3.up * 3f, 11f);
+            string trail = ""; bool good = true;
+            foreach (var id in new[] { "inn_lechuza_in", "inn_lechuza_aisle0", "inn_lechuza_aisle1", "inn_lechuza_stair0", "inn_lechuza_stair1", "inn_lechuza_landing", "inn_lechuza_up", "inn_lechuza_balcony" })
+            {
+                yield return Walk(M[id], 10f, 0.5f); good &= walked;
+                var pp = pl.transform.position; trail += $" {id.Substring(12)} {pp.y:0.00}/{M[id].y:0.00}{(walked ? "" : " STUCK")}";
+            }
+            Log((good ? "" : "FAIL ") + $"agora: the tavern walked in, up and out to the balcony={good}:{trail}");
+            yield return View("t2_lechuza_salon", M["inn_lechuza_in"] + o * 1.5f + Vector3.up * 1.7f + Vector3.Cross(Vector3.up, o) * 2f, M["inn_lechuza_keeper"] + Vector3.up * 0.9f, 11f);
+            yield return View("t3_lechuza_escalera", M["inn_lechuza_stair0"] + o * 1f + Vector3.Cross(Vector3.up, o) * 3.5f + Vector3.up * 1.7f, M["inn_lechuza_stair1"], 11f);
+            yield return View("t4_lechuza_arriba", M["inn_lechuza_balcony"] + o * 3.5f + Vector3.up * 1.6f, M["inn_lechuza_stair1"] + Vector3.up * 0.5f + Vector3.Cross(Vector3.up, o) * -6f, 11f);
+            yield return View("t5_lechuza_balcon", M["inn_lechuza_balcony"] + o * 1.2f + Vector3.up * 1.7f, ThebesGen.At(730f, 806f, 1f), 11f);
+            cam.SnapToTarget(); yield return Wait(0.5f);
+            yield return AgoraTest();
+        }
+
         IEnumerator ClimbRun()
         {
             var cs = ThebesCity.Climbs;
@@ -1732,6 +1760,7 @@ namespace Gladiator.Arena
             if (Arg("-ch2edit")) { yield return EditRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (Arg("-ch2ring")) { yield return RingRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (Arg("-ch2spot")) { yield return SpotRun(); Log("DONE"); Application.Quit(0); yield break; }
+            if (Arg("-ch2agora")) { yield return AgoraRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (Arg("-ch2climb")) { yield return ClimbRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (Arg("-ch2free")) { yield return FreeRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (Arg("-ch2map")) { ThebesMap.Force = true; yield return Wait(1.5f); yield return Shot("mapa"); ThebesMap.Force = false; yield return Wait(0.5f); Log("DONE"); Application.Quit(0); yield break; }
