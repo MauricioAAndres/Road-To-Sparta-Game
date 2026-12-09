@@ -18,36 +18,40 @@ namespace Gladiator.Arena
         {
             var cells = new Dictionary<long, byte>();
             if (strokes == null) return cells;
-            foreach (var s in strokes)
-            {
-                if (s == null || s.pts == null || s.pts.Count == 0) continue;
-                int kind = System.Array.IndexOf(ThebesMapFile.FloorKinds, s.kind) + 1; // 0: the eraser
-                float r = Mathf.Clamp(s.r, 0.25f, 12f);
-                for (int i = 0; i < s.pts.Count; i++)
-                {
-                    Vector2 a = s.pts[i], b = i + 1 < s.pts.Count ? s.pts[i + 1] : a;
-                    if (i + 1 >= s.pts.Count && i > 0) break; // (the last point is the end of the last segment)
-                    float pad = r + 0.3f;
-                    int x0 = Mathf.FloorToInt((Mathf.Min(a.x, b.x) - pad) / FloorCell), x1 = Mathf.CeilToInt((Mathf.Max(a.x, b.x) + pad) / FloorCell);
-                    int y0 = Mathf.FloorToInt((Mathf.Min(a.y, b.y) - pad) / FloorCell), y1 = Mathf.CeilToInt((Mathf.Max(a.y, b.y) + pad) / FloorCell);
-                    Vector2 ab = b - a; float ll = ab.sqrMagnitude;
-                    for (int ix = x0; ix <= x1; ix++)
-                        for (int iy = y0; iy <= y1; iy++)
-                        {
-                            var c = new Vector2((ix + 0.5f) * FloorCell, (iy + 0.5f) * FloorCell);
-                            float t = ll > 1e-6f ? Mathf.Clamp01(Vector2.Dot(c - a, ab) / ll) : 0f;
-                            float d = (c - (a + ab * t)).magnitude;
-                            // the edge uneven, as laid by hand: a slow wave and a quick one (the same for every stroke:
-                            // strokes side by side meet clean)
-                            float wob = (Noise(c.x * 0.55f, c.y * 0.55f) - 0.5f) * 1.1f + (Noise(c.x * 2.3f + 17f, c.y * 2.3f - 5f) - 0.5f) * 0.6f;
-                            float rr = r + wob * Mathf.Min(0.9f, r * 0.5f);
-                            if (d > rr) continue;
-                            long key = ((long)ix << 32) | (uint)iy;
-                            if (kind == 0) cells.Remove(key); else cells[key] = (byte)kind;
-                        }
-                }
-            }
+            foreach (var s in strokes) RasterStroke(cells, s, false);
             return cells;
+        }
+
+        /// <summary>One stroke into the cells; <paramref name="onlyEmpty"/>: only where nothing is painted yet (the ground
+        /// the city lays by itself, under what the map's painter laid).</summary>
+        static void RasterStroke(Dictionary<long, byte> cells, ThebesMapFile.Stroke s, bool onlyEmpty)
+        {
+            if (s == null || s.pts == null || s.pts.Count == 0) return;
+            int kind = System.Array.IndexOf(ThebesMapFile.FloorKinds, s.kind) + 1; // 0: the eraser
+            float r = Mathf.Clamp(s.r, 0.25f, 12f);
+            for (int i = 0; i < s.pts.Count; i++)
+            {
+                Vector2 a = s.pts[i], b = i + 1 < s.pts.Count ? s.pts[i + 1] : a;
+                if (i + 1 >= s.pts.Count && i > 0) break; // (the last point is the end of the last segment)
+                float pad = r + 0.3f;
+                int x0 = Mathf.FloorToInt((Mathf.Min(a.x, b.x) - pad) / FloorCell), x1 = Mathf.CeilToInt((Mathf.Max(a.x, b.x) + pad) / FloorCell);
+                int y0 = Mathf.FloorToInt((Mathf.Min(a.y, b.y) - pad) / FloorCell), y1 = Mathf.CeilToInt((Mathf.Max(a.y, b.y) + pad) / FloorCell);
+                Vector2 ab = b - a; float ll = ab.sqrMagnitude;
+                for (int ix = x0; ix <= x1; ix++)
+                    for (int iy = y0; iy <= y1; iy++)
+                    {
+                        var c = new Vector2((ix + 0.5f) * FloorCell, (iy + 0.5f) * FloorCell);
+                        float t = ll > 1e-6f ? Mathf.Clamp01(Vector2.Dot(c - a, ab) / ll) : 0f;
+                        float d = (c - (a + ab * t)).magnitude;
+                        // the edge uneven, as laid by hand: a slow wave and a quick one (the same for every stroke:
+                        // strokes side by side meet clean)
+                        float wob = (Noise(c.x * 0.55f, c.y * 0.55f) - 0.5f) * 1.1f + (Noise(c.x * 2.3f + 17f, c.y * 2.3f - 5f) - 0.5f) * 0.6f;
+                        float rr = r + wob * Mathf.Min(0.9f, r * 0.5f);
+                        if (d > rr) continue;
+                        long key = ((long)ix << 32) | (uint)iy;
+                        if (kind == 0) cells.Remove(key); else if (!onlyEmpty || !cells.ContainsKey(key)) cells[key] = (byte)kind;
+                    }
+            }
         }
 
         static float Hash01(int x, int y) { unchecked { uint h = (uint)(x * 73856093) ^ (uint)(y * 19349663); h ^= h >> 13; h *= 0x5bd1e995; h ^= h >> 15; return (h & 0xffffff) / (float)0xffffff; } }
@@ -61,10 +65,12 @@ namespace Gladiator.Arena
         /// <summary>The painted floors of the standing city's map, on the ground.</summary>
         static void PaintedFloors()
         {
-            var strokes = ThebesMapFile.Strokes;
-            if (strokes == null || strokes.Count == 0) return;
+            var strokes = ThebesMapFile.Strokes ?? new List<ThebesMapFile.Stroke>();
+            if (strokes.Count == 0 && TrodRaster.Count == 0) return;
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            var painted = RasterFloors(strokes);
+            var painted = mapCells ?? RasterFloors(strokes); mapCells = null;
+            // the trodden earth, only where the map has nothing (darker than the map's earth)
+            foreach (var kv in TrodRaster) if (!painted.ContainsKey(kv.Key)) { painted[kv.Key] = kv.Value; TrodCells.Add(kv.Key); }
             long tRaster = clock.ElapsedMilliseconds;
             // the painted cells in a flat grid (a margin round them for the looks about)
             int gx0 = int.MaxValue, gy0 = int.MaxValue, gx1 = int.MinValue, gy1 = int.MinValue;
@@ -156,6 +162,7 @@ namespace Gladiator.Arena
                         Color ground = GroundCol(X, Y, h) * (0.64f / FloorShade(kind - 1));
                         tint = Color.Lerp(tint, ground, Mathf.SmoothStep(0f, 1f, bare) * 0.9f);
                     }
+                    if (TrodCells.Contains(ck)) tint *= 0.8f; // (trodden: darker than the ground about, even at its edge)
                     tint.a = 1f;
                     float tile = FloorTile(kind - 1);
                     vi = g.b.Add(W(X, h + 0.05f, Y), Vector3.up, new Vector2(X / tile, -Y / tile), tint);

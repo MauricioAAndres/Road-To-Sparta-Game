@@ -100,6 +100,7 @@ namespace Gladiator.Arena
             PlacedProps(); Lap("props");
             WorkshopGreens(); Lap("greens");
             PlazaSpots(); Lap("squares");
+            BareGround(); Lap("bare");
             PaintedFloors(); Lap("floors");
             RoadTorches(); Lap("torches");
             BackWindowTorches(); WashingLines(); Lap("windows");
@@ -391,6 +392,7 @@ namespace Gladiator.Arena
             // the floor at the street's height before the door (on a slope the back sinks into the ground), never buried past the windows
             bool court = kind == Kind.Noble || (kind == Kind.Common && w > 12.2f && d > 10.2f && rng.NextDouble() < 0.5);
             float dx = court ? 0f : DoorX(X, Y, yaw, w, d); // the door: on the street's higher side
+            NoteDoor(X, Y, yaw, d, dx);
             float foot = Floor(X, Y, yaw, w, d, h, dx, out float gF), lo = sp.x - 0.8f;
             Color tile = J(Tile, 0.08f);
             var hr = HouseDice(X, Y); // (its own dice, for its looks: the city's untouched)
