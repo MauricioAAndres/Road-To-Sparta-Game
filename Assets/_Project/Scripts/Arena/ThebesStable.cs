@@ -12,6 +12,8 @@ namespace Gladiator.Arena
     {
         public const float StableX = 875.5f, StableY = 612f;
         static readonly Color Straw = new Color(0.78f, 0.66f, 0.38f), Hay = new Color(0.66f, 0.6f, 0.3f);
+        /// <summary>The haystacks' model comes a bright yellow: dulled toward dry grass.</summary>
+        static readonly Color HayTint = new Color(0.6f, 0.55f, 0.42f);
 
         static void Stable()
         {
@@ -87,9 +89,9 @@ namespace Gladiator.Arena
                 Solid(k.Stone, W(891.2f, gy + 0.35f, 605.5f), new Vector3(0.9f, 0.7f, 2.6f), 0f, J(WallStone));
                 Box(k.Dark, W(891.2f, gy + 0.66f, 605.5f), new Vector3(0.68f, 0.03f, 2.36f), 0f, new Color(0.22f, 0.32f, 0.34f));
             }
-            Model("haystack", 882.6f, 621.6f, 2.1f, R(0f, 360f));
-            Model("haystack", 885.6f, 622.4f, 1.7f, R(0f, 360f));
-            Model("haystack", 882.4f, 602.4f, 1.8f, R(0f, 360f));
+            Model("haystack", 882.6f, 621.6f, 2.1f, R(0f, 360f), J(HayTint, 0.05f));
+            Model("haystack", 885.6f, 622.4f, 1.7f, R(0f, 360f), J(HayTint, 0.05f));
+            Model("haystack", 882.4f, 602.4f, 1.8f, R(0f, 360f), J(HayTint, 0.05f));
             if (StableHorse(W(888.6f, G(888.6f, 606f), 606f), new Vector3(1f, 0f, 0.15f), J(coats[1], 0.05f))) horses++;
             if (StableHorse(W(886f, G(886f, 617f), 617f), new Vector3(-0.4f, 0f, -1f), J(coats[2], 0.05f))) horses++;
             Mound(W(889f, G(889f, 619f), 619f), 1.2f, 0.1f, Hay);

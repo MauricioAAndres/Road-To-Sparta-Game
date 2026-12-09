@@ -101,7 +101,7 @@ namespace Gladiator.Arena
             WorkshopGreens(); Lap("greens");
             PaintedFloors(); Lap("floors");
             RoadTorches(); Lap("torches");
-            BackWindowTorches(); Lap("windows");
+            BackWindowTorches(); WashingLines(); Lap("windows");
             foreach (var kv in chunks) { k = kv.Value; Flush("quarter" + kv.Key); }
             Lap("meshes"); Debug.Log("[TEB] the city's parts in ms:" + times);
             chunks.Clear();
@@ -127,7 +127,7 @@ namespace Gladiator.Arena
             F(k.Iron, "iron", Chapter1Land.Grey(PS2Textures.Metal));
             if (k.Pave.VertexCount > 0)
             {
-                var mat = Chapter1Land.Painted("teb_pave", Chapter1Land.Grey(PS2Textures.Stone));
+                var mat = Chapter1Land.Painted("teb_flags", Flagstones());
                 var go = PS2Spawn.Mesh(Root, id + "_pave", k.Pave.Build(id + "_pave"), Vector3.zero, mat);
                 go.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
             }
@@ -297,6 +297,47 @@ namespace Gladiator.Arena
                 }
         }
 
+        /// <summary>The slabs' picture (grey, the colour from the vertices): flagstones of uneven size and shape, each its own
+        /// shade and a little worn, the joints dark between; it repeats without a seam (the stones are cells round points
+        /// scattered on a torus).</summary>
+        static Texture2D flagTex;
+        static Texture2D Flagstones()
+        {
+            if (flagTex != null) return flagTex;
+            const int S = 128, N = 11;
+            var dice = new System.Random(4321);
+            var pts = new Vector2[N]; var shade = new float[N];
+            for (int i = 0; i < N; i++) { pts[i] = new Vector2((float)dice.NextDouble() * S, (float)dice.NextDouble() * S); shade[i] = 0.82f + 0.26f * (float)dice.NextDouble(); }
+            var px = new Color32[S * S];
+            for (int y = 0; y < S; y++)
+                for (int x = 0; x < S; x++)
+                {
+                    // a wobble on where one stands, so the joints are not straight
+                    const float T = Mathf.PI * 2f / S; // (all of it periodic: no seam)
+                    float wx = x + 2.2f * Mathf.Sin(T * 2f * y) + 1.4f * Mathf.Sin(T * 3f * (x + y)), wy = y + 2.2f * Mathf.Sin(T * 2f * x) + 1.4f * Mathf.Cos(T * 3f * (x - y));
+                    float d1 = 1e9f, d2 = 1e9f; int near = 0;
+                    for (int i = 0; i < N; i++)
+                    {
+                        float dx = Mathf.Abs(wx - pts[i].x); dx = Mathf.Min(dx, S - dx);
+                        float dy = Mathf.Abs(wy - pts[i].y); dy = Mathf.Min(dy, S - dy);
+                        float dd = Mathf.Sqrt(dx * dx + dy * dy);
+                        if (dd < d1) { d2 = d1; d1 = dd; near = i; } else if (dd < d2) d2 = dd;
+                    }
+                    float edge = d2 - d1, v;
+                    if (edge < 1.5f) v = 0.5f + 0.08f * edge;
+                    else
+                    {
+                        float n = 0.5f + 0.25f * Mathf.Sin(T * 5f * x + near) * Mathf.Sin(T * 4f * y + near * 2f) + 0.2f * Mathf.Sin(T * 13f * (x + y) + near) * Mathf.Sin(T * 9f * (x - y));
+                        v = shade[near] * (0.8f + 0.3f * n) * (edge < 3f ? 0.92f : 1f);
+                    }
+                    byte b = (byte)Mathf.Clamp(v * 215f, 0f, 255f);
+                    px[y * S + x] = new Color32(b, b, b, 255);
+                }
+            flagTex = new Texture2D(S, S, TextureFormat.RGBA32, true) { name = "teb_flagstones", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Repeat, hideFlags = HideFlags.DontUnloadUnusedAsset };
+            flagTex.SetPixels32(px); flagTex.Apply(true);
+            return flagTex;
+        }
+
         /// <summary>The door's place along a house's front: on the side where the street is higher (fewer steps up to it).</summary>
         static float DoorX(float X, float Y, float yaw, float w, float d)
         {
@@ -351,18 +392,23 @@ namespace Gladiator.Arena
             float dx = court ? 0f : DoorX(X, Y, yaw, w, d); // the door: on the street's higher side
             float foot = Floor(X, Y, yaw, w, d, h, dx, out float gF), lo = sp.x - 0.8f;
             Color tile = J(Tile, 0.08f);
+            var hr = HouseDice(X, Y); // (its own dice, for its looks: the city's untouched)
+            tile = Weathered(tile, (float)hr.NextDouble());
+            int stairSide = 0;
             if (!court)
             {
                 Box(kit.Stone, L(0f, (lo + foot) * 0.5f, 0f), new Vector3(w + 0.3f, foot - lo, d + 0.3f), yaw, J(WallStone * 0.85f));
                 Box(kit.Plaster, L(0f, foot + h * 0.5f, 0f), new Vector3(w, h, d), yaw, wall);
                 Col(L(0f, (lo + foot + h) * 0.5f, 0f), new Vector3(w + 0.3f, foot + h - lo, d + 0.3f), yaw);
-                if (kind == Kind.Small && rng.NextDouble() < 0.45 || rng.NextDouble() < 0.12)
+                bool flat = kind == Kind.Small && rng.NextDouble() < 0.45 || rng.NextDouble() < 0.12;
+                if (flat)
                 {
                     // a flat roof, a low parapet, sometimes an awning
                     Box(kit.Plaster, L(0f, foot + h + 0.2f, 0f), new Vector3(w + 0.2f, 0.4f, d + 0.2f), yaw, wall * 0.95f);
                     Box(kit.Wood, L(0f, foot + h + 0.45f, 0f), new Vector3(w - 0.2f, 0.12f, d - 0.2f), yaw, J(Timber * 1.1f));
                 }
                 else Gable(kit.Roof, L(0f, foot + h, 0f), w, d, d * 0.22f, yaw, tile);
+                stairSide = HouseLooks(kit, hr, X, Y, yaw, w, d, h, foot, dx, wall, tile, flat);
             }
             else
             {
@@ -443,9 +489,12 @@ namespace Gladiator.Arena
                     float wy = foot + Mathf.Min(2.4f, h - 1f);
                     int ns = d > 8.2f ? 2 : 1;
                     foreach (float sy in new[] { 90f, -90f })
+                        if ((sy > 0f ? 1 : -1) != stairSide)
                         for (int i = 0; i < ns; i++)
                         {
                             float sx = ns == 1 ? 0f : (i == 0 ? -d * 0.25f : d * 0.25f);
+                            float ss = sy > 0f ? 1f : -1f; var pv = c + q * new Vector3(ss * (w * 0.5f + 0.6f), 0f, -ss * sx);
+                            if (OtherHouse(ThebesGen.PX(pv.x), ThebesGen.PY(pv.z), X, Y)) continue; // (against a neighbour: no window)
                             Window(kit, c, yaw + sy, sx, wy, w * 0.5f);
                             if (i == 0) BackWindows.Add((c, yaw + sy, sx, wy, w * 0.5f, d));
                         }
