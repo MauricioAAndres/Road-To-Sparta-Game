@@ -82,7 +82,7 @@ namespace Gladiator.Arena
             CityWalls(); GateFloors(); Flush("citywalls");
             Agora(); Flush("agora");
             Market(); Flush("market");
-            Tavern(); Flush("tavern");
+            Tavern(); { var keep = rng; rng = new System.Random(612); Stable(); rng = keep; } Flush("tavern"); // (the stable its own dice: the rest as it was)
             Inns(); Flush("inns");
             Workshops(); Flush("workshops");
             Baths(); Flush("baths");
@@ -98,6 +98,7 @@ namespace Gladiator.Arena
             Quarters(); Lap("quarters");
             BuildHomes(); Lap("homes");
             PlacedProps(); Lap("props");
+            WorkshopGreens(); Lap("greens");
             PaintedFloors(); Lap("floors");
             RoadTorches(); Lap("torches");
             BackWindowTorches(); Lap("windows");
@@ -277,9 +278,9 @@ namespace Gladiator.Arena
         }
 
         /// <summary>Ground paved with slabs over a rectangle of the plan (following the ground).</summary>
-        static void Pave(float X0, float Y0, float X1, float Y1, Color c, float up = 0.1f)
+        static void Pave(float X0, float Y0, float X1, float Y1, Color c, float up = 0.1f, float step = 4f)
         {
-            const float step = 4f;
+            // (step: the grid that follows the ground)
             int nx = Mathf.Max(1, Mathf.CeilToInt((X1 - X0) / step)), ny = Mathf.Max(1, Mathf.CeilToInt((Y1 - Y0) / step));
             int s = k.Pave.VertexCount;
             for (int j = 0; j <= ny; j++)
@@ -437,6 +438,18 @@ namespace Gladiator.Arena
                     if (!backTorch) { BackWindows.Add((c, yaw + 180f, wx, wy, d * 0.5f, w)); backTorch = true; }
                 }
                 if (h > 5.6f) Window(kit, c, yaw, 0f, foot + h - 1.2f, d * 0.5f);
+                // the sides: one window (two on a long side), a torch beside one if the side looks onto open ground
+                {
+                    float wy = foot + Mathf.Min(2.4f, h - 1f);
+                    int ns = d > 8.2f ? 2 : 1;
+                    foreach (float sy in new[] { 90f, -90f })
+                        for (int i = 0; i < ns; i++)
+                        {
+                            float sx = ns == 1 ? 0f : (i == 0 ? -d * 0.25f : d * 0.25f);
+                            Window(kit, c, yaw + sy, sx, wy, w * 0.5f);
+                            if (i == 0) BackWindows.Add((c, yaw + sy, sx, wy, w * 0.5f, d));
+                        }
+                }
             }
             Houses++;
         }
@@ -1029,29 +1042,6 @@ namespace Gladiator.Arena
         public static float TavernFloor { get; private set; }
         /// <summary>Inside the tavern's walls (plan box).</summary>
         public static bool InTavern(Vector3 w) { float X = ThebesGen.PX(w.x), Y = ThebesGen.PY(w.z); return X > 896.3f && X < 925.7f && Y > 601.3f && Y < 622.7f && w.y < TavernFloor + 3f; }
-
-        static void Workshops()
-        {
-            // the armourer: an open front on posts, the forge, the anvil, the racks
-            var a = ThebesGen.LotOf("armorer");
-            float X = a.C.x, Y = a.C.y, y = G(X, Y);
-            House(k, X, Y - 6f, 180f, 14f, 9f, 4.4f, Kind.Common);
-            Solid(k.Stone, W(X - 4f, y + 0.6f, Y + 4f), new Vector3(2.4f, 1.2f, 2f), 0f, J(WallStone * 0.75f));
-            Brazier(X - 4f, Y + 4f, true, y + 1.2f, 8f);
-            Solid(k.Iron, W(X + 1f, y + 0.45f, Y + 4f), new Vector3(0.8f, 0.9f, 0.5f), 0f, Iron);
-            Model("weapon_rack", X + 5f, Y + 2f, 2f, 180f);
-            Model("weapon_rack", X + 8f, Y + 2f, 2f, 180f);
-            Mark("armorer", X, Y + 7f, 0.1f, Vector3.back);
-            // the carpenter: a shed, timber in piles, a cart half made
-            var c = ThebesGen.LotOf("carpenter");
-            X = c.C.x; Y = c.C.y; y = G(X, Y);
-            House(k, X, Y - 6f, 180f, 12f, 8f, 4f, Kind.Common);
-            for (int i = 0; i < 4; i++) for (int j = 0; j < 3 - i % 2; j++) Box(k.Wood, W(X + 6f + j * 0.45f, y + 0.25f + i * 0.4f, Y + 4f), new Vector3(0.4f, 0.4f, 5f), 0f, J(Timber * 1.2f, 0.1f));
-            Col(W(X + 6.5f, y + 0.8f, Y + 4f), new Vector3(1.6f, 1.6f, 5f));
-            Model("supply_cart", X - 5f, Y + 5f, 2.2f, 90f);
-            Solid(k.Wood, W(X, y + 0.4f, Y + 3f), new Vector3(2.4f, 0.8f, 0.6f), 0f, J(Timber));
-            Mark("carpenter", X, Y + 8f, 0.1f, Vector3.back);
-        }
 
         static void Baths()
         {

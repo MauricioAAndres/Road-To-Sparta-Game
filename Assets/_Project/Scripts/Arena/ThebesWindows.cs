@@ -88,7 +88,7 @@ namespace Gladiator.Arena
                 n++;
             }
             BackTorches = n;
-            Debug.Log($"[TEB] torches by the back windows: {n} of {BackWindows.Count} houses (the rest back onto a neighbour)");
+            Debug.Log($"[TEB] torches by the back and side windows: {n} of {BackWindows.Count} walls (the rest look onto a neighbour)");
             BackWindows.Clear();
         }
     }

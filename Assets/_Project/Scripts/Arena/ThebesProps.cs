@@ -108,10 +108,56 @@ namespace Gladiator.Arena
                 var c = go.AddComponent<BoxCollider>();
                 c.center = new Vector3(0f, b.SolidH * 0.5f, 0f); c.size = new Vector3(b.Solid.x, b.SolidH, b.Solid.z);
             }
+            Footing(go, kind, pos, sc, yaw);
             var lod = go.AddComponent<LODGroup>();
             lod.SetLODs(new[] { new LOD(0.008f, go.GetComponentsInChildren<Renderer>()) });
             lod.RecalculateBounds();
             return go;
+        }
+
+        /// <summary>The stone foot of a fountain, a well, a planter or a bed standing on sloping ground: its base carried down
+        /// (the same shape, round or square) to below the lowest ground under it, so its underside never shows downhill.
+        /// Only for one standing on the ground itself (not on a floor or a terrace).</summary>
+        static void Footing(GameObject go, string kind, Vector3 pos, float sc, float yaw)
+        {
+            float r = 0f; int seg = 0; Vector2 half = Vector2.zero; float cz = 0f;
+            switch (kind)
+            {
+                case "fountain_big": r = 3.25f; seg = 24; break;
+                case "fountain_mid": r = 1.75f; seg = 8; break;
+                case "well_small": r = 0.75f; seg = 16; break;
+                case "well_big": case "well_roof": r = 1.2f; seg = 16; break;
+                case "planter_round": case "oak_planter": case "tree_ring": r = 1.5f; seg = 20; break;
+                case "fountain_small": half = new Vector2(0.62f, 0.45f); cz = -0.05f; break;
+                case "planter_square": half = new Vector2(1f, 1f); break;
+                case "flowerbed": half = new Vector2(1.06f, 0.58f); break;
+                default: return;
+            }
+            float here = ThebesGen.HeightAt(pos.x, pos.z);
+            if (Mathf.Abs(pos.y - here) > 0.3f) return; // on a floor or a terrace: nothing to carry down
+            var q = Quaternion.Euler(0f, yaw, 0f);
+            float low = here;
+            if (r > 0f)
+                for (int i = 0; i < 16; i++)
+                {
+                    float a = i * Mathf.PI / 8f; var p = pos + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * r * sc;
+                    low = Mathf.Min(low, ThebesGen.HeightAt(p.x, p.z));
+                }
+            else
+                for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++)
+                    {
+                        var p = pos + q * new Vector3(i * half.x, 0f, cz + j * half.y) * sc;
+                        low = Mathf.Min(low, ThebesGen.HeightAt(p.x, p.z));
+                    }
+            float drop = pos.y - low;
+            if (drop < 0.04f) return;
+            float bottom = -(drop + 0.15f) / sc; // (its own size: the child is scaled with it)
+            var m = new MeshBuilder();
+            Color c = StoneDark * 1.05f; c.a = 1f;
+            if (r > 0f) Lathe(m, Vector3.zero, new[] { r, r }, new[] { bottom, 0.01f }, c, seg);
+            else Box(m, new Vector3(0f, (bottom + 0.01f) * 0.5f, cz), new Vector3(half.x * 2f, 0.01f - bottom, half.y * 2f), c);
+            var f = PS2Spawn.Mesh(go.transform, kind + "_foot", m.Build("tp_" + kind + "_foot"), Vector3.zero, Mat("stone"));
+            var fr = f.GetComponent<MeshRenderer>(); fr.receiveShadows = true; fr.shadowCastingMode = ShadowCastingMode.Off;
         }
 
         /// <summary>A round stone planter under a tree: a low ring and the soil in it (the grass of the tree's foot under it).</summary>
@@ -539,12 +585,13 @@ namespace Gladiator.Arena
         /// a wooden frame and a door of planks with two battens, a ring for a handle and a stone lintel over it.</summary>
         static void DoorWall(Kit k)
         {
-            const float W = 1f, H = 2.05f, back = -0.07f;
-            Box(k.Stone, new Vector3(0f, 0.06f, 0.1f), new Vector3(W + 0.5f, 0.12f, 0.4f), Stone * 0.95f);              // the sill, a step out
-            Box(k.Stone, new Vector3(0f, H + 0.24f, back + 0.08f), new Vector3(W + 0.6f, 0.2f, 0.16f), Stone);          // the lintel
-            Box(k.Wood, new Vector3(0f, H + 0.08f, back + 0.08f), new Vector3(W + 0.26f, 0.14f, 0.16f), WoodDark);       // the frame
+            // (it stands out of the wall: the leaf 0.15 m before its face, the frame and the lintel going back into it)
+            const float W = 1f, H = 2.05f, back = 0.13f;
+            Box(k.Stone, new Vector3(0f, 0.06f, back + 0.2f), new Vector3(W + 0.5f, 0.12f, 0.6f), Stone * 0.95f);              // the sill, a step out
+            Box(k.Stone, new Vector3(0f, H + 0.24f, back - 0.12f), new Vector3(W + 0.6f, 0.2f, 0.56f), Stone);          // the lintel
+            Box(k.Wood, new Vector3(0f, H + 0.08f, back - 0.1f), new Vector3(W + 0.26f, 0.14f, 0.52f), WoodDark);       // the frame
             foreach (float s in new[] { -1f, 1f })
-                Box(k.Wood, new Vector3(s * (W * 0.5f + 0.07f), 0.12f + (H - 0.04f) * 0.5f, back + 0.08f), new Vector3(0.14f, H - 0.04f, 0.16f), WoodDark);
+                Box(k.Wood, new Vector3(s * (W * 0.5f + 0.07f), 0.12f + (H - 0.04f) * 0.5f, back - 0.1f), new Vector3(0.14f, H - 0.04f, 0.52f), WoodDark);
             // the leaf: five planks, a shade apart
             for (int i = 0; i < 5; i++)
             {
