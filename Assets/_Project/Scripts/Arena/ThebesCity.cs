@@ -83,7 +83,7 @@ namespace Gladiator.Arena
             Agora(); Flush("agora");
             Market(); Flush("market");
             Tavern(); { var keep = rng; rng = new System.Random(612); Stable(); rng = new System.Random(613); TavernYard(); rng = keep; } Flush("tavern"); // (the stable its own dice: the rest as it was)
-            Inns(); Flush("inns");
+            Inns(); { var keep = rng; rng = new System.Random(614); InnsDress(); rng = keep; } Flush("inns"); // (dressed inside with their own dice)
             Workshops(); Flush("workshops");
             Baths(); Flush("baths");
             Artemis(); Flush("artemis");

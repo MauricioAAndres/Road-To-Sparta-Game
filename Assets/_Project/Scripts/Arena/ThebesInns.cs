@@ -117,6 +117,7 @@ namespace Gladiator.Arena
             var sp = Span(bc.x, bc.y, 8.3f, 5.8f, Yaw);
             float floor = sp.y + 0.22f, lo = sp.x - 1f;
             var f = new Frame(X, Y, Yaw, floor);
+            ParraFloor = floor;
             Color wall = J(Plasters[1], 0.03f);
             // the footing and the floor of boards
             Solid(k.Stone, f.At(0f, (lo - floor) * 0.5f, -4f), new Vector3(16.4f, floor - lo, 11.4f), Yaw, J(WallStone * 0.8f));
@@ -185,6 +186,7 @@ namespace Gladiator.Arena
             var sp = Span(X, Y, 5.3f, 4.3f, Yaw);
             float floor = sp.y + 0.2f, lo = sp.x - 1f;
             var f = new Frame(X, Y, Yaw, floor);
+            TuertoFloor = floor;
             Color wall = J(Plasters[3], 0.04f);
             Solid(k.Stone, f.At(0f, (lo - floor) * 0.5f, 0f), new Vector3(10.4f, floor - lo, 8.4f), Yaw, J(WallStone * 0.75f));
             Box(k.Stone, f.At(0f, 0.02f, 0f), new Vector3(9.4f, 0.05f, 7.4f), Yaw, J(new Color(0.55f, 0.48f, 0.4f)), 0.5f);
@@ -232,6 +234,7 @@ namespace Gladiator.Arena
             var sp = Span(bc.x, bc.y, 7.6f, 7f, Yaw);
             float floor = sp.y + 0.25f, lo = sp.x - 0.8f;
             var f = new Frame(X, Y, Yaw, floor);
+            LechuzaFloor = floor;
             var fu = new Frame(X, Y, Yaw, floor + U);
             Color wall = J(Plasters[1], 0.03f), wall2 = J(Plasters[4], 0.03f), beam = J(Timber * 0.8f);
             // the footing under the hall and the porch, the floors (boards inside, flags under the porch)
