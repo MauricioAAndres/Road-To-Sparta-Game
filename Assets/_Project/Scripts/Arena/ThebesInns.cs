@@ -73,9 +73,10 @@ namespace Gladiator.Arena
                 seat++;
             }
             // a jug and cups on it
-            Box(k.Dark, f.At(x - 0.4f, 0.88f, z), new Vector3(0.18f, 0.24f, 0.18f), f.Yaw, J(new Color(0.62f, 0.34f, 0.2f)));
-            Box(k.Dark, f.At(x + 0.3f, 0.81f, z + 0.2f), new Vector3(0.1f, 0.09f, 0.1f), f.Yaw, J(new Color(0.2f, 0.15f, 0.12f)));
-            Box(k.Dark, f.At(x + 0.55f, 0.81f, z - 0.25f), new Vector3(0.1f, 0.09f, 0.1f), f.Yaw, J(new Color(0.2f, 0.15f, 0.12f)));
+            // (turned: a jug and black cups; the same throws of the dice as the blocks they were)
+            Lathe(k.Plaster, f.At(x - 0.4f, 0.76f, z), 0.36f, JugShape, J(new Color(0.62f, 0.34f, 0.2f)));
+            Lathe(k.Plaster, f.At(x + 0.3f, 0.76f, z + 0.2f), 0.11f, CupShape, J(new Color(0.2f, 0.15f, 0.12f)));
+            Lathe(k.Plaster, f.At(x + 0.55f, 0.76f, z - 0.25f), 0.11f, CupShape, J(new Color(0.2f, 0.15f, 0.12f)));
         }
 
         /// <summary>The counter: the board, the jugs on it, a shelf of cups on the wall behind, amphorae.</summary>
@@ -83,9 +84,9 @@ namespace Gladiator.Arena
         {
             Solid(k.Wood, f.At(x, 0.55f, z), new Vector3(w, 1.1f, 0.9f), f.Yaw, J(Timber * 1.15f));
             Box(k.Wood, f.At(x, 1.13f, z), new Vector3(w + 0.2f, 0.06f, 1.05f), f.Yaw, J(Timber * 1.4f));
-            for (int i = 0; i < 3; i++) Box(k.Dark, f.At(x - w * 0.3f + i * w * 0.3f, 1.3f, z), new Vector3(0.2f, 0.28f, 0.2f), f.Yaw, J(new Color(0.66f, 0.38f, 0.22f)));
+            for (int i = 0; i < 3; i++) Lathe(k.Plaster, f.At(x - w * 0.3f + i * w * 0.3f, 1.16f, z), 0.4f, JugShape, J(new Color(0.66f, 0.38f, 0.22f)));
             Box(k.Wood, f.At(x, 1.85f, wallZ + 0.3f), new Vector3(w, 0.07f, 0.36f), f.Yaw, J(Timber));
-            for (int i = 0; i < 6; i++) Box(k.Dark, f.At(x - w * 0.4f + i * w * 0.16f, 2.0f, wallZ + 0.3f), new Vector3(0.14f, 0.22f, 0.14f), f.Yaw, J(i % 2 == 0 ? new Color(0.62f, 0.36f, 0.2f) : new Color(0.2f, 0.15f, 0.12f)));
+            for (int i = 0; i < 6; i++) Lathe(k.Plaster, f.At(x - w * 0.4f + i * w * 0.16f, 1.885f, wallZ + 0.3f), i % 2 == 0 ? 0.3f : 0.16f, i % 2 == 0 ? JugShape : BowlShape, J(i % 2 == 0 ? new Color(0.62f, 0.36f, 0.2f) : new Color(0.2f, 0.15f, 0.12f)));
             for (int i = 0; i < amphorae; i++) FModel(f, "greek_amphora", x - w * 0.4f + i * (w * 0.8f / Mathf.Max(1, amphorae - 1)), wallZ + 0.75f, 1.05f, R(0f, 360f));
         }
 

@@ -66,47 +66,135 @@ namespace Gladiator.Arena
                 Solid(k.Wood, W(x, g + 0.2f, y), new Vector3(1.7f, 0.4f, 0.42f), yaw, J(new Color(0.42f, 0.32f, 0.22f)));
                 YardSeat(W(x, g + 0.02f, y), (TavernFire - W(x, g, y)).normalized);
             }
-            // the tables, their benches, what is on them; neighbours at them
-            foreach (var t in new[] { new Vector2(901.6f, 628.3f), new Vector2(901.6f, 635.5f), new Vector2(925f, 628.3f), new Vector2(925f, 635.5f) })
+            // the tables (a top of planks on legs), their benches (a plank on two trestles), what is on them; neighbours at them
+            foreach (var t in new[] { new Vector2(901.6f, 628.3f), new Vector2(901.6f, 635.5f), new Vector2(925f, 628.3f), new Vector2(925f, 635.5f), new Vector2(907.6f, 628.3f), new Vector2(907.6f, 635.5f), new Vector2(919.2f, 639.2f) })
             {
                 float g = Span(t.x, t.y, 1.3f, 1.4f).y;
-                Solid(k.Wood, W(t.x, g + 0.38f, t.y), new Vector3(2.4f, 0.76f, 1.1f), 0f, J(Timber * 1.2f));
+                YardTable(W(t.x, g, t.y));
                 foreach (float s in new[] { -1f, 1f })
                 {
-                    Solid(k.Wood, W(t.x, g + 0.22f, t.y + s * 1f), new Vector3(2.2f, 0.44f, 0.4f), 0f, J(Timber));
+                    YardBench(W(t.x, g, t.y + s * 1f), 2.2f);
                     foreach (float u in new[] { -0.55f, 0.55f }) if (R(0f, 1f) < 0.6f) YardSeat(W(t.x + u, g + 0.02f, t.y + s * 1f), new Vector3(0f, 0f, s)); // (facing the table)
                 }
                 Lathe(k.Plaster, W(t.x + R(-0.5f, 0.5f), g + 0.76f, t.y), 0.42f, jug, J(clay));
-                for (int c = 0; c < 3; c++) Lathe(k.Plaster, W(t.x + R(-1f, 1f), g + 0.76f, t.y + R(-0.35f, 0.35f)), 0.12f, new[] { 0.3f, 0f, 0.5f, 1f }, J(clayDark));
-                Box(k.Wood, W(t.x + R(-0.6f, 0.6f), g + 0.78f, t.y + R(-0.2f, 0.2f)), new Vector3(0.36f, 0.03f, 0.36f), 0f, J(new Color(0.78f, 0.62f, 0.36f))); // bread
+                for (int c = 0; c < 3; c++) Lathe(k.Plaster, W(t.x + R(-1f, 1f), g + 0.76f, t.y + R(-0.35f, 0.35f)), 0.12f, CupShape, J(clayDark));
+                Box(k.Wood, W(t.x + R(-0.6f, 0.6f), g + 0.79f, t.y + R(-0.2f, 0.2f)), new Vector3(0.36f, 0.03f, 0.36f), 0f, J(new Color(0.78f, 0.62f, 0.36f))); // bread
+                if (R(0f, 1f) < 0.5f) Lathe(k.Plaster, W(t.x + R(-0.9f, 0.9f), g + 0.76f, t.y + R(-0.25f, 0.25f)), 0.12f, BowlShape, J(clay * 0.9f));
             }
-            // the pergola over the west tables: posts, beams, the slats, a vine over it
+            // the pergola over the west tables, both rows of them: posts, beams, the slats, a vine over it
             {
-                const float PX0 = 899.3f, PX1 = 903.9f, PY0 = 626.4f, PY1 = 637.4f; float top = G(901.6f, 632f) + 2.7f;
-                foreach (float x in new[] { PX0, PX1 })
+                const float PX0 = 898.1f, PX1 = 910.2f, PY0 = 625.7f, PY1 = 638.6f; float top = G(904f, 632f) + 2.7f;
+                foreach (float x in new[] { PX0, (PX0 + PX1) * 0.5f, PX1 })
                     foreach (float y in new[] { PY0, (PY0 + PY1) * 0.5f, PY1 })
                     {
                         float g = G(x, y);
                         Solid(k.Wood, W(x, (g + top) * 0.5f, y), new Vector3(0.16f, top - g, 0.16f), 0f, J(Timber * 0.85f));
                     }
-                foreach (float x in new[] { PX0, PX1 }) Box(k.Wood, W(x, top + 0.08f, (PY0 + PY1) * 0.5f), new Vector3(0.14f, 0.16f, PY1 - PY0 + 0.6f), 0f, J(Timber * 0.8f));
+                foreach (float x in new[] { PX0, (PX0 + PX1) * 0.5f, PX1 }) Box(k.Wood, W(x, top + 0.08f, (PY0 + PY1) * 0.5f), new Vector3(0.14f, 0.16f, PY1 - PY0 + 0.6f), 0f, J(Timber * 0.8f));
                 for (float y = PY0 - 0.2f; y <= PY1 + 0.2f; y += 0.55f) Box(k.Wood, W((PX0 + PX1) * 0.5f, top + 0.2f, y), new Vector3(PX1 - PX0 + 0.7f, 0.07f, 0.08f), 0f, J(Timber * 0.9f));
                 Color leaf = new Color(0.3f, 0.45f, 0.2f);
-                for (int i = 0; i < 40; i++)
+                for (int i = 0; i < 340; i++)
                 {
-                    float s0 = R(0.3f, 0.6f);
-                    BoxP(k.Cloth, W(R(PX0 - 0.3f, PX1 + 0.3f), top + R(0.22f, 0.42f), R(PY0 - 0.3f, PY1 + 0.3f)), new Vector3(s0, s0 * 0.5f, s0), Quaternion.Euler(R(-15f, 15f), R(0f, 90f), R(-15f, 15f)), J(Color.Lerp(leaf, new Color(0.42f, 0.55f, 0.24f), R(0f, 1f)), 0.08f));
+                    float s0 = R(0.4f, 0.8f);
+                    BoxP(k.Cloth, W(R(PX0 - 0.3f, PX1 + 0.3f), top + R(0.22f, 0.45f), R(PY0 - 0.3f, PY1 + 0.3f)), new Vector3(s0, s0 * 0.5f, s0), Quaternion.Euler(R(-15f, 15f), R(0f, 90f), R(-15f, 15f)), J(Color.Lerp(leaf, new Color(0.42f, 0.55f, 0.24f), R(0f, 1f)), 0.08f));
                 }
-                for (int i = 0; i < 8; i++) Box(k.Dark, W(R(PX0, PX1), top - 0.05f, R(PY0, PY1)), new Vector3(0.13f, 0.22f, 0.13f), 0f, J(new Color(0.3f, 0.12f, 0.3f), 0.1f));
+                // tendrils hanging down at the edges, the grapes
+                for (int i = 0; i < 26; i++)
+                {
+                    bool side = i % 2 == 0; float x = side ? (R(0f, 1f) < 0.5f ? PX0 : PX1) + R(-0.25f, 0.25f) : R(PX0, PX1), y = side ? R(PY0, PY1) : (R(0f, 1f) < 0.5f ? PY0 : PY1) + R(-0.25f, 0.25f);
+                    float d = R(0.3f, 0.8f);
+                    Box(k.Cloth, W(x, top + 0.2f - d * 0.5f, y), new Vector3(0.22f, d, 0.22f), R(0f, 90f), J(Color.Lerp(leaf, new Color(0.36f, 0.5f, 0.22f), R(0f, 1f)), 0.08f));
+                }
+                for (int i = 0; i < 22; i++) Box(k.Dark, W(R(PX0, PX1), top - 0.05f, R(PY0, PY1)), new Vector3(0.13f, 0.22f, 0.13f), 0f, J(new Color(0.3f, 0.12f, 0.3f), 0.1f));
             }
-            // jars of wine against the wall, barrels at the corner, a torch each end
+            // against the tavern's wall: jars of wine, firewood stacked, crates, barrels; logs leant up; a torch each end
             for (int i = 0; i < 4; i++) Model("greek_amphora", 908.2f + i * 0.62f, 624.2f, R(1f, 1.2f), R(0f, 360f));
+            LogPile(913.6f, 623.95f, 2.6f, 4);
+            LogPile(899.9f, 623.95f, 1.8f, 3);
+            Crate(W(917.6f, G(917.6f, 624.1f), 624.1f), 0.8f, R(-6f, 6f)); Crate(W(917.6f, G(917.6f, 624.1f) + 0.8f, 624.1f), 0.6f, R(-15f, 15f));
+            Crate(W(918.6f, G(918.6f, 624.15f), 624.15f), 0.7f, R(-6f, 6f));
+            Sack(W(919.5f, G(919.5f, 624f), 624f), 0.8f); Sack(W(920.1f, G(920.1f, 624.2f), 624.2f), 0.7f);
+            foreach (var (x, y) in new[] { (922.3f, 624.4f), (923.2f, 624.3f), (922.75f, 625.1f) }) Barrel(W(x, G(x, y), y), 0.9f);
             Barrel(W(928.1f, G(928.1f, 624.4f), 624.4f), 0.9f);
             Barrel(W(929.2f, G(929.2f, 624.6f), 624.6f), 0.85f);
-            foreach (var (x, y) in new[] { (897.6f, 625.6f), (929.3f, 639.2f) }) GProp("torch_ground", x, y, 0f);
+            for (int i = 0; i < 5; i++) // long poles leant on the wall
+            {
+                float x = 903.1f + i * 0.28f + R(-0.05f, 0.05f), len = R(2.6f, 3.2f), lean = R(14f, 20f);
+                var q = Quaternion.Euler(lean, R(-4f, 4f), 0f); // (the top toward the wall)
+                float py = 623.3f + len * Mathf.Sin(lean * Mathf.Deg2Rad);
+                Vector3 foot = W(x, G(x, py), py);
+                Log(foot + q * Vector3.up * len * 0.5f, q * Quaternion.Euler(90f, 0f, 0f), len, R(0.1f, 0.14f));
+            }
+            // by the tavern's east wall, south of its door: crates and sacks
+            Crate(W(927.1f, G(927.1f, 619.5f), 619.5f), 0.75f, R(-8f, 8f)); Crate(W(927.1f, G(927.1f, 620.4f), 620.4f), 0.75f, R(-8f, 8f));
+            Crate(W(927.1f, G(927.1f, 620f) + 0.75f, 620f), 0.6f, R(-15f, 15f));
+            Sack(W(927f, G(927f, 621.4f), 621.4f), 0.85f); Sack(W(927.2f, G(927.2f, 622.2f), 622.2f), 0.75f);
+            Model("greek_amphora", 927f, 618.4f, 1.1f, R(0f, 360f));
+            foreach (var (x, y) in new[] { (896.9f, 625f), (929.3f, 639.2f) }) GProp("torch_ground", x, y, 0f);
+
+            // ---- east, between the yard and the alley: a house going up
+            BuildingSite(946f, 630f);
+            // ---- north of the way to the street: where the carts stop, the trough
+            CartStop();
 
             // ---- inside
             TavernInside(jug, clay, clayDark);
+        }
+
+        /// <summary>A table: a top of planks (the joints drawn) on four legs, a rail between them; solid as a whole.</summary>
+        static void YardTable(Vector3 foot, float len = 2.4f, float wid = 1.05f)
+        {
+            Color top = J(Timber * 1.2f, 0.04f), leg = J(Timber * 0.9f);
+            Box(k.Wood, foot + new Vector3(0f, 0.725f, 0f), new Vector3(len, 0.07f, wid), 0f, top);
+            for (int i = 1; i < 4; i++) Box(k.Dark, foot + new Vector3(0f, 0.762f, -wid * 0.5f + i * wid / 4f), new Vector3(len - 0.04f, 0.005f, 0.02f), 0f, new Color(0.25f, 0.19f, 0.13f));
+            foreach (float sx in new[] { -1f, 1f })
+            {
+                foreach (float sz in new[] { -1f, 1f }) Box(k.Wood, foot + new Vector3(sx * (len * 0.5f - 0.18f), 0.345f, sz * (wid * 0.5f - 0.12f)), new Vector3(0.1f, 0.69f, 0.1f), 0f, leg);
+                Box(k.Wood, foot + new Vector3(sx * (len * 0.5f - 0.18f), 0.2f, 0f), new Vector3(0.07f, 0.07f, wid - 0.3f), 0f, leg);
+            }
+            Box(k.Wood, foot + new Vector3(0f, 0.2f, 0f), new Vector3(len - 0.4f, 0.07f, 0.07f), 0f, leg);
+            Box(k.Wood, foot + new Vector3(0f, 0.63f, 0f), new Vector3(len - 0.3f, 0.1f, wid - 0.2f), 0f, J(Timber * 0.8f)); // (the frame under the top)
+            Col(foot + new Vector3(0f, 0.38f, 0f), new Vector3(len, 0.76f, wid));
+        }
+
+        /// <summary>A bench along x: a plank on two trestles, a rail between them.</summary>
+        static void YardBench(Vector3 foot, float len)
+        {
+            Color seat = J(Timber, 0.04f), leg = J(Timber * 0.8f);
+            Box(k.Wood, foot + new Vector3(0f, 0.41f, 0f), new Vector3(len, 0.06f, 0.36f), 0f, seat);
+            foreach (float sx in new[] { -1f, 1f })
+            {
+                Box(k.Wood, foot + new Vector3(sx * (len * 0.5f - 0.25f), 0.19f, 0f), new Vector3(0.08f, 0.38f, 0.3f), 0f, leg);
+                Box(k.Wood, foot + new Vector3(sx * (len * 0.5f - 0.25f), 0.04f, 0f), new Vector3(0.1f, 0.08f, 0.38f), 0f, leg);
+            }
+            Box(k.Wood, foot + new Vector3(0f, 0.18f, 0f), new Vector3(len - 0.5f, 0.06f, 0.06f), 0f, leg);
+            Col(foot + new Vector3(0f, 0.22f, 0f), new Vector3(len, 0.44f, 0.4f));
+        }
+
+        /// <summary>A log: two boxes rolled 45 degrees about its length (an eight-sided trunk), its bark rough.</summary>
+        static void Log(Vector3 c, Quaternion q, float len, float r)
+        {
+            Color bark = J(new Color(0.42f, 0.32f, 0.22f), 0.1f);
+            BoxP(k.Wood, c, new Vector3(r * 1.7f, r * 1.7f, len), q, bark);
+            BoxP(k.Wood, c, new Vector3(r * 1.7f, r * 1.7f, len), q * Quaternion.Euler(0f, 0f, 45f), bark * 0.92f);
+            foreach (float s in new[] { -1f, 1f }) BoxP(k.Wood, c + q * new Vector3(0f, 0f, s * len * 0.5f), new Vector3(r * 1.5f, r * 1.5f, 0.02f), q * Quaternion.Euler(0f, 0f, 22.5f), J(new Color(0.72f, 0.58f, 0.4f), 0.06f));
+        }
+
+        /// <summary>Firewood stacked against a wall (the wall's face at y, the pile along x): short logs, their cut ends out,
+        /// in rows each shifted half a log, the top row shorter.</summary>
+        static void LogPile(float X, float Y, float len, int rows)
+        {
+            const float r = 0.12f, step = 0.25f, depth = 0.55f;
+            float g = G(X, Y);
+            int per = Mathf.Max(2, Mathf.FloorToInt(len / step));
+            for (int row = 0; row < rows; row++)
+            {
+                int n = per - (row % 2) - (row == rows - 1 ? 2 : 0);
+                float x0 = X - (n - 1) * step * 0.5f;
+                for (int i = 0; i < n; i++)
+                    Log(W(x0 + i * step + R(-0.02f, 0.02f), g + r + row * 0.22f, Y + depth * 0.5f + R(-0.05f, 0.05f)), Quaternion.Euler(R(-3f, 3f), R(-4f, 4f), R(0f, 45f)), depth + R(-0.06f, 0.06f), r);
+            }
+            Col(W(X, g + rows * 0.11f, Y + depth * 0.5f), new Vector3(len, rows * 0.22f, depth));
         }
 
         static void YardSeat(Vector3 at, Vector3 face)

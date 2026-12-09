@@ -89,7 +89,7 @@ namespace Gladiator.Arena
             Artemis(); Flush("artemis");
             Barracks(); Flush("barracks");
             Jail(); Flush("jail");
-            Cadmea(); Flush("cadmea");
+            Cadmea(); { var keep = rng; rng = new System.Random(615); GreekTower(585f, 1010f, 0f, "g_ctower", new Color(0.62f, 0.16f, 0.12f)); rng = keep; } Flush("cadmea"); // (the tower with its own dice)
             Atagino(); Flush("atagino");
             homeLots.Clear();
             float tp = t0; string times = "";
@@ -1145,6 +1145,8 @@ namespace Gladiator.Arena
             Mark("barracks", X + hw + 4f, Y, 0.1f, Vector3.right);
             Mark("g_barracks0", X + hw + 2f, Y - 4f, 0.1f, Vector3.right);
             Mark("g_barracks1", X + hw + 2f, Y + 4f, 0.1f, Vector3.right);
+            // the watchtower in the yard's west, between the halls, its door to the yard (with its own dice)
+            { var keep = rng; rng = new System.Random(616); GreekTower(X - hw + 11f, Y, 90f, "g_btower", blue); rng = keep; }
         }
 
         static void Jail()

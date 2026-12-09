@@ -299,7 +299,7 @@ namespace Gladiator.Arena
                 {
                     float sx = X + Rn(-0.45f, 0.45f), sy = Y + Rn(-0.45f, 0.45f), s = Rn(0.1f, 0.3f);
                     var size = new Vector3(s * Rn(0.8f, 1.3f), s * Rn(0.6f, 0.95f), s * Rn(0.8f, 1.2f));
-                    Box(kit.Stone, W(sx, G(sx, sy) + size.y * 0.25f, sy), size, Rn(0f, 360f), Dusty(WallStone * 0.72f, 0.12f));
+                    Box(kit.Stone, W(sx, G(sx, sy) + size.y * 0.25f, sy), size, Rn(0f, 360f), Dusty(Color.Lerp(WallStone, new Color(0.8f, 0.74f, 0.64f), 0.35f) * 0.96f, 0.1f));
                 }
             }
             Debug.Log($"[TEB] the bare ground: {paths} trodden paths from the doors ({lost} found no street), {shoulders} trodden street edges, {worn} worn patches, {TrodRaster.Count * FloorCell * FloorCell:0} m2 trodden, {stones} heaps of stones, {Put("grass_tuft")}/{tufts} tufts, {Put("dry_grass_patch")}/{dry} dry grass, {Put("greek_bush")}/{bushes} bushes, {Put("boulder_rock")}/{rocks} rocks; ms: {tPaths} paths, {tScan - tPaths} looking, {tTrod - tScan} the trodden cells, {clock.ElapsedMilliseconds - tTrod} putting down");

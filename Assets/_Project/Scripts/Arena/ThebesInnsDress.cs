@@ -12,6 +12,7 @@ namespace Gladiator.Arena
     {
         static float ParraFloor, TuertoFloor, LechuzaFloor;
         static readonly float[] JugShape = { 0.3f, 0f, 0.48f, 0.3f, 0.36f, 0.7f, 0.17f, 0.86f, 0.24f, 1f };
+        static readonly float[] CupShape = { 0.25f, 0f, 0.3f, 0.35f, 0.55f, 1f }, BowlShape = { 0.3f, 0f, 0.55f, 0.55f, 0.6f, 1f };
         static readonly Color JugClay = new Color(0.72f, 0.42f, 0.26f), JugDark = new Color(0.55f, 0.3f, 0.18f);
 
         static void InnsDress()

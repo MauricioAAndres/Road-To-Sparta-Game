@@ -199,7 +199,7 @@ namespace Gladiator.Arena
         // ------------------------------------------------------------------ the floors' textures (grey: the vertices tint them)
         static readonly Texture2D[] floorTex = new Texture2D[4];
         static readonly float[] floorMean = new float[4];
-        static Texture2D FloorTexture(int i)
+        internal static Texture2D FloorTexture(int i)
         {
             if (floorTex[i] != null) return floorTex[i];
             const int S = 256;
@@ -293,6 +293,48 @@ namespace Gladiator.Arena
             // pebbles
             float p = TNoise(x * 40f / S, y * 40f / S, 40);
             if (p > 0.82f) v = Mathf.Lerp(v, 1.05f, (p - 0.82f) * 4f);
+            return v;
+        }
+
+        // ------------------------------------------------------------------ the streets' textures
+        static Texture2D brickTex;
+        /// <summary>A street's stones by its rank: the high streets flagstones, the streets cobbles, the alleys bricks.</summary>
+        internal static Texture2D StreetTexture(int rank) => rank == 0 ? FloorTexture(0) : rank == 1 ? FloorTexture(1) : BrickTexture();
+        /// <summary>How many metres a street's texture covers (as its floor's).</summary>
+        internal static float StreetTile(int rank) => rank == 0 ? 3f : rank == 1 ? 1.6f : 1.2f;
+
+        static Texture2D BrickTexture()
+        {
+            if (brickTex != null) return brickTex;
+            const int S = 256;
+            var px = new Color32[S * S];
+            for (int y = 0; y < S; y++)
+                for (int x = 0; x < S; x++)
+                {
+                    float v = Brick(x, y, S);
+                    byte b = (byte)Mathf.Clamp(v * 230f, 0f, 255f);
+                    px[y * S + x] = new Color32(b, b, b, 255);
+                }
+            var t = new Texture2D(S, S, TextureFormat.RGBA32, true) { name = "street_bricks", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Repeat, anisoLevel = 2 };
+            t.SetPixels32(px); t.Apply(true);
+            return brickTex = t;
+        }
+
+        /// <summary>Fired bricks laid in courses, each course shifted half a brick; each brick its own shade, the edges worn,
+        /// the mortar dark and sandy between.</summary>
+        static float Brick(int x, int y, int S)
+        {
+            const int rows = 8, per = 4; int rh = S / rows, bw = S / per;
+            int row = y / rh, ly = y % rh;
+            int sx = (x + (row % 2) * bw / 2) % S;
+            int col = sx / bw, lx = sx % bw;
+            float noise = Fbm(x, y, S);
+            float edge = Mathf.Min(Mathf.Min(lx, bw - 1 - lx), Mathf.Min(ly, rh - 1 - ly));
+            if (edge < 1.6f + noise * 1.2f) return 0.36f + noise * 0.12f;
+            float tint = 0.78f + Hash01(row * 17 + col, 23) * 0.3f;
+            float v = tint * (0.84f + 0.24f * noise);
+            if (edge < 3.5f) v *= 0.9f;
+            if (Hash01(x * 3 + 1, y * 7 + 2) > 0.992f) v *= 0.75f; // a chip
             return v;
         }
     }

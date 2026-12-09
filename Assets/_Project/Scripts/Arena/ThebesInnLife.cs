@@ -127,7 +127,7 @@ namespace Gladiator.Arena
             }
             // the masons at the temple being built in the agora
             foreach (var (mark, who, seed) in new[] { ("work0", "Cantero", 9601), ("work1", "Albañil", 9602), ("work2", "Cantero", 9603) }) Folk(who, seed, mark);
-            foreach (var (mark, who, seed) in new[] { ("smith0", "Herrero", 9611), ("smith1", "Aprendiz del herrero", 9612), ("carp0", "Carpintero", 9621), ("carp1", "Aprendiz del carpintero", 9622) }) if (ThebesCity.Marks.ContainsKey(mark)) Folk(who, seed, mark);
+            foreach (var (mark, who, seed) in new[] { ("smith0", "Herrero", 9611), ("smith1", "Aprendiz del herrero", 9612), ("carp0", "Carpintero", 9621), ("carp1", "Aprendiz del carpintero", 9622), ("build0", "Albañil", 9631), ("build1", "Peon de obra", 9632), ("carter0", "Carretero", 9641) }) if (ThebesCity.Marks.ContainsKey(mark)) Folk(who, seed, mark);
             // the pit: Lisandro at his table, the four who fight there, the crowd (some on the benches, some at the fence)
             if (M.TryGetValue("ring_boss", out var bp))
             {

@@ -129,10 +129,12 @@ namespace Gladiator.Arena
         // ------------------------------------------------------------------ the roads and streets
         static void Roads()
         {
-            var dirt = new MeshBuilder(); var paved = new MeshBuilder();
+            var dirt = new MeshBuilder(); var paved = new[] { new MeshBuilder(), new MeshBuilder(), new MeshBuilder() }; // (by rank: flagstones, cobbles, bricks)
             foreach (var r in ThebesGen.Roads)
             {
-                var m = r.Paved ? paved : dirt;
+                int rank = Mathf.Clamp(r.Rank, 0, 2);
+                var m = r.Paved ? paved[rank] : dirt;
+                float tile = r.Paved ? ThebesCity.StreetTile(rank) : 3f, up = r.Paved ? (2 - rank) * 0.012f : 0f; // (the higher streets over the lower where they cross)
                 var pts = Sample(r.Pts, 2.5f);
                 int pl = -1, pm = -1, pr = -1;
                 float run = 0f;
@@ -145,12 +147,12 @@ namespace Gladiator.Arena
                     Vector2 dir = (nq - oq).normalized, side = new Vector2(-dir.y, dir.x);
                     float half = r.Width * 0.5f;
                     Vector2 L = q + side * half, M = q, Rr = q - side * half;
-                    Color edge = !r.Paved ? new Color(0.56f, 0.47f, 0.34f) : r.Rank == 2 ? new Color(0.57f, 0.52f, 0.44f) : r.Rank == 1 ? new Color(0.6f, 0.56f, 0.48f) : new Color(0.62f, 0.58f, 0.5f);
-                    Color mid = !r.Paved ? new Color(0.66f, 0.56f, 0.4f) : r.Rank == 2 ? new Color(0.64f, 0.6f, 0.52f) : r.Rank == 1 ? new Color(0.7f, 0.66f, 0.58f) : new Color(0.76f, 0.72f, 0.64f);
+                    Color edge = !r.Paved ? new Color(0.56f, 0.47f, 0.34f) : r.Rank == 2 ? new Color(0.58f, 0.44f, 0.35f) : r.Rank == 1 ? new Color(0.6f, 0.56f, 0.48f) : new Color(0.62f, 0.58f, 0.5f);
+                    Color mid = !r.Paved ? new Color(0.66f, 0.56f, 0.4f) : r.Rank == 2 ? new Color(0.66f, 0.5f, 0.39f) : r.Rank == 1 ? new Color(0.7f, 0.66f, 0.58f) : new Color(0.76f, 0.72f, 0.64f);
                     float n = Mathf.PerlinNoise(q.x / 9f, q.y / 9f) * 0.12f + 0.94f;
-                    int l = m.Add(Lift(L, 0.07f), Vector3.up, new Vector2(0f, run / 3f), edge * n);
-                    int c = m.Add(Lift(M, 0.09f), Vector3.up, new Vector2(half / 3f, run / 3f), mid * n);
-                    int rr = m.Add(Lift(Rr, 0.07f), Vector3.up, new Vector2(half * 2f / 3f, run / 3f), edge * n);
+                    int l = m.Add(Lift(L, 0.07f + up), Vector3.up, new Vector2(0f, run / tile), edge * n);
+                    int c = m.Add(Lift(M, 0.09f + up), Vector3.up, new Vector2(half / tile, run / tile), mid * n);
+                    int rr = m.Add(Lift(Rr, 0.07f + up), Vector3.up, new Vector2(half * 2f / tile, run / tile), edge * n);
                     if (pl >= 0) { m.Quad(pl, pm, c, l); m.Quad(pm, pr, rr, c); }
                     pl = l; pm = c; pr = rr;
                 }
@@ -166,7 +168,7 @@ namespace Gladiator.Arena
                 go.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
             }
             Put(dirt, "roads", PS2Textures.Sand);
-            Put(paved, "streets", PS2Textures.Stone);
+            for (int i = 0; i < 3; i++) Put(paved[i], "streets_" + i, ThebesCity.StreetTexture(i));
         }
 
         static Vector3 Lift(Vector2 q, float up)
