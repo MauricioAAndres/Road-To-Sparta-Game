@@ -113,6 +113,8 @@ namespace Gladiator.Arena
                 }
                 if (pl.Seats.Count > 0 || pl.Chase || pl.Squat.Count > 0) Plazas.Add(pl);
             }
+            // the tables and the fire outside Ismenias' tavern: neighbours there too (by night as well)
+            if (YardSeats.Count > 0) { var ty = new Square { Id = 999, At = TavernFire }; ty.Seats.AddRange(YardSeats); Plazas.Add(ty); }
             Debug.Log($"[TEB] the squares: {Plazas.Count} round a fountain, {seats} seats on the benches, {chases} rings to run round, {kids / 2} games of knucklebones");
         }
     }

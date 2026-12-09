@@ -25,7 +25,7 @@ namespace Gladiator.Arena
             Color stone = J(WallStone * 0.85f, 0.03f);
             // the footing, a floor of straw
             Solid(k.Stone, f.At(0f, (lo - floor) * 0.5f, 0f), new Vector3(HL * 2f + 0.5f, floor - lo, Fr - Bk + 0.4f), Yaw, stone);
-            Box(k.Wood, f.At(0f, 0.02f, 0f), new Vector3(HL * 2f - 0.4f, 0.05f, Fr - Bk - 0.4f), Yaw, J(Straw * 0.8f));
+            Box(k.Wood, f.At(0f, 0.02f, 0f), new Vector3(HL * 2f - 0.4f, 0.05f, Fr - Bk - 0.4f), Yaw, J(Color.Lerp(Straw, new Color(0.86f, 0.8f, 0.6f), 0.5f) * 0.9f));
             // the walls: the back one (west) up to the roof, the two ends, open in front
             FWall(k.Stone, f, -HL, Bk, HL, Bk, 0f, 3.85f, 0.5f, stone);
             foreach (float s in new[] { -1f, 1f })
@@ -76,6 +76,13 @@ namespace Gladiator.Arena
                 if (StableHorse(at, f.Dir(0f, -1f), J(coats[horses % coats.Length], 0.05f))) horses++;
                 if (i % 2 == 0) Box(k.Cloth, f.At(xc - 2f, 1.3f, -0.4f), new Vector3(0.18f, 0.55f, 1.3f), Yaw, J(cloths[i / 2 % cloths.Length]));
             }
+            // fresh straw, pale, strewn deep in the stalls and along the walk before them; a heap of it in the corners
+            Color pale = new Color(0.86f, 0.8f, 0.6f);
+            for (int i = 0; i < 6; i++)
+                for (int j = 0; j < 3; j++)
+                    Mound(f.At(-10f + i * 4f + R(-1.3f, 1.3f), 0.02f, R(-2.6f, 0.4f)), R(0.6f, 1f), R(0.08f, 0.16f), J(pale, 0.05f));
+            for (int i = 0; i < 12; i++) Mound(f.At(R(-11f, 11f), 0.02f, R(1.2f, 3f)), R(0.5f, 0.9f), R(0.05f, 0.1f), J(pale * 0.96f, 0.05f));
+            foreach (float x in new[] { -11.1f, 11.1f }) Mound(f.At(x, 0.02f, 2.7f), 0.8f, 0.45f, J(pale, 0.04f));
             // the bucket of water by the door of each end stall
             foreach (float x in new[] { -10.8f, 10.8f }) Barrel(f.At(x, 0f, 0.4f), 0.45f);
 
@@ -89,12 +96,13 @@ namespace Gladiator.Arena
                 Solid(k.Stone, W(891.2f, gy + 0.35f, 605.5f), new Vector3(0.9f, 0.7f, 2.6f), 0f, J(WallStone));
                 Box(k.Dark, W(891.2f, gy + 0.66f, 605.5f), new Vector3(0.68f, 0.03f, 2.36f), 0f, new Color(0.22f, 0.32f, 0.34f));
             }
-            Model("haystack", 882.6f, 621.6f, 2.1f, R(0f, 360f), J(HayTint, 0.05f));
-            Model("haystack", 885.6f, 622.4f, 1.7f, R(0f, 360f), J(HayTint, 0.05f));
-            Model("haystack", 882.4f, 602.4f, 1.8f, R(0f, 360f), J(HayTint, 0.05f));
+            // (in the corners on the tavern's side: the gate to the lane and the stable's front left clear)
+            Model("haystack", 890.9f, 622.2f, 2.1f, R(0f, 360f), J(HayTint, 0.05f));
+            Model("haystack", 891.1f, 619.2f, 1.6f, R(0f, 360f), J(HayTint, 0.05f));
+            Model("haystack", 890.9f, 601.9f, 1.8f, R(0f, 360f), J(HayTint, 0.05f));
             if (StableHorse(W(888.6f, G(888.6f, 606f), 606f), new Vector3(1f, 0f, 0.15f), J(coats[1], 0.05f))) horses++;
             if (StableHorse(W(886f, G(886f, 617f), 617f), new Vector3(-0.4f, 0f, -1f), J(coats[2], 0.05f))) horses++;
-            Mound(W(889f, G(889f, 619f), 619f), 1.2f, 0.1f, Hay);
+            Mound(W(888.6f, G(888.6f, 621.4f), 621.4f), 1.2f, 0.1f, Hay);
             foreach (float x in new[] { 883.3f, 888.7f }) GProp("torch_ground", x, 625.8f, 0f);
             // the dung heap south of it, a fork in it; a cart with hay north
             Mound(W(876f, G(876f, 627.6f) - 0.05f, 627.6f), 1.5f, 0.7f, new Color(0.3f, 0.24f, 0.17f));

@@ -49,7 +49,7 @@ namespace Gladiator.Arena
             // A: the square in the middle: the fountain on its round floor, benches round it, lamps, plane trees in planters
             Plaza(X, Y + 1f);
             // Athena, moved off the carts' cross to look at the square
-            Pedestal(760f, 786f, 3.2f, 2.2f);
+            Pedestal(760f, 786f, 3.2f, 2.2f, Mathf.Round(ALook(760f, 786f, X, Y) / 90f) * 90f);
             Model("statue_athena", 760f, 786f, 4.2f, ALook(760f, 786f, X, Y), null, G(760f, 786f) + 2.45f);
 
             // C: the market in the west, in groups that differ (stalls big and small, the awnings, barrels, a cart, the pen)
@@ -102,8 +102,8 @@ namespace Gladiator.Arena
             Sanctuary(792f, 774f);
             for (int i = 0; i < 6; i++) Stele(778f + i * 4f, 755f, 180f, 1.7f + (i % 3) * 0.25f);
             GuardPost(817f, 741f);
-            Pedestal(814f, 762f, 2.4f, 1.8f); Model("statue_apollo", 814f, 762f, 3.6f, 270f, null, G(814f, 762f) + 1.95f);
-            Pedestal(814f, 788f, 2.4f, 1.8f); Model("hoplite_statue", 814f, 788f, 3.4f, 270f, null, G(814f, 788f) + 1.95f);
+            Pedestal(814f, 762f, 2.4f, 1.8f, 270f); Model("statue_apollo", 814f, 762f, 3.6f, 270f, null, G(814f, 762f) + 1.95f);
+            Pedestal(814f, 788f, 2.4f, 1.8f, 270f); Model("hoplite_statue", 814f, 788f, 3.4f, 270f, null, G(814f, 788f) + 1.95f);
 
             // the temple the city is building, south of the square (half done)
             TempleWorks(730f, 840f);
@@ -385,12 +385,71 @@ namespace Gladiator.Arena
         }
 
         // ------------------------------------------------------------------ the agora's monuments
-        static void Pedestal(float X, float Y, float side, float tall)
+        /// <summary>A statue's pedestal: two steps, a moulded base, the die of smooth marble with a sunk panel on each face
+        /// (letters cut in the front one, a bronze wreath on the others), a moulded cornice the statue stands on. Its top is
+        /// where it was (the statues' heights are set by it). Its own dice: the city is untouched.</summary>
+        static void Pedestal(float X, float Y, float side, float tall, float front = 0f)
         {
-            float y = G(X, Y) + 0.12f;
-            Solid(k.Stone, W(X, y + 0.15f, Y), new Vector3(side + 1f, 0.3f, side + 1f), 0f, J(WallStone));
-            Solid(k.Stone, W(X, y + 0.3f + (tall - 0.45f) * 0.5f, Y), new Vector3(side, tall - 0.45f, side), 0f, J(Marble));
-            Box(k.Stone, W(X, y + tall - 0.07f, Y), new Vector3(side + 0.4f, 0.3f, side + 0.4f), 0f, J(Marble));
+            float y = G(X, Y) + 0.12f, top = y + tall + 0.08f;
+            R(0f, 1f); R(0f, 1f); R(0f, 1f); // (the old pedestal took three throws of the city's dice: the rest of the city as it was)
+            var pr = new System.Random((int)(X * 31f + Y * 7f));
+            Color M(Color c, float v = 0.03f) { float m = 1f + ((float)pr.NextDouble() * 2f - 1f) * v; return new Color(c.r * m, c.g * m, c.b * m, 1f); }
+            Color marble = M(Marble), vein = M(Marble * 0.86f), shade = M(Marble * 0.78f), step = M(WallStone * 1.02f);
+            // the steps (stone, the upper one marble), the base's mouldings
+            Box(k.Stone, W(X, y - 0.05f, Y), new Vector3(side + 1.5f, 0.34f, side + 1.5f), 0f, step); // (no wall: the carts' ways as they were)
+            Solid(k.Plaster, W(X, y + 0.24f, Y), new Vector3(side + 0.9f, 0.24f, side + 0.9f), 0f, marble);
+            Box(k.Plaster, W(X, y + 0.42f, Y), new Vector3(side + 0.42f, 0.12f, side + 0.42f), 0f, vein);
+            Box(k.Plaster, W(X, y + 0.52f, Y), new Vector3(side + 0.2f, 0.08f, side + 0.2f), 0f, marble);
+            // the die
+            float d0 = y + 0.56f, d1 = top - 0.42f, dh = d1 - d0;
+            Solid(k.Plaster, W(X, (d0 + d1) * 0.5f, Y), new Vector3(side, dh, side), 0f, marble);
+            // each face: a sunk panel with its frame; the front's letters, a wreath on the others
+            for (int i = 0; i < 4; i++)
+            {
+                float yaw = front + i * 90f;
+                var q = Quaternion.Euler(0f, yaw, 0f);
+                Vector3 c = W(X, 0f, Y);
+                Vector3 L(float x, float yy, float z) { var v = c + q * new Vector3(x, 0f, z); v.y = yy; return v; }
+                float out0 = side * 0.5f, pw = side * 0.66f, ph = dh * 0.66f, pm = (d0 + d1) * 0.5f;
+                Box(k.Plaster, L(0f, pm, out0 + 0.012f), new Vector3(pw, ph, 0.03f), yaw, shade);
+                foreach (float s in new[] { -1f, 1f })
+                {
+                    Box(k.Plaster, L(s * (pw * 0.5f + 0.04f), pm, out0 + 0.03f), new Vector3(0.08f, ph + 0.16f, 0.06f), yaw, vein);
+                    Box(k.Plaster, L(0f, pm + s * (ph * 0.5f + 0.04f), out0 + 0.03f), new Vector3(pw + 0.16f, 0.08f, 0.06f), yaw, vein);
+                }
+                if (i == 0)
+                {
+                    // three lines of letters cut dark into the panel (the shortest under)
+                    Color cut = new Color(0.32f, 0.29f, 0.25f);
+                    for (int l = 0; l < 3; l++)
+                    {
+                        float lw = pw * (l == 2 ? 0.5f : 0.8f), ly = pm + ph * 0.24f - l * ph * 0.22f;
+                        for (float x = -lw * 0.5f; x < lw * 0.5f - 0.05f; x += 0.13f)
+                        {
+                            if (pr.NextDouble() < 0.12) continue; // (a space between the words)
+                            float lh = l == 0 ? 0.16f : 0.12f;
+                            Box(k.Dark, L(x + 0.05f, ly, out0 + 0.03f), new Vector3(0.08f, lh, 0.012f), yaw, cut);
+                        }
+                    }
+                }
+                else
+                {
+                    // a laurel wreath of bronze gone green, its ribbon hanging
+                    Color bronze = new Color(0.36f, 0.42f, 0.3f), ribbon = new Color(0.42f, 0.36f, 0.22f);
+                    float rr = Mathf.Min(pw, ph) * 0.3f;
+                    for (int j = 0; j < 14; j++)
+                    {
+                        float a = (j + 0.5f) / 14f * Mathf.PI * 2f;
+                        if (Mathf.Abs(Mathf.DeltaAngle(a * Mathf.Rad2Deg, 270f)) < 22f) continue; // (open below, where the ribbon ties)
+                        BoxP(k.Iron, L(Mathf.Cos(a) * rr, pm + Mathf.Sin(a) * rr, out0 + 0.05f), new Vector3(0.12f, 0.07f, 0.04f), q * Quaternion.Euler(0f, 0f, a * Mathf.Rad2Deg + 90f + 25f), bronze);
+                    }
+                    foreach (float s in new[] { -1f, 1f }) BoxP(k.Iron, L(s * 0.06f, pm - rr - 0.16f, out0 + 0.04f), new Vector3(0.05f, 0.3f, 0.02f), q * Quaternion.Euler(0f, 0f, s * 12f), ribbon);
+                }
+            }
+            // the cornice: a band, a moulding out, the slab on top
+            Box(k.Plaster, W(X, top - 0.37f, Y), new Vector3(side + 0.08f, 0.1f, side + 0.08f), 0f, vein);
+            Box(k.Plaster, W(X, top - 0.25f, Y), new Vector3(side + 0.32f, 0.14f, side + 0.32f), 0f, marble);
+            Box(k.Plaster, W(X, top - 0.09f, Y), new Vector3(side + 0.5f, 0.18f, side + 0.5f), 0f, M(Marble * 1.03f));
         }
 
         /// <summary>The bema: a stone platform with its steps at the back, where one stands to speak to the people.</summary>

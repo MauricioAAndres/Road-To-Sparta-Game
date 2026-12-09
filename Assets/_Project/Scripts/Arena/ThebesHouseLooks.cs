@@ -1,3 +1,4 @@
+using Gladiator.PS2Style;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -161,6 +162,65 @@ namespace Gladiator.Arena
                     for (int i = 0; i < 4; i++) Box(kit.Dark, L(dx + Rr(-1f, 1f), top - 0.08f, d * 0.5f + Rr(0.3f, 1.2f)), new Vector3(0.13f, 0.22f, 0.13f), yaw, J(new Color(0.3f, 0.12f, 0.3f), 0.1f));
                     if (Vines < 3) Debug.Log($"[TEB] a vine at {X:0} {Y:0}");
                     Vines++;
+                }
+            }
+            // beside the door (one side or the other): a jar, a stone bench, pots with plants, firewood stacked; only where it
+            // leaves the street and the neighbour clear (its own dice; no colliders but the bench)
+            {
+                float side = H() < 0.5f ? -1f : 1f, roll = H(), jx = Rr(-0.15f, 0.15f);
+                float x = dx + side * Rr(1.25f, 1.7f);
+                if (Mathf.Abs(x) < w * 0.5f - 0.5f && roll < 0.78f)
+                {
+                    float z = d * 0.5f + 0.42f, g = GL(x, z);
+                    var p = PL(x, z);
+                    bool ok = foot - g < 0.6f && ThebesGen.RoadDist(p.x, p.y, out _) > 0.25f && !OtherHouse(p.x, p.y, X, Y);
+                    Color Hj(Color cc, float v = 0.06f) { float m = 1f + (H() * 2f - 1f) * v; return new Color(cc.r * m, cc.g * m, cc.b * m, 1f); }
+                    if (ok && roll < 0.22f)
+                    {
+                        // a big jar or two
+                        ModelProps.Spawn(models, "greek_amphora", L(x + jx, g, z), Rr(0.9f, 1.25f), Rr(0f, 360f), null, true, 0.02f);
+                        if (H() < 0.5f) ModelProps.Spawn(models, "greek_amphora", L(x + side * 0.55f, g, z + 0.05f), Rr(0.7f, 0.95f), Rr(0f, 360f), null, true, 0.02f);
+                    }
+                    else if (ok && roll < 0.42f)
+                    {
+                        // a stone bench against the wall
+                        float bx = dx + side * 1.75f;
+                        if (Mathf.Abs(bx) < w * 0.5f - 0.9f)
+                        {
+                            var bp = PL(bx, d * 0.5f + 0.32f);
+                            if (ThebesGen.RoadDist(bp.x, bp.y, out _) > 1f) Solid(kit.Stone, L(bx, g + 0.22f, d * 0.5f + 0.32f), new Vector3(1.5f, 0.44f, 0.45f), yaw, Hj(WallStone * 0.9f));
+                            else Box(kit.Stone, L(bx, g + 0.22f, d * 0.5f + 0.32f), new Vector3(1.5f, 0.44f, 0.45f), yaw, Hj(WallStone * 0.9f)); // (by a street: nothing for the carts to catch on)
+                            Box(kit.Stone, L(bx, g + 0.46f, d * 0.5f + 0.33f), new Vector3(1.6f, 0.06f, 0.5f), yaw, Hj(WallStone));
+                        }
+                    }
+                    else if (ok && roll < 0.62f)
+                    {
+                        // pots with plants (two or three)
+                        int n = 2 + (H() < 0.4f ? 1 : 0);
+                        for (int i = 0; i < n; i++)
+                        {
+                            float px = x + side * i * 0.5f, ph = Rr(0.3f, 0.45f);
+                            if (Mathf.Abs(px) > w * 0.5f - 0.25f) break;
+                            Color clay = Hj(new Color(0.66f, 0.38f, 0.24f), 0.08f);
+                            Box(kit.Plaster, L(px, g + ph * 0.5f, z - 0.1f), new Vector3(ph * 0.85f, ph, ph * 0.85f), yaw + Rr(0f, 45f), clay);
+                            Box(kit.Plaster, L(px, g + ph - 0.02f, z - 0.1f), new Vector3(ph * 0.95f, 0.06f, ph * 0.95f), yaw, clay * 0.9f);
+                            Color leaf = H() < 0.7f ? new Color(0.28f, 0.44f, 0.2f) : new Color(0.4f, 0.5f, 0.24f);
+                            for (int j = 0; j < 3; j++)
+                            {
+                                float s0 = Rr(0.18f, 0.3f);
+                                BoxP(kit.Cloth, L(px + Rr(-0.1f, 0.1f), g + ph + s0 * 0.5f + j * 0.08f, z - 0.1f + Rr(-0.1f, 0.1f)), new Vector3(s0, s0, s0), q * Quaternion.Euler(Rr(-20f, 20f), Rr(0f, 90f), Rr(-20f, 20f)), Hj(leaf, 0.1f));
+                            }
+                            if (H() < 0.35f) Box(kit.Cloth, L(px, g + ph + 0.3f, z - 0.1f), new Vector3(0.08f, 0.08f, 0.08f), yaw, H() < 0.5f ? new Color(0.8f, 0.2f, 0.18f) : new Color(0.9f, 0.86f, 0.7f)); // a flower
+                        }
+                    }
+                    else if (ok)
+                    {
+                        // firewood stacked against the wall
+                        int rows = 2 + (H() < 0.5f ? 1 : 0);
+                        for (int r = 0; r < rows; r++)
+                            for (int i = 0; i < 4 - (r == rows - 1 ? 1 : 0); i++)
+                                BoxP(kit.Wood, L(x - 0.38f + i * 0.25f + (r % 2) * 0.12f, g + 0.11f + r * 0.2f, d * 0.5f + 0.32f), new Vector3(0.2f, 0.19f, 0.5f), q * Quaternion.Euler(0f, Rr(-6f, 6f), Rr(0f, 90f)), Hj(new Color(0.44f, 0.33f, 0.22f), 0.12f));
+                    }
                 }
             }
             // the sides, for the washing lines (not the stair's)
