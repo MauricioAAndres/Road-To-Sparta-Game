@@ -99,6 +99,7 @@ namespace Gladiator.Arena
             BuildHomes(); Lap("homes");
             PlacedProps(); Lap("props");
             WorkshopGreens(); Lap("greens");
+            PlazaSpots(); Lap("squares");
             PaintedFloors(); Lap("floors");
             RoadTorches(); Lap("torches");
             BackWindowTorches(); WashingLines(); Lap("windows");

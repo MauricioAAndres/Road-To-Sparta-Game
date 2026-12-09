@@ -161,6 +161,7 @@ namespace Gladiator.Arena
             ThebesAlarm.Attach(gameObject, p, this, watch, h); // the guards at the crossings, the hunt, the jail
             ThebesHomes.Attach(gameObject, p); // the homes you walk into
             ThebesInnLife.Attach(gameObject, p, h, this); // the two taverns more, the boxers' pit
+            ThebesPlazaLife.Attach(gameObject, p); // neighbours on the benches by the fountains, children at play
             watch.OnFound = (g, who) => { if (!InScene && !Leaving) { Net?.Send("TBSEEN", g.F.DisplayName); StartCoroutine(Reset("¡OS HAN DESCUBIERTO!", g.F.DisplayName.ToUpperInvariant() + " DA LA VOZ DE ALARMA", false)); } };
             ThebesMap.Attach(gameObject, h);
             ThebesEditor.Attach(gameObject, p); // F2: the map editor
@@ -1415,6 +1416,33 @@ namespace Gladiator.Arena
             Log($"climb: {ok2} of {picks.Count} towers gone up all the way");
         }
 
+        /// <summary>"-ch2plaza [n]": the player by a square by day (the n-th with children running, knucklebones and neighbours),
+        /// the people made, two pictures a little apart (the children moved?), one by night.</summary>
+        IEnumerator PlazaRun()
+        {
+            var a = System.Environment.GetCommandLineArgs(); int k = System.Array.IndexOf(a, "-ch2plaza");
+            int want = k >= 0 && k + 1 < a.Length && int.TryParse(a[k + 1], out int w) ? w : 0;
+            Log($"squares: {ThebesCity.Plazas.Count}");
+            ThebesCity.Square sq = null; int seen = 0;
+            foreach (var s in ThebesCity.Plazas) if (s.Chase && s.Squat.Count > 0 && s.Seats.Count > 0 && seen++ == want) { sq = s; break; }
+            if (sq == null) { Log("FAIL no square with all of it"); yield break; }
+            ThebesDirector.Hold = true; // (by day before the tavern the director would send him back to the wall)
+            Thebes.Hour = 11f; DayNightCycle.ForcedHour = 11f;
+            Vector3 stand = sq.At + new Vector3(sq.Ring + 6f, 0f, 2f); stand.y = ThebesGen.HeightAt(stand.x, stand.z) + 0.2f;
+            ThebesWatch.Place(pl, stand);
+            yield return Wait(6f);
+            Log($"square {sq.Id} at {ThebesGen.PX(sq.At.x):0} {ThebesGen.PY(sq.At.z):0}: ring {sq.Ring:0.0}, {sq.Seats.Count} seats, {sq.Squat.Count} squatting; {ThebesPlazaLife.Made} people made");
+            Vector3 eye = sq.At + new Vector3(sq.Ring + 7f, 3.2f, sq.Ring + 5f), at = sq.At + Vector3.up * 0.8f;
+            ThebesDirector.Hold = true;
+            yield return View("plaza_1", eye, at, 11f); ThebesDirector.Hold = true;
+            yield return Wait(2.5f);
+            yield return View("plaza_2", eye, at, 11f); ThebesDirector.Hold = true;
+            yield return View("plaza_3", sq.At + new Vector3(-sq.Ring - 5f, 2.2f, -2f), at, 11f); ThebesDirector.Hold = true;
+            Thebes.Hour = 22f; DayNightCycle.ForcedHour = 22f;
+            yield return Wait(1.5f);
+            yield return View("plaza_noche", eye, at, 22f);
+        }
+
         IEnumerator FreeRun()
         {
             yield return Wait(1f);
@@ -1763,6 +1791,7 @@ namespace Gladiator.Arena
             if (Arg("-ch2agora")) { yield return AgoraRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (Arg("-ch2climb")) { yield return ClimbRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (Arg("-ch2free")) { yield return FreeRun(); Log("DONE"); Application.Quit(0); yield break; }
+            if (Arg("-ch2plaza")) { yield return PlazaRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (Arg("-ch2map")) { ThebesMap.Force = true; yield return Wait(1.5f); yield return Shot("mapa"); ThebesMap.Force = false; yield return Wait(0.5f); Log("DONE"); Application.Quit(0); yield break; }
             var M = ThebesCity.Marks;
             // the pictures, by day
