@@ -38,6 +38,7 @@ namespace Gladiator.Arena
             float D() => (float)dice.NextDouble();
             float Rn(float a, float b) => a + (b - a) * D();
             mapCells = RasterFloors(ThebesMapFile.Strokes);
+            foreach (var g in CityGreen) RasterStroke(mapCells, g, true); // (the grass the city lays by itself, under the map's)
             bool Painted(float X, float Y) => mapCells.ContainsKey(((long)Mathf.FloorToInt(X / FloorCell) << 32) | (uint)Mathf.FloorToInt(Y / FloorCell));
 
             // the houses and the map's things in 16 m buckets (to ask only those about)

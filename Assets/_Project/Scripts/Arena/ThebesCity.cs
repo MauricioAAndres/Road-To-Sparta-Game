@@ -1147,6 +1147,8 @@ namespace Gladiator.Arena
             Mark("g_barracks1", X + hw + 2f, Y + 4f, 0.1f, Vector3.right);
             // the watchtower in the yard's west, between the halls, its door to the yard (with its own dice)
             { var keep = rng; rng = new System.Random(616); GreekTower(X - hw + 11f, Y, 90f, "g_btower", blue); rng = keep; }
+            // the training ground: the drill ground, dummies, butts, the sparring ring, benches (with its own dice)
+            { var keep = rng; rng = new System.Random(618); BarracksYard(X, Y, hw, hd); rng = keep; }
         }
 
         static void Jail()
@@ -1166,8 +1168,12 @@ namespace Gladiator.Arena
             }
             Box(k.Wood, W(X, foot + 1.4f, Y + 5.05f), new Vector3(2f, 2.8f, 0.12f), 0f, J(Door * 0.8f));
             for (int b = 0; b < 5; b++) Box(k.Iron, W(X, foot + 0.4f + b * 0.6f, Y + 5.12f), new Vector3(2f, 0.08f, 0.06f), 0f, Iron);
-            Mark("jail", X, Y + 9f, 0.1f, Vector3.back);
-            Mark("g_jail0", X - 3f, Y + 7f, 0.1f, Vector3.back);
+            // the yard's high wall round it, the gate in front of the door (with its own dice); the mark (where one is thrown
+            // out, where the carts stop) and the guards outside the gate
+            { var keep = rng; rng = new System.Random(617); JailYard(X - 46f, Y - 36f, X + 38f, Y + 10f, X); rng = keep; }
+            Mark("jail", X, Y + 14.5f, 0.1f, Vector3.back);
+            Mark("g_jail0", X - 3f, Y + 13.5f, 0.1f, Vector3.back);
+            Mark("g_jail1", X + 3.5f, Y + 13.5f, 0.1f, Vector3.back);
         }
 
         /// <summary>The gates' floors: a flat bed of stone through each gate, three metres out of the wall on both sides

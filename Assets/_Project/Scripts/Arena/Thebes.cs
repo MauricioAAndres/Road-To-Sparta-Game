@@ -162,6 +162,7 @@ namespace Gladiator.Arena
             ThebesHomes.Attach(gameObject, p); // the homes you walk into
             ThebesInnLife.Attach(gameObject, p, h, this); // the two taverns more, the boxers' pit
             ThebesPlazaLife.Attach(gameObject, p); // neighbours on the benches by the fountains, children at play
+            ThebesBarracksLife.Attach(gameObject, p); // the soldiers training in the barracks' yard, by day
             watch.OnFound = (g, who) => { if (!InScene && !Leaving) { Net?.Send("TBSEEN", g.F.DisplayName); StartCoroutine(Reset("¡OS HAN DESCUBIERTO!", g.F.DisplayName.ToUpperInvariant() + " DA LA VOZ DE ALARMA", false)); } };
             ThebesMap.Attach(gameObject, h);
             ThebesEditor.Attach(gameObject, p); // F2: the map editor
@@ -1443,6 +1444,31 @@ namespace Gladiator.Arena
             yield return View("plaza_noche", eye, at, 22f);
         }
 
+        /// <summary>"-ch2cuartel": the player in the barracks' yard by day: the soldiers made, pictures a little apart, one by night.</summary>
+        IEnumerator BarracksRun()
+        {
+            ThebesDirector.Hold = true;
+            Thebes.Hour = 10f; DayNightCycle.ForcedHour = 10f;
+            ThebesWatch.Place(pl, P(535, 742, 0.2f)); // (outside the gate: made, not shown)
+            yield return Wait(8f);
+            Log($"barracks from outside: {ThebesBarracksLife.Made} soldiers made, {ThebesBarracksLife.Shown} shown (expected 0)");
+            ThebesWatch.Place(pl, P(472, 762, 0.2f));
+            yield return Wait(2f);
+            ThebesWatch.Place(pl, P(472, 762, 0.2f));
+            Log($"barracks: {ThebesBarracksLife.Made} soldiers made, {ThebesBarracksLife.Shown} shown");
+            { Camera.main.transform.position = P(505, 742, 6); Camera.main.transform.LookAt(P(445, 728, 1)); foreach (bool lod in new[] { true, false, true }) { Gladiator.Character.HumanoidPoser.Lod = lod; yield return Wait(0.5f); Gladiator.Core.FramePerf.On = true; Gladiator.Core.FramePerf.Reset(); int fr = 0; float t0 = Time.realtimeSinceStartup; while (Time.realtimeSinceStartup - t0 < 3f) { fr++; yield return null; } Log($"barracks (lod {lod}): {fr / 3f:0} fps, {ThebesBarracksLife.Shown} shown; ms a frame: poser {Gladiator.Core.FramePerf.Ms(Gladiator.Core.FramePerf.Slot.Poser) / fr:0.00}, fighter {Gladiator.Core.FramePerf.Ms(Gladiator.Core.FramePerf.Slot.Fighter) / fr:0.00}, ai {Gladiator.Core.FramePerf.Ms(Gladiator.Core.FramePerf.Slot.EnemyAI) / fr:0.00}"); Gladiator.Core.FramePerf.On = false; } }
+            ThebesDirector.Hold = true;
+            yield return View("cuartel_1", P(505, 742, 6), P(445, 728, 1), 10f); ThebesDirector.Hold = true;
+            yield return Wait(2.2f);
+            yield return View("cuartel_2", P(452, 718, 2.2f), P(440, 730, 1), 10f); ThebesDirector.Hold = true;
+            yield return View("cuartel_3", P(497, 742, 2.4f), P(488, 751, 1), 10f); ThebesDirector.Hold = true;
+            yield return View("cuartel_4", P(490, 726, 2.4f), P(488, 708, 1), 10f); ThebesDirector.Hold = true;
+            yield return View("cuartel_5", P(470, 712, 3f), P(440, 750, 0.5f), 10f); ThebesDirector.Hold = true;
+            Thebes.Hour = 22f; DayNightCycle.ForcedHour = 22f;
+            yield return Wait(1.5f);
+            Log($"barracks by night: {ThebesBarracksLife.Shown} shown (expected 0)");
+        }
+
         IEnumerator FreeRun()
         {
             yield return Wait(1f);
@@ -1792,6 +1818,7 @@ namespace Gladiator.Arena
             if (Arg("-ch2climb")) { yield return ClimbRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (Arg("-ch2free")) { yield return FreeRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (Arg("-ch2plaza")) { yield return PlazaRun(); Log("DONE"); Application.Quit(0); yield break; }
+            if (Arg("-ch2cuartel")) { yield return BarracksRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (Arg("-ch2map")) { ThebesMap.Force = true; yield return Wait(1.5f); yield return Shot("mapa"); ThebesMap.Force = false; yield return Wait(0.5f); Log("DONE"); Application.Quit(0); yield break; }
             var M = ThebesCity.Marks;
             // the pictures, by day
