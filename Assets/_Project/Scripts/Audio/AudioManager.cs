@@ -93,6 +93,7 @@ namespace Gladiator.Audio
             Register("block", SoundSynth.Block(0), SoundSynth.Block(1), SoundSynth.Block(2));
             Register("guard_break", SoundSynth.GuardBreak());
             Register("step", SoundSynth.Step(0), SoundSynth.Step(1), SoundSynth.Step(2), SoundSynth.Step(3));
+            Register("step_soft", SoundSynth.SoftStep(0), SoundSynth.SoftStep(1), SoundSynth.SoftStep(2), SoundSynth.SoftStep(3));
             Register("hoof", SoundSynth.Hoof(0), SoundSynth.Hoof(1), SoundSynth.Hoof(2), SoundSynth.Hoof(3));
             // our own ambiences: the recorded wind and fire loops had crickets chirping all the time
             Register("amb_wind", SoundSynth.WindLoop());
@@ -148,6 +149,8 @@ namespace Gladiator.Audio
 
         /// <summary>How many sounds come from recordings (Resources/Audio/Sfx) instead of the synthesizer.</summary>
         public static int Recorded { get; private set; }
+        /// <summary>Everyone's steps: off (they rang like iron pipes knocked together); only the player's feet are heard, soft.</summary>
+        public static bool FeetHeard = false;
 
         /// <summary>The recorded sounds (Resources/Audio/Sfx/&lt;key&gt;_NN): each key's takes replace the synthesized
         /// ones (hits, blocks, swings, horns...) or add new sounds (wolves, sheep, the gate, the arrows, the ambiences).</summary>
@@ -570,7 +573,8 @@ namespace Gladiator.Audio
                     {
                         dist = 0f;
                         float vol = Mathf.Lerp(0.25f, 0.5f, Mathf.Clamp01(speed / 5f)) * (f.Crouching ? 0.5f : 1f);
-                        Play("step", p, vol, 0.12f);
+                        if (FeetHeard) Play("step", p, vol, 0.12f);
+                        else if (f.GetComponent<PlayerController>() != null) Play("step_soft", p, vol * 0.55f, 0.1f); // (only the player's own feet, quiet)
                     }
                 }
                 steps[f] = (p, dist);

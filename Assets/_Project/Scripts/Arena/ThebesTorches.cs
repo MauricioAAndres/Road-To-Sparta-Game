@@ -19,7 +19,7 @@ namespace Gladiator.Arena
 
         static readonly Color Pitch = new Color(0.16f, 0.12f, 0.09f), FireO = new Color(1f, 0.55f, 0.16f), FireY = new Color(1f, 0.86f, 0.42f), FireR = new Color(0.92f, 0.36f, 0.1f);
 
-        static void ClearTorches() { Torches.Clear(); RoadPosts.Clear(); DoorTorches = 0; ThebesLamps.Spots.Clear(); BackWindows.Clear(); SideWalls.Clear(); Stairs = 0; Vines = 0; HouseDoors.Clear(); CityGreen.Clear(); }
+        static void ClearTorches() { Torches.Clear(); RoadPosts.Clear(); DoorTorches = 0; ThebesLamps.Spots.Clear(); BackWindows.Clear(); SideWalls.Clear(); Stairs = 0; StairSpots.Clear(); Vines = 0; HouseDoors.Clear(); CityGreen.Clear(); ClearLife(); }
 
         /// <summary>The flames of a torch (crossed blades, a yellow core) in the kit's fire mesh, unlit.</summary>
         static void FireMesh(Kit kit, Vector3 at, float size, float yaw)

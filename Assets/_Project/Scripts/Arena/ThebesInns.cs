@@ -141,6 +141,7 @@ namespace Gladiator.Arena
             FCounter(f, 1f, -7.3f, 6.5f, -9.25f, 4);
             Solid(k.Stone, f.At(-6.2f, 0.25f, -7.6f), new Vector3(2f, 0.5f, 2f), Yaw, J(WallStone * 0.8f));
             FFire(f, -6.2f, -7.6f, floor + 0.5f, 11f);
+            InnChimney(f, -6.2f, -7.6f, H - 0.2f, H + 2.5f, Yaw);
             int seat = 0;
             foreach (var (tx, tz) in new[] { (-4.6f, -4.4f), (4.6f, -4.4f), (-4.6f, -0.9f), (4.6f, -0.9f) }) FTable(f, tx, tz, "inn_parra_seat", ref seat);
             FMark(f, "inn_parra_keeper", 1f, -8.4f, 0f, 1f);
@@ -207,6 +208,7 @@ namespace Gladiator.Arena
             for (int i = 0; i < 4; i++) FModel(f, "greek_amphora", 4.3f, -3f + i * 1.1f, 1f, R(0f, 360f));
             Solid(k.Stone, f.At(-3.9f, 0.22f, -2.9f), new Vector3(1.5f, 0.44f, 1.5f), Yaw, J(WallStone * 0.7f));
             FFire(f, -3.9f, -2.9f, floor + 0.44f, 9f);
+            InnChimney(f, -3.9f, -2.9f, H - 0.2f, H + 2.1f, Yaw);
             int seat = 0;
             FTable(f, -3.1f, 1.2f, "inn_tuerto_seat", ref seat, 2f);
             FTable(f, 3.1f, 1.2f, "inn_tuerto_seat", ref seat, 2f);
@@ -352,6 +354,7 @@ namespace Gladiator.Arena
             Solid(k.Stone, fu.At(1.2f, 0.3f, 1f), new Vector3(0.5f, 0.6f, 0.5f), Yaw, J(Marble));
             Krater(fu.At(1.2f, 0.6f, 1f), 0.55f, J(Black));
             FFire(fu, -3.8f, 3.6f, floor + U, 9f);
+            InnChimney(fu, -3.8f, 3.6f, H2 - 0.2f, H2 + 2.3f, Yaw);
             Amphora(fu.At(-6.3f, 0f, -4.3f), 1f, J(ClayDark));
             Marks["inn_lechuza_door"] = f.Ground(0f, 11.2f, 0.1f);
             Faces["inn_lechuza_door"] = f.Dir(0f, -1f);

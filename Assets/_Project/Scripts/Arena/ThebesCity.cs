@@ -81,7 +81,7 @@ namespace Gladiator.Arena
             Apollo(); Flush("apollo");
             CityWalls(); GateFloors(); Flush("citywalls");
             Agora(); Flush("agora");
-            Market(); Flush("market");
+            Market(); { var keep = rng; rng = new System.Random(622); CenterExtras(); rng = keep; } { var keep = rng; rng = new System.Random(624); MarketMore(); rng = keep; } Flush("market"); // (more in the agora and the market: their own dice)
             Tavern(); { var keep = rng; rng = new System.Random(612); Stable(); rng = new System.Random(613); TavernYard(); rng = keep; } Flush("tavern"); // (the stable its own dice: the rest as it was)
             Inns(); { var keep = rng; rng = new System.Random(614); InnsDress(); rng = keep; } Flush("inns"); // (dressed inside with their own dice)
             Workshops(); Flush("workshops");
@@ -190,6 +190,15 @@ namespace Gladiator.Arena
             Face(b, c * 0.8f, q * Vector3.right, fr, br, rr);
             Face(b, c * 0.8f, q * Vector3.left, fl, bl, rl);
             Face(b, c * 0.6f, Vector3.down, fl, fr, br, bl);
+            // its two slopes solid (one jumping onto a roof stands on its tiles): a thin slab under each
+            if (w < 1.5f) return;
+            float len = Mathf.Sqrt(D2 * D2 + rise * rise), a = Mathf.Atan2(rise, D2) * Mathf.Rad2Deg, t = 0.3f;
+            foreach (float s in new[] { 1f, -1f })
+            {
+                var qs = q * Quaternion.Euler(s * a, 0f, 0f);
+                Vector3 n = qs * Vector3.up, mid = P(0f, rise * 0.5f, s * D2 * 0.5f) - n * (t * 0.5f);
+                PS2Spawn.BoxCollider(cols, mid, new Vector3(W2 * 2f, t, len), qs);
+            }
         }
 
         /// <summary>A round column (eight sides) with its base and capital.</summary>
@@ -380,6 +389,11 @@ namespace Gladiator.Arena
 
         /// <summary>A house of the city: a stone footing, plastered walls, a tiled roof (or a flat one), a door to the street,
         /// small windows; the bigger ones round a courtyard. <paramref name="yaw"/>: where the door looks (0 north).</summary>
+        /// <summary>The next house is left hollow (its walls and inside built after: the barracks' halls); the same throws of
+        /// the city's dice as a full one. What it leaves for the inside: its floor, its door's place, its plaster.</summary>
+        static bool hollow;
+        static float hollowFoot, hollowDx; static Color hollowWall;
+
         static void House(Kit kit, float X, float Y, float yaw, float w, float d, float h, Kind kind)
         {
             if (capture) Placed.Add(Rec(X, Y, yaw, w, d, h, kind == Kind.Small ? "chica" : kind == Kind.Noble ? "noble" : "comun"));
@@ -401,17 +415,23 @@ namespace Gladiator.Arena
             if (!court)
             {
                 Box(kit.Stone, L(0f, (lo + foot) * 0.5f, 0f), new Vector3(w + 0.3f, foot - lo, d + 0.3f), yaw, J(WallStone * 0.85f));
-                Box(kit.Plaster, L(0f, foot + h * 0.5f, 0f), new Vector3(w, h, d), yaw, wall);
-                Col(L(0f, (lo + foot + h) * 0.5f, 0f), new Vector3(w + 0.3f, foot + h - lo, d + 0.3f), yaw);
+                if (!hollow)
+                {
+                    Box(kit.Plaster, L(0f, foot + h * 0.5f, 0f), new Vector3(w, h, d), yaw, wall);
+                    Col(L(0f, (lo + foot + h) * 0.5f, 0f), new Vector3(w + 0.3f, foot + h - lo, d + 0.3f), yaw);
+                }
+                else { Col(L(0f, (lo + foot) * 0.5f, 0f), new Vector3(w + 0.3f, foot - lo, d + 0.3f), yaw); hollowFoot = foot; hollowDx = dx; hollowWall = wall; }
                 bool flat = kind == Kind.Small && rng.NextDouble() < 0.45 || rng.NextDouble() < 0.12;
                 if (flat)
                 {
                     // a flat roof, a low parapet, sometimes an awning
                     Box(kit.Plaster, L(0f, foot + h + 0.2f, 0f), new Vector3(w + 0.2f, 0.4f, d + 0.2f), yaw, wall * 0.95f);
                     Box(kit.Wood, L(0f, foot + h + 0.45f, 0f), new Vector3(w - 0.2f, 0.12f, d - 0.2f), yaw, J(Timber * 1.1f));
+                    Col(L(0f, foot + h + 0.255f, 0f), new Vector3(w + 0.2f, 0.51f, d + 0.2f), yaw); // (one walks on it: the stairs go up)
                 }
                 else Gable(kit.Roof, L(0f, foot + h, 0f), w, d, d * 0.22f, yaw, tile);
                 stairSide = HouseLooks(kit, hr, X, Y, yaw, w, d, h, foot, dx, wall, tile, flat);
+                if (!flat) Chimney(kit, X, Y, yaw, w, d, h, foot, wall); // (a hash of its place: no draw from the city's dice)
             }
             else
             {
@@ -443,7 +463,7 @@ namespace Gladiator.Arena
             }
             // the door to the street, windows
             if (!court) rng.NextDouble(); // (the draw the door's place once took: the rest of the city as it was)
-            Box(kit.Dark, L(dx, foot + 1.1f, d * 0.5f + 0.04f), new Vector3(1.3f, 2.2f, 0.1f), yaw, J(Door, 0.1f));
+            { var dc = J(Door, 0.1f); if (!hollow) Box(kit.Dark, L(dx, foot + 1.1f, d * 0.5f + 0.04f), new Vector3(1.3f, 2.2f, 0.1f), yaw, dc); }
             Box(kit.Wood, L(dx, foot + 2.3f, d * 0.5f + 0.08f), new Vector3(1.7f, 0.18f, 0.14f), yaw, J(Timber));
             DoorTorch(kit, c, yaw, w, d * 0.5f, dx, foot, kind == Kind.Noble, kind == Kind.Noble ? 1.4f : 1.15f); // a torch by the door (two at a noble's)
             // still above the street: steps down from the door
@@ -1068,6 +1088,7 @@ namespace Gladiator.Arena
             // the hearth, its fire
             Solid(k.Stone, W(908.5f, floor + 0.25f, 606.5f), new Vector3(2f, 0.5f, 2f), 0f, J(WallStone * 0.8f));
             Brazier(908.5f, 606.5f, true, floor + 0.5f, 12f);
+            InnChimney(new Frame(908.5f, 606.5f, 0f, floor), 0f, 0f, H - 0.2f, H + 2.6f, 0f); // (its chimney, its smoke)
             // the back room: straw beds, blankets
             for (int i = 0; i < 5; i++)
             {
@@ -1095,27 +1116,6 @@ namespace Gladiator.Arena
         /// <summary>Inside the tavern's walls (plan box).</summary>
         public static bool InTavern(Vector3 w) { float X = ThebesGen.PX(w.x), Y = ThebesGen.PY(w.z); return X > 896.3f && X < 925.7f && Y > 601.3f && Y < 622.7f && w.y < TavernFloor + 3f; }
 
-        static void Baths()
-        {
-            var b = ThebesGen.LotOf("baths");
-            float X = b.C.x, Y = b.C.y;
-            var sp = Span(X, Y, 20f, 14f);
-            float floor = sp.y + 0.3f, lo = sp.x - 1f;
-            Box(k.Stone, W(X, (lo + floor) * 0.5f, Y), new Vector3(40f, floor - lo, 28f), 0f, J(WallStone));
-            Col(W(X, (lo + floor) * 0.5f, Y), new Vector3(40f, floor - lo, 28f));
-            Ramp(W(X, G(X, Y + 17.5f), Y + 17.5f), W(X, floor, Y + 14f), 8f, k.Stone, J(WallStone));
-            // the hall to the north, the pool in the court with columns round it
-            Solid(k.Plaster, W(X, floor + 3f, Y - 10f), new Vector3(40f, 6f, 8f), 0f, J(Plasters[0]));
-            Gable(k.Roof, W(X, floor + 6f, Y - 10f), 40f, 8f, 2f, 0f, J(Tile));
-            var water = ThebesLand.WaterMat();
-            var bw = new MeshBuilder(); bw.AddBox(W(X, floor - 0.4f, Y + 4f), new Vector3(20f, 0.04f, 12f), Quaternion.identity, new Color(0.2f, 0f, 0f, 1f));
-            PS2Spawn.Mesh(Root, "BathPool", bw.Build("teb_pool"), Vector3.zero, water);
-            Box(k.Dark, W(X, floor - 1.2f, Y + 4f), new Vector3(20f, 0.1f, 12f), 0f, new Color(0.3f, 0.42f, 0.44f));
-            Col(W(X, floor - 0.6f, Y + 4f), new Vector3(20f, 0.4f, 12f));
-            for (int i = 0; i < 8; i++) { Column(k.Stone, W(X - 14f + i * 4f, floor, Y - 4.5f), 0.3f, 4f, J(Marble)); Column(k.Stone, W(X - 14f + i * 4f, floor, Y + 12f), 0.3f, 4f, J(Marble)); }
-            Mark("baths", X, Y + 15f);
-        }
-
         static void Artemis()
         {
             var a = ThebesGen.LotOf("artemis");
@@ -1135,8 +1135,13 @@ namespace Gladiator.Arena
             WallRun(new Vector2(X + hw, Y - hd), new Vector2(X + hw, Y - 5f), 1.2f, 4f, 10f);
             WallRun(new Vector2(X + hw, Y + 5f), new Vector2(X + hw, Y + hd), 1.2f, 4f, 10f);
             // the long halls, the racks, the stakes for practice
-            House(k, X - 18f, Y - hd + 8f, 180f, 30f, 9f, 5f, Kind.Common);
-            House(k, X - 18f, Y + hd - 8f, 0f, 30f, 9f, 5f, Kind.Common);
+            // (hollow: the sleeping hall to the north, the mess and the armoury to the south, built inside with their own dice)
+            hollow = true; House(k, X - 18f, Y - hd + 8f, 180f, 30f, 9f, 5f, Kind.Common); hollow = false;
+            float fN = hollowFoot, dN = hollowDx; Color wN = hollowWall;
+            dormDoorX = new Frame(X - 18f, Y - hd + 8f, 180f, fN).Plan(dN, 0f).x; // (the yard's shields and spears keep clear of it)
+            hollow = true; House(k, X - 18f, Y + hd - 8f, 0f, 30f, 9f, 5f, Kind.Common); hollow = false;
+            float fS = hollowFoot, dS = hollowDx; Color wS = hollowWall;
+            { var keep = rng; rng = new System.Random(620); Dormitory(new Frame(X - 18f, Y - hd + 8f, 180f, fN), dN, wN); MessHall(new Frame(X - 18f, Y + hd - 8f, 0f, fS), dS, wS); rng = keep; }
             Model("weapon_rack", X + 18f, Y - 10f, 2f, 90f); Model("weapon_rack", X + 18f, Y + 10f, 2f, 90f);
             for (int i = 0; i < 4; i++) Solid(k.Wood, W(X + 4f + i * 4f, G(X + 4f + i * 4f, Y) + 0.9f, Y), new Vector3(0.3f, 1.8f, 0.3f), 0f, J(Timber));
             var blue = new Color(0.16f, 0.2f, 0.42f);
@@ -1158,7 +1163,20 @@ namespace Gladiator.Arena
             var sp = Span(X, Y, 20f, 13f);
             float foot = sp.y + 0.2f, lo = sp.x - 1f;
             var grey = new Color(0.45f, 0.42f, 0.38f);
-            Solid(k.Stone, W(X, (lo + foot + 7f) * 0.5f, Y - 4f), new Vector3(40f, foot + 7f - lo, 18f), 0f, J(grey));
+            // (hollow: its walls round the cells; the same throws of the city's dice as the block it was)
+            Color body = J(grey);
+            Box(k.Stone, W(X, (lo + foot) * 0.5f, Y - 4f), new Vector3(40f, foot - lo, 18f), 0f, body);
+            Col(W(X, (lo + foot) * 0.5f, Y - 4f), new Vector3(40f, foot - lo, 18f));
+            {
+                var jf = new Frame(X, Y - 4f, 180f, foot); const float T = 0.6f;
+                FWall(k.Stone, jf, -20f, -9f + T * 0.5f, 20f, -9f + T * 0.5f, 0f, 7f, T, body);
+                FWall(k.Stone, jf, -20f + T * 0.5f, -9f, -20f + T * 0.5f, 9f, 0f, 7f, T, body);
+                FWall(k.Stone, jf, 20f - T * 0.5f, -9f, 20f - T * 0.5f, 9f, 0f, 7f, T, body);
+                FWall(k.Stone, jf, -20f, 9f - T * 0.5f, -1.1f, 9f - T * 0.5f, 0f, 7f, T, body);
+                FWall(k.Stone, jf, 1.1f, 9f - T * 0.5f, 20f, 9f - T * 0.5f, 0f, 7f, T, body);
+                FWall(k.Stone, jf, -1.1f, 9f - T * 0.5f, 1.1f, 9f - T * 0.5f, 3f, 4f, T, body);
+                Box(k.Stone, jf.At(0f, 6.95f, 0f), new Vector3(39f, 0.1f, 17f), 180f, body * 0.7f); // (the ceiling)
+            }
             Box(k.Stone, W(X, foot + 7.3f, Y - 4f), new Vector3(40.6f, 0.6f, 18.6f), 0f, J(grey * 1.1f));
             for (int i = 0; i < 8; i++)
             {
@@ -1166,8 +1184,18 @@ namespace Gladiator.Arena
                 Box(k.Dark, W(wx, foot + 5f, Y + 5.03f), new Vector3(0.7f, 0.9f, 0.06f), 0f, Hole);
                 for (int b = -1; b <= 1; b++) Box(k.Iron, W(wx + b * 0.2f, foot + 5f, Y + 5.08f), new Vector3(0.06f, 0.9f, 0.06f), 0f, Iron);
             }
-            Box(k.Wood, W(X, foot + 1.4f, Y + 5.05f), new Vector3(2f, 2.8f, 0.12f), 0f, J(Door * 0.8f));
-            for (int b = 0; b < 5; b++) Box(k.Iron, W(X, foot + 0.4f + b * 0.6f, Y + 5.12f), new Vector3(2f, 0.08f, 0.06f), 0f, Iron);
+            // the door: its leaf of planks and iron bands swung in against the wall (the jail's inside: its own dice)
+            {
+                Color dc = J(Door * 0.8f);
+                var jf = new Frame(X, Y - 4f, 180f, foot);
+                var q = Quaternion.Euler(0f, 180f + 168f, 0f); // (back against the wall inside, clear of the guards' table)
+                Vector3 hinge = jf.At(-1.05f, 0f, 8.4f);
+                BoxP(k.Wood, hinge + q * new Vector3(1f, 1.45f, 0.02f), new Vector3(2f, 2.9f, 0.12f), q, dc);
+                for (int b = 0; b < 5; b++) BoxP(k.Iron, hinge + q * new Vector3(1f, 0.4f + b * 0.6f, 0.1f), new Vector3(2f, 0.08f, 0.06f), q, Iron);
+                foreach (float s in new[] { -1f, 1f }) Box(k.Stone, jf.At(s * 1.25f, 1.55f, 9.05f), new Vector3(0.35f, 3.1f, 0.25f), 180f, grey * 0.85f);
+                Box(k.Stone, jf.At(0f, 3.15f, 9.05f), new Vector3(2.9f, 0.35f, 0.3f), 180f, grey * 0.85f);
+                var keep = rng; rng = new System.Random(621); JailInside(jf, 40f, 18f, 7f, 0.6f, grey); rng = keep;
+            }
             // the yard's high wall round it, the gate in front of the door (with its own dice); the mark (where one is thrown
             // out, where the carts stop) and the guards outside the gate
             { var keep = rng; rng = new System.Random(617); JailYard(X - 46f, Y - 36f, X + 38f, Y + 10f, X); rng = keep; }

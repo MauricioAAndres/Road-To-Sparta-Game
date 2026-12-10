@@ -317,7 +317,24 @@ namespace Gladiator.Arena
                 rings.Add(new MeshBuilder.Ring(r0, y0, nr, ny));
             }
             b.AddLathe(rings, seg, foot, c);
+            LatheInside(b, rings, seg, foot, c);
         }
+
+        /// <summary>A turned thing open at its mouth (a cup, a pot, a jar, a bucket) seen from above: its inside wall (the
+        /// same profile a little in, facing the axis) and a floor at its bottom, so one does not see through it.</summary>
+        public static void LatheInsidePublic(MeshBuilder b, List<MeshBuilder.Ring> rings, int seg, Vector3 foot, Color c) => LatheInside(b, rings, seg, foot, c);
+        static void LatheInside(MeshBuilder b, List<MeshBuilder.Ring> rings, int seg, Vector3 foot, Color c)
+        {
+            if (rings.Count < 2 || rings[rings.Count - 1].Radius < 0.001f) return; // (closed at the top)
+            float lo = float.MaxValue, rLo = 0f, hi = float.MinValue;
+            foreach (var r in rings) { if (r.Y < lo) { lo = r.Y; rLo = r.Radius; } hi = Mathf.Max(hi, r.Y); }
+            float th = Mathf.Max(0.004f, (hi - lo) * 0.03f);
+            var inside = new List<MeshBuilder.Ring>();
+            foreach (var r in rings) inside.Add(new MeshBuilder.Ring(Mathf.Max(0f, r.Radius - th), Mathf.Max(r.Y, lo + th), r.NR, r.NY));
+            b.AddLathe(inside, seg, foot, c * 0.72f, true);
+            if (rLo > 0.001f) b.AddLathe(new List<MeshBuilder.Ring> { new MeshBuilder.Ring(Mathf.Max(0f, rLo - th), lo + th, 0f, 1f), new MeshBuilder.Ring(0f, lo + th, 0f, 1f) }, seg, foot, c * 0.6f);
+        }
+
 
         /// <summary>An amphora (wine, oil): a slim body, a neck, two handles.</summary>
         static void Amphora(Vector3 foot, float h, Color c)
@@ -498,8 +515,9 @@ namespace Gladiator.Arena
             }
             Box(k.Wood, W(X + 2.6f, f + 0.25f, Y - 2.2f), new Vector3(2f, 0.5f, 0.6f), 0f, J(Timber * 1.1f));
             Box(k.Dark, W(X + 2.6f, f + 0.48f, Y - 2.2f), new Vector3(1.8f, 0.04f, 0.4f), 0f, new Color(0.35f, 0.45f, 0.25f));
-            Model("goat", X - 2.2f, Y - 1f, 0.8f, R(0f, 360f)); Model("goat", X - 0.6f, Y + 1.3f, 0.75f, R(0f, 360f)); Model("goat", X + 2.2f, Y - 1.2f, 0.8f, R(0f, 360f));
-            Model("sheep", X + 1f, Y + 1.4f, 0.9f, R(0f, 360f)); Model("sheep", X - 2.4f, Y + 1.5f, 0.85f, R(0f, 360f));
+            Pen(Model("goat", X - 2.2f, Y - 1f, 0.8f, R(0f, 360f)), "goat"); Pen(Model("goat", X - 0.6f, Y + 1.3f, 0.75f, R(0f, 360f)), "goat"); Pen(Model("goat", X + 2.2f, Y - 1.2f, 0.8f, R(0f, 360f)), "goat");
+            Pen(Model("sheep", X + 1f, Y + 1.4f, 0.9f, R(0f, 360f)), "sheep"); Pen(Model("sheep", X - 2.4f, Y + 1.5f, 0.85f, R(0f, 360f)), "sheep");
+            void Pen(GameObject a, string kind) { if (a != null) AnimalLife.Add(a, kind, AnimalLife.Kind.Grazer, 0.7f); } // (they graze and shuffle about in the pen)
         }
         /// <summary>A herm: a square pillar with a bearded head, at a way in.</summary>
         static void Herm(float X, float Y)
@@ -529,7 +547,7 @@ namespace Gladiator.Arena
             Solid(k.Stone, L(0f, 0.75f, -0.45f), new Vector3(w - 1.4f, 0.9f, 0.25f), yaw, J(Marble));
             foreach (float s in new[] { -1f, 1f }) Solid(k.Stone, L(s * (w * 0.5f - 0.82f), 0.75f, -1.3f), new Vector3(0.25f, 0.9f, 1.7f), yaw, J(Marble));
             Box(k.Stone, L(0f, 0.32f, -1.3f), new Vector3(w - 1.4f, 0.06f, 1.7f), yaw, J(Marble * 0.8f));
-            var bw = new MeshBuilder(); bw.AddBox(L(0f, 1.05f, -1.32f), new Vector3(w - 1.85f, 0.04f, 1.45f), q, new Color(0.3f, 0f, 0f, 1f));
+            var bw = new MeshBuilder(); bw.AddBox(L(0f, 1.05f, -1.32f), new Vector3(w - 1.85f, 0.04f, 1.45f), q, new Color(0.3f, 0f, 0f, 0.4f)); // (still water: no swell)
             PS2Spawn.Mesh(Root, "Krene_water", bw.Build("teb_krene"), Vector3.zero, ThebesLand.WaterMat());
             for (int i = -1; i <= 1; i++)
             {

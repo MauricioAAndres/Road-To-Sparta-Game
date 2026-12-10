@@ -163,6 +163,10 @@ namespace Gladiator.Arena
             ThebesInnLife.Attach(gameObject, p, h, this); // the two taverns more, the boxers' pit
             ThebesPlazaLife.Attach(gameObject, p); // neighbours on the benches by the fountains, children at play
             ThebesBarracksLife.Attach(gameObject, p); // the soldiers training in the barracks' yard, by day
+            ThebesHens.Attach(gameObject, p); // hens before the doors (and the ground for the goats, dogs and horses)
+            ThebesWellLife.Attach(gameObject, p); // women at the wells with their jars
+            ThebesSmoke.Attach(gameObject); // smoke from the chimneys nearest the eye
+            ThebesAmbience.Attach(gameObject); // what the city sounds like, place by place
             watch.OnFound = (g, who) => { if (!InScene && !Leaving) { Net?.Send("TBSEEN", g.F.DisplayName); StartCoroutine(Reset("¡OS HAN DESCUBIERTO!", g.F.DisplayName.ToUpperInvariant() + " DA LA VOZ DE ALARMA", false)); } };
             ThebesMap.Attach(gameObject, h);
             ThebesEditor.Attach(gameObject, p); // F2: the map editor
@@ -1444,6 +1448,125 @@ namespace Gladiator.Arena
             yield return View("plaza_noche", eye, at, 22f);
         }
 
+        /// <summary>"-ch2adentro": inside the barracks' halls and the jail; what is new in the agora and the market.</summary>
+        IEnumerator InsideRun()
+        {
+            ThebesDirector.Hold = true;
+            foreach (var c in FindObjectsByType<PlayerController>(FindObjectsSortMode.None)) c.enabled = false;
+            var M = ThebesCity.Marks;
+            Log($"agora and market: {ThebesCity.CenterThings} things");
+            foreach (var id in new[] { "v_dorm", "v_mess", "v_jail", "v_jail2" })
+            {
+                if (!M.ContainsKey(id + "_eye")) { Log("FAIL no " + id); continue; }
+                ThebesWatch.Place(pl, M[id + "_look"]);
+                yield return Wait(1.5f);
+                yield return View("in_" + id, M[id + "_eye"], M[id + "_look"], 12f);
+            }
+            var outs = new (string n, Vector3 e, Vector3 l)[]
+            {
+                ("in_agora_exedra", P(775, 821, 5), P(796, 821, 1)),
+                ("in_agora_fuente", P(752, 832, 6), P(730, 806, 0)),
+                ("in_agora_cambistas", P(777, 788, 4), P(777, 798, 0.5f)),
+                ("in_agora_estelas", P(778, 836, 3), P(778, 848, 1.5f)),
+                ("in_mercado_este", P(876, 775, 6), P(900, 795, 0)),
+                ("in_mercado_oeste", P(866, 820, 6), P(845, 795, 0)),
+            };
+            foreach (var v in outs) { ThebesWatch.Place(pl, v.l); yield return Wait(1f); yield return View(v.n, v.e, v.l, 12f); }
+            // the roofs: rays from the sky over the city - how many land on a roof (tiles or flat) and not through it to the floor
+            {
+                var r = new System.Random(5); int roofs = 0, tiles = 0, n = 0;
+                for (int i = 0; i < 4000; i++)
+                {
+                    float X = 300f + (float)r.NextDouble() * 900f, Y = 450f + (float)r.NextDouble() * 900f;
+                    if (ThebesGen.CityDepth(X, Y) < 5f) continue;
+                    Vector3 top = P(X, Y, 40f); n++;
+                    if (!Physics.Raycast(top, Vector3.down, out var hit, 80f, ~0, QueryTriggerInteraction.Ignore)) continue;
+                    float over = hit.point.y - ThebesGen.HeightAt(top.x, top.z);
+                    if (over > 2.8f && over < 12f) { roofs++; if (Mathf.Abs(hit.normal.y) < 0.98f) tiles++; }
+                }
+                Log($"roofs: of {n} rays from the sky over the city, {roofs} land on a roof ({tiles} on sloping tiles)");
+            }
+            // the north hall's door from the yard; the stairs up to the roofs: one stands on the landing and on the roof
+            { float dxw = ThebesCity.dormDoorX; ThebesWatch.Place(pl, P(dxw + 4f, 710f, 0f)); yield return Wait(1f); yield return View("in_puerta_dormitorio", P(dxw + 2f, 711f, 2.4f), P(dxw, 702f, 1.2f), 11f); }
+            for (int i = 0; i < ThebesCity.StairSpots.Count && i < 2; i++)
+            {
+                var s = ThebesCity.StairSpots[i];
+                Vector3 side = (s.landing - s.roof); side.y = 0f; side.Normalize();
+                ThebesWatch.Place(pl, s.foot + Vector3.up * 0.1f);
+                yield return Wait(1f);
+                yield return View("in_escalera" + i, s.foot + side * 7f + (s.foot - s.landing).normalized * 4f + Vector3.up * 3f, (s.foot + s.landing) * 0.5f, 10f);
+                // (while the player is down at the foot: what is solid under the landing, the step over to the roof and the roof)
+                float Under(Vector3 p) => Physics.Raycast(p + Vector3.up * 3f, Vector3.down, out var hit, 6f, ~0, QueryTriggerInteraction.Ignore) ? hit.point.y - p.y : -9f;
+                Vector3 edge = Vector3.Lerp(s.landing, new Vector3(s.roof.x, s.landing.y, s.roof.z), 0.15f);
+                float ul = Under(s.landing), ue = Under(edge), ur = Under(s.roof);
+                ThebesWatch.Place(pl, s.landing + Vector3.up * 0.3f); yield return Wait(1.5f);
+                float yl = pl.transform.position.y - s.landing.y;
+                ThebesWatch.Place(pl, s.roof + Vector3.up * 0.3f); yield return Wait(1.5f);
+                float yr = pl.transform.position.y - s.roof.y;
+                // (the player stands still here: what is solid under the landing, the step over to the roof and the roof)
+                Log($"stair {i}: solid under the landing {ul:0.00}, at the roof's edge {ue:0.00}, on the roof {ur:0.00} m {(Mathf.Abs(ul) < 0.1f && Mathf.Abs(ue) < 0.1f && Mathf.Abs(ur) < 0.1f ? "ok" : "FAIL")}");
+                yield return View("in_escalera_techo" + i, s.roof + side * 6f + Vector3.up * 4f, s.roof, 10f);
+            }
+        }
+
+        /// <summary>"-ch2sonido": the city's sounds written out as WAV files, then a walk by day and by night through the
+        /// places, with what is heard in each (the beds' volumes and the sounds played here and there).</summary>
+        IEnumerator SoundRun()
+        {
+            ThebesDirector.Hold = true;
+            foreach (var c in FindObjectsByType<PlayerController>(FindObjectsSortMode.None)) c.enabled = false;
+            { var w = FindAnyObjectByType<ThebesWatch>(); if (w != null) w.Watching = false; } // (no guard gives the alarm on the walk)
+            var amb = ThebesAmbience.Instance;
+            if (amb == null) { Log("FAIL no ambience"); yield break; }
+            amb.SaveAll(System.IO.Path.Combine(Application.dataPath, "..", "sonidos_tebas"));
+            Vector3 L(string id, float dx = 0f, float dy = 0f) { var l = ThebesGen.LotOf(id); return P(l.C.x + dx, l.C.y + dy, 0f); }
+            var stops = new (string n, Vector3 at, float hour)[]
+            {
+                ("agora", P(730, 790, 0), 11f), ("mercado", P(872, 800, 0), 11f), ("cuartel", L("barracks", 10f, 0f), 10f),
+                ("herreria", L("armorer"), 10f), ("carpinteria", L("carpenter"), 10f), ("plaza", ThebesCity.Plazas.Count > 0 ? ThebesCity.Plazas[0].At : P(730, 790, 0), 11f),
+                ("taberna", L("tavern"), 21f), ("calle_noche", L("baths", 0f, -40f), 23f), ("cuartel_noche", L("barracks", 10f, 0f), 23f),
+            };
+            foreach (var st in stops)
+            {
+                Thebes.Hour = st.hour; DayNightCycle.ForcedHour = st.hour;
+                ThebesWatch.Place(pl, st.at + Vector3.up * 0.2f);
+                ThebesAmbience.Played.Clear();
+                yield return Wait(12f);
+                var heard = new List<string>(); foreach (var kv in ThebesAmbience.Played) heard.Add(kv.Key + " " + kv.Value);
+                Log($"sonido {st.n} {st.hour:0}h: hum {ThebesAmbience.HumVol:0.00} crowd {ThebesAmbience.CrowdVol:0.00} tavern {ThebesAmbience.TavernVol:0.00} crickets {ThebesAmbience.CricketVol:0.00} water {ThebesAmbience.WaterNear}; heard {string.Join(", ", heard)}");
+            }
+        }
+
+        /// <summary>"-ch2vida": the city's small life by day - hens, a cart standing, washing in a yard, women at a well, the smoke.</summary>
+        IEnumerator LifeRun()
+        {
+            ThebesDirector.Hold = true;
+            Thebes.Hour = 10f; DayNightCycle.ForcedHour = 10f;
+            foreach (var c in FindObjectsByType<PlayerController>(FindObjectsSortMode.None)) c.enabled = false;
+            var shots = new List<(string n, Vector3 at)>();
+            for (int i = 0; i < ThebesCity.Flocks.Count && i < 2; i++) shots.Add(("v_gallinas" + i, ThebesCity.Flocks[i].home));
+            for (int i = 0; i < ThebesCity.WellSpots.Count && i < 2; i++) shots.Add(("v_pozo" + i, ThebesCity.WellSpots[i].at));
+            int k = 0;
+            foreach (var sh in shots)
+            {
+                Vector3 side = Quaternion.Euler(0f, k++ * 77f, 0f) * Vector3.forward;
+                ThebesWatch.Place(pl, sh.at + side * 9f + Vector3.up * 0.2f);
+                yield return Wait(2f);
+                yield return View(sh.n + "_previa", sh.at + side * 6f + Vector3.up * 2.6f, sh.at + Vector3.up * 0.4f, 10f); // (by day: the hens and the women made)
+                Log($"{sh.n}: {ThebesHens.Made} hens made ({ThebesHens.Moved} moving), {ThebesWellLife.Made} women, {ThebesSmoke.Lit} plumes");
+                yield return View(sh.n, sh.at + side * 6f + Vector3.up * 2.6f, sh.at + Vector3.up * 0.4f, 10f);
+            }
+            // the roofs and their smoke from above
+            Vector3 c0 = ThebesCity.Smokes.Count > 0 ? ThebesCity.Smokes[0].at : pl.transform.position;
+            ThebesWatch.Place(pl, new Vector3(c0.x, ThebesGen.HeightAt(c0.x, c0.z) + 0.2f, c0.z));
+            yield return Wait(2f);
+            yield return View("v_humo_previa", c0 + new Vector3(30f, 14f, -30f), c0, 10f);
+            yield return View("v_humo_previa2", c0 + new Vector3(30f, 14f, -30f), c0, 10f);
+            Log($"smoke: {ThebesSmoke.Lit} plumes lit, {ThebesSmoke.Puffs} puffs in the air; shader {(Shader.Find("Gladiator/PS2_Smoke") != null)}");
+            yield return View("v_humo", c0 + new Vector3(30f, 14f, -30f), c0, 10f);
+            { Gladiator.Core.FramePerf.On = true; Gladiator.Core.FramePerf.Reset(); int fr = 0; float t0 = Time.realtimeSinceStartup; while (Time.realtimeSinceStartup - t0 < 3f) { fr++; yield return null; } Log($"life perf: poser {Gladiator.Core.FramePerf.Ms(Gladiator.Core.FramePerf.Slot.Poser) / fr:0.00} ms a frame"); Gladiator.Core.FramePerf.On = false; }
+        }
+
         /// <summary>"-ch2cuartel": the player in the barracks' yard by day: the soldiers made, pictures a little apart, one by night.</summary>
         IEnumerator BarracksRun()
         {
@@ -1818,6 +1941,9 @@ namespace Gladiator.Arena
             if (Arg("-ch2climb")) { yield return ClimbRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (Arg("-ch2free")) { yield return FreeRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (Arg("-ch2plaza")) { yield return PlazaRun(); Log("DONE"); Application.Quit(0); yield break; }
+            if (Arg("-ch2sonido")) { yield return SoundRun(); Log("DONE"); Application.Quit(0); yield break; }
+            if (Arg("-ch2adentro")) { yield return InsideRun(); Log("DONE"); Application.Quit(0); yield break; }
+            if (Arg("-ch2vida")) { yield return LifeRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (Arg("-ch2cuartel")) { yield return BarracksRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (Arg("-ch2map")) { ThebesMap.Force = true; yield return Wait(1.5f); yield return Shot("mapa"); ThebesMap.Force = false; yield return Wait(0.5f); Log("DONE"); Application.Quit(0); yield break; }
             var M = ThebesCity.Marks;

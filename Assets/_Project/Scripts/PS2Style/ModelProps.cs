@@ -93,6 +93,7 @@ namespace Gladiator.PS2Style
             for (int i = 0; i < c.Length; i++) c[i] = Color.white;
             mesh.colors = c;
             if (mesh.normals == null || mesh.normals.Length != v.Length) mesh.RecalculateNormals();
+            ModelFixes.Apply(name, mesh); // (a few models mended: Athena's spear and shield)
             mesh.RecalculateBounds();
             mesh.UploadMeshData(false);
 

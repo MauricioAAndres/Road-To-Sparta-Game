@@ -149,6 +149,45 @@ namespace Gladiator.Arena
             if (alongY) Ground("tierra", 1.4f, tx, ty - 1.5f, tx, ty + 1.5f); else Ground("tierra", 1.4f, tx - 1.5f, ty, tx + 1.5f, ty);
         }
 
+        /// <summary>The barracks' gate in the east wall (the gap Y-5 to Y+5): a tall pier of stone on each side with its cap
+        /// and a torch outside, the lintel over, and the two leaves of planks with their iron bands hung on the piers, half
+        /// shut (swung in, a way of three metres left between them).</summary>
+        static void BarracksGate(float gx, float Y)
+        {
+            Color stone = new Color(0.58f, 0.55f, 0.5f), cap = new Color(0.66f, 0.63f, 0.57f);
+            float g = G(gx, Y), top = g + 5.4f;
+            foreach (float s in new[] { -1f, 1f })
+            {
+                float py = Y + s * 5.4f, pg = G(gx, py);
+                Solid(k.Stone, W(gx, (pg - 0.6f + top) * 0.5f, py), new Vector3(1.7f, top - pg + 0.6f, 1.6f), 0f, J(stone, 0.02f));
+                Box(k.Stone, W(gx, top + 0.15f, py), new Vector3(2f, 0.3f, 1.9f), 0f, J(cap));
+                Box(k.Stone, W(gx, pg + 0.25f, py), new Vector3(1.95f, 0.5f, 1.85f), 0f, J(stone * 0.9f)); // (its foot)
+                WallTorch(k, W(gx + 0.97f, pg + 3f, py), 90f);
+                // the leaf: hung on the pier's inner face, swung in 58 degrees
+                float len = 4.5f, h = 3.6f, a = 58f * Mathf.Deg2Rad;
+                float hx = gx - 0.2f, hy = Y + s * 4.55f;
+                float dx = -Mathf.Sin(a), dy = -s * Mathf.Cos(a);
+                float cx = hx + dx * len * 0.5f, cy = hy + dy * len * 0.5f, lg = G(cx, cy);
+                float yaw = Mathf.Atan2(dx, -dy) * Mathf.Rad2Deg;
+                Solid(k.Wood, W(cx, lg + 0.12f + h * 0.5f, cy), new Vector3(0.14f, h, len), yaw, J(Door * 0.8f));
+                for (int i = 0; i < 4; i++) // the planks' joints
+                    Box(k.Dark, W(cx, lg + 0.12f + h * 0.5f, cy) + Quaternion.Euler(0f, yaw, 0f) * new Vector3(0f, 0f, -len * 0.5f + (i + 1) * len / 5f), new Vector3(0.16f, h - 0.1f, 0.025f), yaw, new Color(0.18f, 0.12f, 0.08f));
+                foreach (float bh in new[] { 0.45f, 1.8f, 3.15f })
+                    Box(k.Iron, W(cx, lg + 0.12f + bh, cy), new Vector3(0.18f, 0.14f, len + 0.02f), yaw, J(Iron * 1.2f));
+                // the hinge post against the pier, the ring to pull it by
+                Box(k.Wood, W(hx, lg + 0.12f + h * 0.5f, hy), new Vector3(0.22f, h + 0.1f, 0.22f), 0f, J(Door * 0.7f));
+                Vector3 ring = W(cx + dx * len * 0.3f, lg + 1.6f, cy + dy * len * 0.3f) + Quaternion.Euler(0f, yaw, 0f) * new Vector3(0.1f, 0f, 0f);
+                Box(k.Iron, ring, new Vector3(0.03f, 0.22f, 0.22f), yaw, J(Iron * 1.3f));
+            }
+            // the lintel across the piers, a stone with the city's shield in bronze
+            Box(k.Stone, W(gx, top - 0.5f, Y), new Vector3(1.5f, 1f, 11.6f), 0f, J(stone * 0.95f, 0.02f));
+            Box(k.Stone, W(gx, top + 0.05f, Y), new Vector3(1.75f, 0.12f, 11.9f), 0f, J(cap));
+            RoundShield(W(gx + 0.78f, top - 0.5f, Y), Quaternion.Euler(0f, 90f, 0f), 0.85f, new Color(0.16f, 0.2f, 0.42f));
+            // the threshold of big stones
+            Box(k.Stone, W(gx, g + 0.03f, Y), new Vector3(1.8f, 0.1f, 9.2f), 0f, J(WallStone * 0.85f));
+        }
+
+        internal static float dormDoorX = -999f;
         static void BarracksYard(float X, float Y, float hw, float hd)
         {
             var blue = new Color(0.16f, 0.2f, 0.42f);
@@ -202,8 +241,11 @@ namespace Gladiator.Arena
             // ---- shields and spears leant on the north hall (its front to the south), crates, baskets
             {
                 float fy = Y - hd + 13.2f;
-                foreach (float x0 in new[] { 425f, 441f })
+                foreach (float xa in new[] { 425f, 441f })
                 {
+                    // (the group - four shields, then the spears - kept off the north hall's door, and off the jar beside it)
+                    float x0 = xa, lo = dormDoorX - 2.6f, hi = dormDoorX + 2.6f;
+                    if (x0 < hi && x0 + 5.8f > lo) x0 = (x0 + 2.9f < dormDoorX) ? lo - 5.8f : hi;
                     for (int i = 0; i < 4; i++)
                     {
                         float sx = x0 + i * 1.05f, g = G(sx, fy);
@@ -221,6 +263,8 @@ namespace Gladiator.Arena
                 Crate(W(453.4f, G(453f, fy - 0.5f) + 0.8f, fy - 0.5f), 0.6f, 20f);
                 Barrel(W(452.4f, G(452.4f, fy - 1.6f), fy - 1.6f), 1.0f);
             }
+            BarracksGate(X + hw, Y);
+
             // crates and barrels by the south wall and in the north-west corner
             foreach (var (cx, cy) in new[] { (462f, Y + hd - 2.2f), (478f, Y + hd - 2.2f), (419f, Y - hd + 2.4f) })
             {

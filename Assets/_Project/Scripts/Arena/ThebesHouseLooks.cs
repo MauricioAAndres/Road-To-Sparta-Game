@@ -17,6 +17,8 @@ namespace Gladiator.Arena
         /// half length, the line's height.</summary>
         static readonly List<(Vector3 c, float yaw, float half, float y)> SideWalls = new List<(Vector3, float, float, float)>();
         public static int Stairs { get; private set; }
+        /// <summary>For the tests: the first stairs' foot, landing and roof (world).</summary>
+        public static readonly List<(Vector3 foot, Vector3 landing, Vector3 roof)> StairSpots = new List<(Vector3, Vector3, Vector3)>();
         public static int Vines { get; private set; }
         public static int WashLines { get; private set; }
 
@@ -110,8 +112,8 @@ namespace Gladiator.Arena
                         if (ThebesGen.RoadDist(p.x, p.y, out _) < 0.6f || OtherHouse(p.x, p.y, X, Y) || ThebesGen.CityDepth(p.x, p.y) < 3f) { clear = false; break; }
                     }
                 float z0 = d * 0.5f - 0.3f, z1 = -d * 0.5f + 0.7f, xs = s * (w * 0.5f + 0.55f);
-                float g0 = GL(xs, z0 + 0.3f), topY = foot + h;
-                if (clear && topY - g0 > 1.5f && topY - g0 < 6f)
+                float g0 = GL(xs, z0 + 0.3f), topY = foot + h + 0.51f; // (up to the roof's boards, where one walks)
+                if (clear && topY - 0.51f - g0 > 1.5f && topY - 0.51f - g0 < 6f)
                 {
                     int n = Mathf.CeilToInt((topY - g0) / 0.25f);
                     float run = (z0 - z1) / n;
@@ -121,12 +123,24 @@ namespace Gladiator.Arena
                         float z = z0 - (i + 0.5f) * run, top = g0 + (i + 1) * (topY - g0) / n, g = GL(xs, z) - 0.3f;
                         Solid(kit.Stone, L(xs, (top + g) * 0.5f, z), new Vector3(1f, top - g, run + 0.02f), yaw, stc);
                     }
-                    // the gate shut at its foot (one does not go up on the roofs)
-                    Box(kit.Wood, L(xs, g0 + 0.75f, z0 + 0.12f), new Vector3(0.96f, 1.5f, 0.06f), yaw, J(Door, 0.1f));
+                    // the landing at the top: a pier of masonry from the ground, level with the roof, at the back corner
+                    {
+                        float za = -d * 0.5f - 0.1f, g = Mathf.Min(GL(xs, za), GL(xs, z1)) - 0.3f;
+                        Solid(kit.Stone, L(xs, (topY + g) * 0.5f, (za + z1) * 0.5f), new Vector3(1f, topY - g, z1 - za + 0.02f), yaw, stc);
+                        Box(kit.Stone, L(xs, topY + 0.03f, (za + z1) * 0.5f), new Vector3(1.08f, 0.06f, z1 - za + 0.1f), yaw, stc * 1.08f);
+                    }
+                    // the gate at its foot, standing open (one goes up to the roof): its leaf turned out on the outer post
+                    Color leafC = J(Door, 0.1f); // (drawn as before, the leaf first: the city's dice go on the same)
                     foreach (float e in new[] { -0.5f, 0.5f }) Box(kit.Wood, L(xs + e, g0 + 0.8f, z0 + 0.12f), new Vector3(0.08f, 1.6f, 0.1f), yaw, J(Timber));
-                    Col(L(xs, g0 + 1.4f, z0 + 0.12f), new Vector3(1.1f, 2.8f, 0.3f), yaw);
+                    {
+                        float lx = xs + s * 0.53f, lz = z0 + 0.12f + 0.5f;
+                        var lp = PL(lx, lz + 0.5f);
+                        if (ThebesGen.RoadDist(lp.x, lp.y, out _) > 0.8f && !OtherHouse(lp.x, lp.y, X, Y))
+                            Box(kit.Wood, L(lx, GL(lx, lz) + 0.75f, lz), new Vector3(0.06f, 1.5f, 0.96f), yaw, leafC);
+                    }
                     stairSide = (int)s;
                     if (Stairs < 3) Debug.Log($"[TEB] a stair at {X:0} {Y:0}");
+                    if (StairSpots.Count < 4) StairSpots.Add((L(xs, g0, z0 + 1.2f), L(xs, topY, (-d * 0.5f - 0.1f + z1) * 0.5f), L(0f, topY, 0f)));
                     Stairs++;
                 }
             }

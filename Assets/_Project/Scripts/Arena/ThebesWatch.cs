@@ -460,6 +460,8 @@ namespace Gladiator.Arena
                 if (wi < 4) One(pts, false); // the busiest aisles: two at a time
             }
             for (int i = 0; i < 14; i += 2) if (ThebesCity.Marks.TryGetValue("stall" + i, out var s)) One(new[] { s }, true);
+            // a keeper behind one in three of the market's later stalls
+            for (int i = 0; i < ThebesCity.MarketMoreStalls; i += 3) if (ThebesCity.Marks.TryGetValue("mstall" + i, out var s)) One(new[] { s }, true);
             // a keeper behind every other stall of the agora's
             for (int i = 0; i < ThebesCity.AgoraStalls; i += 2) if (ThebesCity.Marks.TryGetValue("astall" + i, out var s)) One(new[] { s }, true);
         }

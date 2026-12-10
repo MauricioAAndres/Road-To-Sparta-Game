@@ -222,6 +222,7 @@ namespace Gladiator.Arena
                 rings.Add(new MeshBuilder.Ring(r[i], y[i], n.x, n.y));
             }
             m.AddLathe(rings, seg, at, c, inward);
+            if (!inward) ThebesCity.LatheInsidePublic(m, rings, seg, at, c);
         }
 
         static void Disc(MeshBuilder m, Vector3 at, float r, Color c, int seg = 14, bool up = true)

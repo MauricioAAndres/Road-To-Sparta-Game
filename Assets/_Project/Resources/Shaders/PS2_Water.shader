@@ -66,7 +66,7 @@ Shader "Gladiator/PS2_Water"
             {
                 Varyings o;
                 float3 wp = TransformObjectToWorld(v.positionOS.xyz);
-                float sea = (1.0 - v.color.g) * (1.0 - v.color.b);
+                float sea = (1.0 - v.color.g) * (1.0 - v.color.b) * step(0.5, v.color.a); // (alpha under a half: still water - a pool, a basin - no swell)
                 wp.y += Swell(wp.xz, _Time.y) * 0.32 * sea * (1.0 - v.color.r * 0.85);
                 // the streams run: a ripple travelling down them and a little lap across
                 wp.y += v.color.g * (sin(v.uv.x * 0.9 - _Time.y * 3.4) * 0.035 + sin(v.uv.y * 6.2832 + v.uv.x * 0.45 - _Time.y * 2.2) * 0.02);
@@ -124,7 +124,7 @@ Shader "Gladiator/PS2_Water"
                 {
                     // the swell's slope as well
                     float2 q = i.wp.xz; float s0 = Swell(q, t), s1 = Swell(q + float2(1, 0), t), s2 = Swell(q + float2(0, 1), t);
-                    N = normalize(N + float3(-(s1 - s0), 0.0, -(s2 - s0)) * 0.32 * (1.0 - foamAmt * 0.85));
+                    N = normalize(N + float3(-(s1 - s0), 0.0, -(s2 - s0)) * 0.32 * (1.0 - foamAmt * 0.85) * step(0.5, i.color.a));
                 }
 
                 // colour: deep to shallow, the sky at a slant, the sun's glint

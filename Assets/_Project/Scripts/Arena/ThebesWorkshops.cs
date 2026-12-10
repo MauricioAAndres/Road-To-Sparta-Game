@@ -53,6 +53,7 @@ namespace Gladiator.Arena
                 Flame(f.At(-2.5f, 1.05f, -2.85f), 0.42f, 10f, 1.7f);
                 Box(k.Stone, f.At(-2.5f, 2.35f, -3.15f), new Vector3(2.2f, 0.9f, 1.2f), 90f, J(WallStone * 0.6f));
                 Solid(k.Stone, f.At(-2.5f, 3.6f, -3.3f), new Vector3(0.9f, 2.6f, 0.9f), 90f, J(WallStone * 0.6f));
+                Smokes.Add((f.At(-2.5f, 5.1f, -3.3f), 1.6f)); // (the forge's smoke)
                 // the bellows beside it, its pole
                 Solid(k.Wood, f.At(-4.5f, 0.35f, -2.8f), new Vector3(0.7f, 0.7f, 1.1f), 90f, J(Timber * 0.9f));
                 BoxP(k.Cloth, f.At(-4.5f, 0.82f, -2.8f), new Vector3(0.64f, 0.3f, 1f), Quaternion.Euler(0f, 90f, 0f) * Quaternion.Euler(-8f, 0f, 0f), J(new Color(0.34f, 0.24f, 0.17f)));

@@ -221,10 +221,22 @@ namespace Gladiator.Audio
             return Clip("step_" + v, d, 0.7f);
         }
 
+        /// <summary>A quiet step: a leather sole on earth or stone - a soft low pat and a little scuff of grit, nothing bright.</summary>
+        public static AudioClip SoftStep(int v)
+        {
+            var d = Grit(0.16f, 420f + v * 60f, 0.006f, 0.04f);
+            LowPass(d, 700f);
+            Mix(d, Thump(0.12f, 120f + v * 8f, 70f, 0.03f, 300f, 0.2f), 0.6f);
+            var s = Grit(0.12f, 1100f, 0.01f, 0.03f); // (the scuff as the foot leaves)
+            Mix(d, s, 0.12f, 0.03f);
+            LowPass(d, 1500f);
+            return Clip("step_soft_" + v, d, 0.5f);
+        }
+
         // ------------------------------------------------------------------ ambiences (loops, no insects)
         /// <summary>A loop out of a longer take: its last <paramref name="fade"/> seconds are blended into its start, so
         /// the seam cannot be heard.</summary>
-        static float[] Seamless(float[] d, float fade)
+        public static float[] Seamless(float[] d, float fade)
         {
             int f = (int)(fade * Rate), n = d.Length - f;
             var o = new float[n];

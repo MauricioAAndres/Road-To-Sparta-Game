@@ -303,6 +303,8 @@ namespace Gladiator.Arena
                     Box(kit.Stone, W(sx, G(sx, sy) + size.y * 0.25f, sy), size, Rn(0f, 360f), Dusty(Color.Lerp(WallStone, new Color(0.8f, 0.74f, 0.64f), 0.35f) * 0.96f, 0.1f));
                 }
             }
+            // the small things of the city's life round the doors, the squares and the wells (with their own dice)
+            { var keep = rng; rng = new System.Random(619); CityDetails(HouseGap, RoadGap, PropNear, InLot, Blocked, Painted); rng = keep; }
             Debug.Log($"[TEB] the bare ground: {paths} trodden paths from the doors ({lost} found no street), {shoulders} trodden street edges, {worn} worn patches, {TrodRaster.Count * FloorCell * FloorCell:0} m2 trodden, {stones} heaps of stones, {Put("grass_tuft")}/{tufts} tufts, {Put("dry_grass_patch")}/{dry} dry grass, {Put("greek_bush")}/{bushes} bushes, {Put("boulder_rock")}/{rocks} rocks; ms: {tPaths} paths, {tScan - tPaths} looking, {tTrod - tScan} the trodden cells, {clock.ElapsedMilliseconds - tTrod} putting down");
         }
     }
