@@ -1,12 +1,15 @@
+using Gladiator.Character;
 using Gladiator.PS2Style;
 using UnityEngine;
 
 namespace Gladiator.Combat
 {
     /// <summary>
-    /// Props for a fighter's activity: a straw mat to lie on, bread to eat, a pot on a small fire to cook.
+    /// Props for a fighter's activity: a straw mat to lie on, bread to eat, a pot on a small fire to cook, a hammer in
+    /// the hand and an anvil before him (on its block, a glowing bar on it) to hammer.
     /// Weapons are hidden meanwhile. Added by <see cref="Fighter.TryActivity"/>; cleans up when the fighter gets up.
     /// </summary>
+    [DefaultExecutionOrder(1000)] // after the poser: the hammer follows the posed forearm
     public class ActivityProps : MonoBehaviour
     {
         Fighter fighter;
@@ -14,6 +17,7 @@ namespace Gladiator.Combat
         Renderer[] hidden;
         Light fireLight;
         int kind = -1;
+        Transform hammer, foreArm, hand;
 
         public static void For(Fighter f)
         {
@@ -52,6 +56,28 @@ namespace Gladiator.Combat
                     props.transform.SetParent(hand, false);
                     var b = Shape(PrimitiveType.Sphere, props.transform, Vector3.zero, new Vector3(0.12f, 0.07f, 0.08f), new Color(0.72f, 0.45f, 0.18f));
                     b.transform.localPosition = new Vector3(0f, 0.02f, 0.05f);
+                    break;
+                }
+                case 6: // the hammer in the right hand; the anvil before him, on its block, the hot bar on it
+                {
+                    var poser = fighter.GetComponentInChildren<HumanoidPoser>();
+                    if (poser == null || poser.Rig == null) break;
+                    foreArm = poser.Rig.Bones[SomaSkeleton.RightForeArm]; hand = poser.Rig.Bones[SomaSkeleton.RightHand];
+                    var hm = new GameObject("Hammer").transform;
+                    hm.SetParent(props.transform, false);
+                    Box(hm, new Vector3(0f, 0f, 0.15f), new Vector3(0.035f, 0.035f, 0.36f), new Color(0.42f, 0.28f, 0.16f)); // the handle, out of the fist
+                    Box(hm, new Vector3(0f, 0f, 0.33f), new Vector3(0.07f, 0.16f, 0.075f), new Color(0.3f, 0.3f, 0.32f));   // the head
+                    hammer = hm; // (held in the fist along the forearm: see LateUpdate)
+                    if (fighter.OnFurniture) break;
+                    var anvil = new GameObject("Anvil").transform;
+                    anvil.SetParent(props.transform, false);
+                    // set across before him (its horn to his left), under the hammer's fall: a little to his right
+                    anvil.SetPositionAndRotation(root.position + root.forward * 0.88f + root.right * 0.18f, root.rotation);
+                    Box(anvil, new Vector3(0f, 0.28f, 0f), new Vector3(0.44f, 0.56f, 0.42f), new Color(0.36f, 0.25f, 0.15f));     // the block
+                    Box(anvil, new Vector3(0f, 0.63f, 0f), new Vector3(0.2f, 0.14f, 0.16f), new Color(0.22f, 0.22f, 0.24f));      // the anvil's waist
+                    Box(anvil, new Vector3(0f, 0.74f, 0f), new Vector3(0.48f, 0.1f, 0.24f), new Color(0.26f, 0.26f, 0.28f));      // its face
+                    Box(anvil, new Vector3(-0.31f, 0.74f, 0f), new Vector3(0.16f, 0.07f, 0.1f), new Color(0.26f, 0.26f, 0.28f));  // its horn
+                    Box(anvil, new Vector3(0.03f, 0.805f, -0.02f), new Vector3(0.3f, 0.03f, 0.04f), new Color(1f, 0.45f, 0.12f)); // the hot bar
                     break;
                 }
                 case 3: // pot on a small fire in front
@@ -93,6 +119,7 @@ namespace Gladiator.Combat
 
         void Clear()
         {
+            hammer = null;
             if (props != null) Destroy(props);
             props = null;
             fireLight = null;
@@ -111,6 +138,15 @@ namespace Gladiator.Combat
                 return;
             }
             if (fireLight != null) fireLight.intensity = 1.3f + 0.4f * Mathf.PerlinNoise(Time.time * 6f, 0.3f);
+        }
+
+        void LateUpdate()
+        {
+            if (hammer == null || hand == null || foreArm == null) return;
+            // the handle carries on the forearm's line out of the fist; the head's face looks along the swing (down at the blow)
+            Vector3 d = (hand.position - foreArm.position).normalized;
+            Vector3 side = fighter.transform.right;
+            hammer.SetPositionAndRotation(hand.position + d * 0.03f, Quaternion.LookRotation(d, Vector3.Cross(d, side)));
         }
 
         void OnDestroy() => Clear();

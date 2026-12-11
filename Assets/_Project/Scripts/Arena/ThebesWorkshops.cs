@@ -78,7 +78,7 @@ namespace Gladiator.Arena
                 Mound(f.At(5.1f, 0f, -2.7f), 0.85f, 0.75f, Coal);
                 for (int i = 0; i < 4; i++) Box(k.Iron, f.At(5.4f, 0.06f + i * 0.08f, -0.6f + (i % 2) * 0.08f), new Vector3(0.08f, 0.07f, 1.6f), 0f, J(Iron * 1.5f));
                 WallTorch(k, f.At(-5f, 2.3f, -3.69f), 90f); WallTorch(k, f.At(5f, 2.3f, -3.69f), 90f);
-                Marks["smith0"] = f.At(-2.5f, 0.05f, 0.1f); Faces["smith0"] = f.Dir(0f, -1f);
+                SmithAt("smith0", f.At(-2.5f, 0f, -0.9f), f.Dir(0f, -1f)); // (hammering at the anvil by day)
                 Marks["smith1"] = f.At(-4.5f, 0.05f, -0.7f); Faces["smith1"] = f.Dir(0f, -1f);
             }
             // the arms for sale before the forge: armour on its stands, a rail of shields, a barrel of spears, the racks
@@ -142,6 +142,7 @@ namespace Gladiator.Arena
             {
                 float gy = G(630f, 698.5f);
                 Anvil(W(630f, gy, 698.5f), 0f);
+                SmithAt("smith2", W(630f, gy, 698.5f), Vector3.back);
                 Barrel(W(631.6f, gy, 700.2f), 0.75f); Box(k.Dark, W(631.6f, gy + 0.73f, 700.2f), new Vector3(0.52f, 0.02f, 0.52f), 45f, new Color(0.16f, 0.22f, 0.24f));
                 Sawhorse(W(629f, gy, 702.3f), 0f); Sawhorse(W(631.4f, gy, 702.3f), 0f);
                 for (int i = 0; i < 5; i++) Box(k.Iron, W(630.2f, gy + 0.9f, 701.9f + i * 0.2f), new Vector3(3f, 0.06f, 0.08f), 0f, J(Iron * 1.5f));
@@ -578,15 +579,26 @@ namespace Gladiator.Arena
             if (h > 0.3f) PS2Spawn.BoxCollider(cols, foot + Vector3.up * h * 0.4f, new Vector3(r * 1.3f, h * 0.8f, r * 1.3f), Quaternion.identity);
         }
 
+        /// <summary>The anvil on its stump: its face at 0.8 m, where the smith's hammer falls (the "act_hammer" clip).</summary>
         static void Anvil(Vector3 foot, float yaw)
         {
             var q = Quaternion.Euler(0f, yaw, 0f);
-            Lathe(k.Wood, foot, 0.6f, new[] { 0.55f, 0f, 0.5f, 1f, 0f, 1f }, J(Bark), 9);
-            Box(k.Iron, foot + Vector3.up * 0.72f, new Vector3(0.3f, 0.24f, 0.55f), yaw, J(Iron * 1.7f));
-            Box(k.Iron, foot + Vector3.up * 0.87f, new Vector3(0.36f, 0.07f, 0.7f), yaw, J(Iron * 1.9f));
-            BoxP(k.Iron, foot + Vector3.up * 0.85f + q * new Vector3(0f, 0f, 0.48f), new Vector3(0.18f, 0.12f, 0.3f), q * Quaternion.Euler(-12f, 0f, 0f), J(Iron * 1.7f));
-            Box(k.Iron, foot + Vector3.up * 0.95f + q * new Vector3(0.05f, 0f, -0.15f), new Vector3(0.08f, 0.08f, 0.3f), yaw + 30f, J(Iron * 1.3f)); // the hammer left on it
-            Col(foot + Vector3.up * 0.47f, new Vector3(0.6f, 0.94f, 0.75f), yaw);
+            Lathe(k.Wood, foot, 0.5f, new[] { 0.55f, 0f, 0.5f, 1f, 0f, 1f }, J(Bark), 9);
+            Box(k.Iron, foot + Vector3.up * 0.62f, new Vector3(0.3f, 0.24f, 0.55f), yaw, J(Iron * 1.7f));
+            Box(k.Iron, foot + Vector3.up * 0.77f, new Vector3(0.36f, 0.07f, 0.7f), yaw, J(Iron * 1.9f));
+            BoxP(k.Iron, foot + Vector3.up * 0.75f + q * new Vector3(0f, 0f, 0.48f), new Vector3(0.18f, 0.12f, 0.3f), q * Quaternion.Euler(-12f, 0f, 0f), J(Iron * 1.7f));
+            Box(k.Iron, foot + Vector3.up * 0.825f + q * new Vector3(-0.08f, 0f, 0.05f), new Vector3(0.3f, 0.025f, 0.04f), yaw + 90f, new Color(1f, 0.45f, 0.12f)); // the hot bar
+            Col(foot + Vector3.up * 0.42f, new Vector3(0.6f, 0.84f, 0.75f), yaw);
+        }
+
+        /// <summary>Where a smith stands to hammer at the anvil whose foot is given, facing face: the anvil a little to
+        /// his right, under the hammer's fall.</summary>
+        static void SmithAt(string mark, Vector3 anvil, Vector3 face)
+        {
+            face.y = 0f; face.Normalize();
+            Vector3 right = Vector3.Cross(Vector3.up, face);
+            Marks[mark] = anvil - face * 0.9f - right * 0.3f + Vector3.up * 0.05f; Faces[mark] = face;
+            Debug.Log($"[TEB] {mark} hammers at plan ({ThebesGen.PX(Marks[mark].x):0.0}, {ThebesGen.PY(Marks[mark].z):0.0})");
         }
 
         static void Grindstone(Vector3 foot, float yaw)

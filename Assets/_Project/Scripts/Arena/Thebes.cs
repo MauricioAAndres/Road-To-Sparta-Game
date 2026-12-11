@@ -1660,6 +1660,47 @@ namespace Gladiator.Arena
             int ke = System.Array.IndexOf(a, "-ch2eye");
             float EA(int i, float d) => ke >= 0 && ke + i < a.Length && float.TryParse(a[ke + i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float v) ? v : d;
             if (ke >= 0) yield return View("top_eye", ThebesGen.At(EA(1, X), EA(2, Y), EA(5, 1.8f)), ThebesGen.At(EA(3, X), EA(4, Y), 1.5f), hr);
+            // "-ch2act KIND X Y YAW": a townsman doing an activity at that spot, seen from the front and the side as it goes on
+            int ka = System.Array.IndexOf(a, "-ch2act");
+            if (ka >= 0)
+            {
+                float AA(int i, float d) => ka + i < a.Length && float.TryParse(a[ka + i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float v) ? v : d;
+                int kind = (int)AA(1, 6f); Vector3 at = ThebesGen.At(AA(2, X), AA(3, Y), 0f); float yaw = AA(4, 0f);
+                var look = Gladiator.Character.CharacterAppearance.Random(new System.Random(77), false);
+                look.Helmet = false; look.Outfit = 1; look.Shirt = 1;
+                var npc = CharacterFactory.Create("Herrero", look, at, Quaternion.Euler(0f, yaw, 0f), 50, Gladiator.Character.ArmorSet.Empty);
+                npc.Health.Unkillable = true; npc.Harmless = true; npc.Civilian = true;
+                yield return Wait(1.5f);
+                bool ok = npc.TryActivity(kind);
+                Log((ok ? "" : "FAIL ") + $"act: {Fighter.ActivityNames[kind]} started={ok} at {npc.transform.position}");
+                Vector3 fw = npc.transform.forward, rt = npc.transform.right, c = npc.transform.position + Vector3.up * 1.0f;
+                yield return Wait(npc.ActivityInTime + 0.3f);
+                for (int i = 0; i < 12; i++)
+                {
+                    bool side = i < 8;
+                    Vector3 eye = c + (side ? rt * 2.6f + fw * 0.6f : fw * 2.4f + rt * 1.2f) + Vector3.up * 0.4f;
+                    cam.enabled = false; cam.transform.position = eye; cam.transform.rotation = Quaternion.LookRotation(c - eye);
+                    yield return Wait(0.09f);
+                    yield return Shot($"act{kind}_{i}_{(side ? "lado" : "frente")}");
+                    { var av = GameObject.Find("Anvil"); var hm = GameObject.Find("Hammer")?.transform; Log($"act shot {i}: state={npc.State} root={npc.transform.position} fwd={npc.transform.forward} hips={npc.GetComponentInChildren<Gladiator.Character.HumanoidPoser>().Rig.Bones[0].position} hand={npc.WeaponSocket.position} rhand={npc.GetComponentInChildren<Gladiator.Character.HumanoidPoser>().Rig.Bones[Gladiator.Character.SomaSkeleton.RightHand].position} anvil={(av != null ? av.transform.position : Vector3.zero)} head={(hm != null ? hm.TransformPoint(0f, 0f, 0.33f) : Vector3.zero)}"); }
+                }
+                cam.enabled = true;
+            }
+            // "-ch2smith": the smiths at their anvils by day (the player brought near so they are about)
+            if (System.Array.IndexOf(a, "-ch2smith") >= 0 && ThebesCity.Marks.ContainsKey("smith0"))
+            {
+                ThebesDirector.Hold = true; Thebes.Hour = 11f; DayNightCycle.ForcedHour = 11f;
+                ThebesDirector.Put(pl, ThebesGen.At(608f, 712f, 0f));
+                yield return Wait(4f);
+                foreach (var m in new[] { "smith0", "smith2" })
+                {
+                    Vector3 at = ThebesCity.Marks[m], fc = ThebesCity.Faces[m], rt = Vector3.Cross(Vector3.up, fc);
+                    yield return View(m + "_frente", at + fc * 3.2f + rt * 1.4f + Vector3.up * 1.6f, at + fc * 0.5f + Vector3.up * 0.9f, 11f);
+                    yield return View(m + "_lado", at + rt * 3f + fc * 0.6f + Vector3.up * 1.5f, at + fc * 0.5f + Vector3.up * 0.9f, 11f);
+                }
+                foreach (var f in Fighter.All) if (f != null && f.InActivity && f.ActivityKind == Fighter.ActHammer) Log($"smith: {f.name} hammering at {f.transform.position}");
+                ThebesDirector.Hold = false;
+            }
             if (System.Array.IndexOf(a, "-ch2torch") < 0) yield break;
             // the torches and Atagino's garden, at eye height by day and by night
             Log($"torches: {ThebesCity.DoorTorches} by the doors, {ThebesCity.RoadPosts.Count} on poles, {ThebesCity.Torches.Count} flames in all; {ThebesLamps.Spots.Count} spots for {ThebesLamps.Pool} lights");

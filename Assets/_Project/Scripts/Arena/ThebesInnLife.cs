@@ -127,7 +127,7 @@ namespace Gladiator.Arena
             }
             // the masons at the temple being built in the agora
             foreach (var (mark, who, seed) in new[] { ("work0", "Cantero", 9601), ("work1", "Albañil", 9602), ("work2", "Cantero", 9603) }) Folk(who, seed, mark);
-            foreach (var (mark, who, seed) in new[] { ("smith0", "Herrero", 9611), ("smith1", "Aprendiz del herrero", 9612), ("carp0", "Carpintero", 9621), ("carp1", "Aprendiz del carpintero", 9622), ("build0", "Albañil", 9631), ("build1", "Peon de obra", 9632), ("carter0", "Carretero", 9641) }) if (ThebesCity.Marks.ContainsKey(mark)) Folk(who, seed, mark);
+            foreach (var (mark, who, seed) in new[] { ("smith0", "Herrero", 9611), ("smith1", "Aprendiz del herrero", 9612), ("smith2", "Herrero", 9613), ("carp0", "Carpintero", 9621), ("carp1", "Aprendiz del carpintero", 9622), ("build0", "Albañil", 9631), ("build1", "Peon de obra", 9632), ("carter0", "Carretero", 9641) }) if (ThebesCity.Marks.ContainsKey(mark)) { var f = Folk(who, seed, mark); if (f != null && (mark == "smith0" || mark == "smith2")) smiths.Add((f, mark)); }
             // the pit: Lisandro at his table, the four who fight there, the crowd (some on the benches, some at the fence)
             if (M.TryGetValue("ring_boss", out var bp))
             {
@@ -173,6 +173,26 @@ namespace Gladiator.Arena
             f.TryActivityAt(Fighter.ActChair, new Pose(at, Quaternion.LookRotation(face)), at - face * 0.7f, true);
         }
 
+        readonly List<(Fighter f, string mark)> smiths = new List<(Fighter, string)>();
+        public static bool ForgeHours => Thebes.Hour >= 7f && Thebes.Hour < 18.5f;
+
+        /// <summary>The smiths hammer at their anvils while the forge works (the hammer's ring: <see cref="ThebesAmbience"/>).</summary>
+        void Smiths()
+        {
+            foreach (var (f, mark) in smiths)
+            {
+                if (f == null || !f.gameObject.activeInHierarchy || !f.IsAlive) continue;
+                bool work = ForgeHours;
+                if (work && !f.InActivity && f.State == FighterState.Idle && f.IsGrounded)
+                {
+                    var at = ThebesCity.Marks[mark]; var face = ThebesCity.Faces[mark];
+                    if ((f.transform.position - at).sqrMagnitude < 1.5f * 1.5f)
+                        f.TryActivityAt(Fighter.ActHammer, new Pose(at, Quaternion.LookRotation(face)), at, false);
+                }
+                else if (!work && f.InActivity && f.ActivityKind == Fighter.ActHammer) f.StopActivity();
+            }
+        }
+
         void Show(Fighter f, bool on) { if (f != null && f.gameObject.activeSelf != on) f.gameObject.SetActive(on); }
 
         void Update()
@@ -181,6 +201,7 @@ namespace Gladiator.Arena
             if (bout != null) Fight(Time.deltaTime);
             if ((checkT -= Time.deltaTime) > 0f) return;
             checkT = 0.5f;
+            Smiths();
             Vector3 p = player.transform.position;
             // only near: the people come and go with the player (and the pit's only while it is open)
             foreach (var inn in inns)
