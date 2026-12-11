@@ -126,8 +126,8 @@ namespace Gladiator.Character
             kickClip = MotionLibrary.Get("kick"); stunnedClip = MotionLibrary.Get("stunned");
             tauntChest = MotionLibrary.Get("taunt_chest"); tauntBeckon = MotionLibrary.Get("taunt_beckon"); cheerClip = MotionLibrary.Get("cheer");
             waveClip = MotionLibrary.Get("gesture_wave"); bowGestureClip = MotionLibrary.Get("gesture_bow"); noClip = MotionLibrary.Get("gesture_no");
-            actIn = new[] { MotionLibrary.Get("act_lie_in"), MotionLibrary.Get("act_sit_in"), MotionLibrary.Get("act_sit_in"), MotionLibrary.Get("act_cook_in"), MotionLibrary.Get("act_chair_in"), MotionLibrary.Get("act_pray_in"), MotionLibrary.Get("act_hammer_in") };
-            actLoop = new[] { MotionLibrary.Get("act_lie"), MotionLibrary.Get("act_sit"), MotionLibrary.Get("act_eat"), MotionLibrary.Get("act_cook"), MotionLibrary.Get("act_chair"), MotionLibrary.Get("act_pray"), MotionLibrary.Get("act_hammer") };
+            actIn = new[] { MotionLibrary.Get("act_lie_in"), MotionLibrary.Get("act_sit_in"), MotionLibrary.Get("act_sit_in"), MotionLibrary.Get("act_cook_in"), MotionLibrary.Get("act_chair_in"), MotionLibrary.Get("act_pray_in"), MotionLibrary.Get("act_hammer_in"), MotionLibrary.Get("act_drink_in") };
+            actLoop = new[] { MotionLibrary.Get("act_lie"), MotionLibrary.Get("act_sit"), MotionLibrary.Get("act_eat"), MotionLibrary.Get("act_cook"), MotionLibrary.Get("act_chair"), MotionLibrary.Get("act_pray"), MotionLibrary.Get("act_hammer"), MotionLibrary.Get("act_drink") };
             dodgeClip = MotionLibrary.Get("dodge"); dodgeBackClip = MotionLibrary.Get("dodge_back");
             jumpClip = MotionLibrary.Get("jump"); fallClip = MotionLibrary.Get("fall"); landClip = MotionLibrary.Get("land");
             crouchClip = MotionLibrary.Get("crouch"); crouchWalkClip = MotionLibrary.Get("crouch_walk");
@@ -172,7 +172,23 @@ namespace Gladiator.Character
             for (int i = 0; i < SK.Count; i++) blend[i] = sample[i];
             b[SK.Hips].localPosition = restLocal[SK.Hips] + h * hipsScale;
             WriteRotations(b[SK.Hips].parent != null ? b[SK.Hips].parent.rotation : Quaternion.identity);
+            if (ShoulderLoad != null) ShoulderJar(transform, 1f);
             return true;
+        }
+
+        /// <summary>A jar carried on the left shoulder (set from outside: the city's people): it sits there, tilted out,
+        /// and the left hand holds it by its side.</summary>
+        public Transform ShoulderLoad;
+        float shoulderBlend;
+
+        void ShoulderJar(Transform body, float w)
+        {
+            var b = Rig.Bones; float S = Rig.Metrics.S;
+            Vector3 sh = b[SK.LeftArm].position;
+            ShoulderLoad.SetPositionAndRotation(sh + body.up * 0.05f * S - body.right * 0.05f * S - body.forward * 0.03f * S,
+                                                Quaternion.LookRotation(body.forward, body.up) * Quaternion.Euler(0f, 0f, 22f));
+            Vector3 grip = ShoulderLoad.position + ShoulderLoad.up * 0.22f - body.right * 0.13f;
+            ReachArm(false, grip, -body.right * 0.8f - body.up * 0.4f, w);
         }
 
         /// <summary>The ground speed at which a clip's stride fits this body (its speed times the body's size).</summary>
@@ -1172,6 +1188,8 @@ namespace Gladiator.Character
                 Vector3 rs = b[SK.RightArm].position;
                 ReachArm(true, rs + body.forward * 0.3f * S - body.up * 0.24f * S - body.right * 0.04f * S, body.right * 0.7f - body.up * 0.7f, haulBlend); // round the back of his knees
             }
+            shoulderBlend = Mathf.MoveTowards(shoulderBlend, ShoulderLoad != null && ShoulderLoad.gameObject.activeSelf ? 1f : 0f, poseDt * 4f);
+            if (ShoulderLoad != null && shoulderBlend > 0.01f) ShoulderJar(body, shoulderBlend);
             var load = Fighter != null ? Fighter.Carried : null;
             carryBlend = Mathf.MoveTowards(carryBlend, load != null ? 1f : 0f, poseDt * 6f);
             if (load != null && carryBlend > 0.01f)

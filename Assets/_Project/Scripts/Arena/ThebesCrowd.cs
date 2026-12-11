@@ -24,9 +24,10 @@ namespace Gladiator.Arena
     /// <para>They are drawn with GPU instancing, near the camera only, as bodies baked on loading: the game's own
     /// people (ten looks) posed at moments of the walk and the idle clips, each moment one mesh - no bones, no
     /// animator; one walks by showing the next.</para>
-    /// <para>Near the player (14 m) the nearest dozen are taken over by whole fighters from a pool ("heroes": the
+    /// <para>Near the player (24 m) the nearest twenty are taken over by whole fighters from a pool ("heroes": the
     /// same look, a body that collides, can be struck and can gesture - one waves at the player who looks his way),
-    /// handed back when he is 18 m off. All of them step aside from the player and out of the carts' way.</para>
+    /// handed back when he is 30 m off (one stuck against something turns about and goes elsewhere). Nobody stays by a
+    /// wall: the cells beside a shut one push them back toward their middle, and no place to go to is among them. All of them step aside from the player and out of the carts' way.</para>
     /// <para>On unless "-nocrowd"; then it stands for the walkers there were (the watch's along the streets and the
     /// agora's aisles, the traffic's who went where they pleased): the keepers and those at work stay as they were.
     /// Before the tavern (the night of the mission) only a few are out.</para>
@@ -34,6 +35,9 @@ namespace Gladiator.Arena
     /// each cell is from it by the ways one can walk, 40 m about), and those within 17 m run up it - around the
     /// walls, never through them - until 36 m off (or 15 s); then they turn and watch a while before going on their way.
     /// Fear spreads: one running past makes his neighbours run. Some farther off stop to look.</para>
+    /// <para>The near (the whole fighters) now and then do something where they are: sit on a bench of the map's,
+    /// stop before a stall to look at its wares, pray at the agora's altar, drink at a plaza's fountain; frightened,
+    /// they drop it and run. One in six carries a water jar on his shoulder (baked so, and so as a whole fighter).</para>
     /// </summary>
     public class ThebesCrowd : MonoBehaviour
     {
@@ -79,6 +83,21 @@ namespace Gladiator.Arena
             public uint Rng;
         }
         NativeArray<Agent> agents;
+        NativeArray<byte> edge;   // 1: an open cell beside a shut one (a wall, a stall): nobody stays there
+        public int EdgeCells { get; private set; }
+        /// <summary>For the tests: the middle of a place the crowd goes to (its cells', on the ground).</summary>
+        public Vector3? GoalCentre(string name)
+        {
+            var g = Goals.Find(x => x.Name == name); if (g == null || g.Cells.Count == 0) return null;
+            Vector3 s = Vector3.zero;
+            foreach (int o in g.Cells) { int k = openCell[o]; s += new Vector3(ThebesGen.WX(X0 + (k % NX + 0.5f) * CellM), ground[o], ThebesGen.WZ(Y0 + (k / NX + 0.5f) * CellM)); }
+            s /= g.Cells.Count;
+            // the cell of it nearest that middle (the middle itself may be a roof)
+            float bd = float.MaxValue; Vector3 best = s;
+            foreach (int o in g.Cells) { int k = openCell[o]; var p = new Vector3(ThebesGen.WX(X0 + (k % NX + 0.5f) * CellM), ground[o], ThebesGen.WZ(Y0 + (k / NX + 0.5f) * CellM)); float d = (p - s).sqrMagnitude; if (d < bd) { bd = d; best = p; } }
+            return best;
+        }
+        public int Unstuck { get; private set; }
         public int Count { get; private set; }
         /// <summary>How many should be out at this hour (the first so many).</summary>
         public int Active { get; private set; }
@@ -118,7 +137,7 @@ namespace Gladiator.Arena
             Fighter.AnyHitResolved -= OnHitSeen; Fighter.AnyDied -= OnDiedSeen;
             if (scares.IsCreated) { scares.Dispose(); scareCorner.Dispose(); scareField.Dispose(); }
             void D<T>(ref NativeArray<T> a) where T : struct { if (a.IsCreated) a.Dispose(); }
-            D(ref openIdx); D(ref openCell); D(ref ground); D(ref stepCost); D(ref fields); D(ref goalWeight); D(ref goalKind);
+            D(ref openIdx); D(ref openCell); D(ref ground); D(ref stepCost); D(ref edge); D(ref fields); D(ref goalWeight); D(ref goalKind);
             D(ref gateSpawn); D(ref dwellSpawn); D(ref agents); D(ref carts);
             foreach (var h in heroes) if (h.F != null) Destroy(h.F.gameObject);
             if (buckets.IsCreated) buckets.Dispose();
@@ -236,6 +255,7 @@ namespace Gladiator.Arena
             openCell = new NativeArray<int>(cells.ToArray(), Allocator.Persistent);
             ground = new NativeArray<float>(heights.ToArray(), Allocator.Persistent);
             stepCost = new NativeArray<float>(nOpen, Allocator.Persistent);
+            edge = new NativeArray<byte>(nOpen, Allocator.Persistent);
             for (int o = 0; o < nOpen; o++)
             {
                 int k = openCell[o], i = k % NX, j = k / NX, shut = 0;
@@ -246,6 +266,8 @@ namespace Gladiator.Arena
                         if (ii < 0 || jj < 0 || ii >= NX || jj >= NY || openIdx[jj * NX + ii] < 0) shut++;
                     }
                 stepCost[o] = (roads[k] == 2 ? 0.8f : roads[k] == 1 ? 0.9f : 1f) + shut * 0.25f;
+                if (shut > 0) EdgeCells++;
+                edge[o] = (byte)(shut > 0 ? 1 : 0);
             }
             yield return null;
             MakeGoals();
@@ -265,6 +287,7 @@ namespace Gladiator.Arena
             Debug.Log($"[CROWD] the plan: {NX}x{NY} cells of {CellM} m, {m} looked at, {nOpen} with room ({reach} reach {Goals[0].Name}); {G} places: {string.Join(", ", Goals.ConvertAll(g => $"{g.Name} {g.Cells.Count}"))}; in {BuildSeconds:0.00} s");
             Spawn();
             MakeBodies();
+            MakeSpots();
             Ready = true;
             // two whole fighters of each look made beforehand, a frame apiece (so the near are taken at no cost)
             for (int k = 0; k < Looks * 2 && lookApp != null; k++)
@@ -283,14 +306,23 @@ namespace Gladiator.Arena
         void MakeGoals()
         {
             Goals.Clear();
-            Goal Rect(string name, Vector2 c, Vector2 half, float weight, Kind kind = Kind.Dwell)
+            // (not by a wall; and under the sky only, where asked: a lot's goal is its street and yard, not its rooms)
+            bool Fit(int o, bool outdoors)
+            {
+                if (o < 0 || edge[o] != 0) return false;
+                if (!outdoors) return true;
+                int k = openCell[o];
+                Vector3 p = new Vector3(ThebesGen.WX(X0 + (k % NX + 0.5f) * CellM), ground[o] + 0.4f, ThebesGen.WZ(Y0 + (k / NX + 0.5f) * CellM));
+                return !Physics.Raycast(p, Vector3.up, 12f, ~0, QueryTriggerInteraction.Ignore);
+            }
+            Goal Rect(string name, Vector2 c, Vector2 half, float weight, Kind kind = Kind.Dwell, bool outdoors = false)
             {
                 var g = new Goal { Name = name, Kind = kind, Weight = weight };
                 for (float y = c.y - half.y; y <= c.y + half.y; y += CellM)
                     for (float x = c.x - half.x; x <= c.x + half.x; x += CellM)
                     {
                         if (x < X0 || y < Y0 || x >= X1 || y >= Y1) continue;
-                        int o = openIdx[CellOf(x, y)]; if (o >= 0 && g.Has.Add(o)) g.Cells.Add(o);
+                        int o = openIdx[CellOf(x, y)]; if (Fit(o, outdoors) && g.Has.Add(o)) g.Cells.Add(o);
                     }
                 if (g.Cells.Count > 0) Goals.Add(g);
                 return g;
@@ -302,7 +334,7 @@ namespace Gladiator.Arena
                     for (float x = c.x - r; x <= c.x + r; x += CellM)
                     {
                         if ((new Vector2(x, y) - c).sqrMagnitude > r * r || x < X0 || y < Y0 || x >= X1 || y >= Y1) continue;
-                        int o = openIdx[CellOf(x, y)]; if (o >= 0 && g.Has.Add(o)) g.Cells.Add(o);
+                        int o = openIdx[CellOf(x, y)]; if ((kind == Kind.Gate ? o >= 0 : Fit(o, false)) && g.Has.Add(o)) g.Cells.Add(o); // (a gate is narrow: its walls allowed)
                     }
                 if (g.Cells.Count > 0 && into == null) Goals.Add(g);
                 return g;
@@ -324,7 +356,7 @@ namespace Gladiator.Arena
             {
                 L = ThebesGen.LotOf(id); if (L == null) continue;
                 // before its door: the street side of the lot (the whole lot when there is room in it)
-                Rect(id, L.C, L.Half * 0.85f, id == "tavern" ? 0.8f : 1f);
+                Rect(id, L.C, L.Half * 0.85f, id == "tavern" ? 0.8f : 1f, Kind.Dwell, true);
             }
             var spawn = new List<int>();
             foreach (var gt in ThebesGen.Gates)
@@ -502,6 +534,7 @@ namespace Gladiator.Arena
             [ReadOnly] public NativeArray<float> CartAhead;
             [ReadOnly] public NativeArray<int> OpenIdx, OpenCell, GateSpawn;
             [ReadOnly] public NativeArray<float> Ground, Fields, GoalWeight;
+            [ReadOnly] public NativeArray<byte> Edge;
             [ReadOnly] public NativeArray<byte> GoalKind;
             [ReadOnly] public NativeParallelMultiHashMap<int, int> Buckets;
             [ReadOnly] public NativeArray<Agent> Before;
@@ -682,6 +715,17 @@ namespace Gladiator.Arena
                                 if (l2 < 3f * 3f && Before[b].State == 3 && Before[b].Scare != 0) caught = Before[b].Scare;
                             } while (Buckets.TryGetNextValue(out b, ref it));
                     }
+                // the walls: off a shut side of his cell, back toward its middle (nobody stands against a wall)
+                if (o >= 0 && Edge[o] != 0)
+                {
+                    int k = OpenCell[o], ci = k % NX, cj = k / NX;
+                    float fx = (ag.P.x - X0) / CellM - ci, fy = (ag.P.y - Y0) / CellM - cj;
+                    const float mg = 0.55f;
+                    if ((ci == 0 || OpenIdx[cj * NX + ci - 1] < 0) && fx < mg) push.x += (mg - fx) * 0.9f;
+                    if ((ci == NX - 1 || OpenIdx[cj * NX + ci + 1] < 0) && fx > 1f - mg) push.x -= (fx - (1f - mg)) * 0.9f;
+                    if ((cj == 0 || OpenIdx[(cj - 1) * NX + ci] < 0) && fy < mg) push.y += (mg - fy) * 0.9f;
+                    if ((cj == NY - 1 || OpenIdx[(cj + 1) * NX + ci] < 0) && fy > 1f - mg) push.y -= (fy - (1f - mg)) * 0.9f;
+                }
                 // one running by: fear spreads
                 if (caught != 0 && ag.State != 3 && o >= 0 && r.NextFloat() < Dt * 3f && Scares[caught - 1].z > 0f) { ag.State = 3; ag.Scare = caught; ag.Phase = 15f; }
                 // the player: a step aside, never through him
@@ -717,7 +761,7 @@ namespace Gladiator.Arena
                 ag.P = next;
                 if (on >= 0) ag.Y = math.lerp(ag.Y, Ground[on], math.saturate(Dt * 8f));
                 float spd = math.length(ag.V);
-                ag.Anim = math.frac(ag.Anim + Dt * spd / (ag.State == 3 && spd > RunFrom ? RunCycleM : WalkCycleM));
+                ag.Anim = math.frac(ag.Anim + Dt * spd / (ag.State == 3 && spd > RunFrom && a % 6 != 3 ? RunCycleM : WalkCycleM));
                 ag.Rng = r.state;
                 Agents[a] = ag;
             }
@@ -838,7 +882,7 @@ namespace Gladiator.Arena
                 Scares = scares, ScareCorner = scareCorner, ScareField = scareField,
                 Eye = eyeP, EyeFwd = eyeF, ViewCos = viewCos, SeenR = DrawRange,
                 PlayerP = new float2(ThebesGen.PX(pp.x), ThebesGen.PY(pp.z)), CartCount = cc, Carts = carts, CartAhead = cartAhead,
-                OpenIdx = openIdx, OpenCell = openCell, GateSpawn = gateSpawn, Ground = ground, Fields = fields, GoalWeight = goalWeight, GoalKind = goalKind,
+                OpenIdx = openIdx, OpenCell = openCell, GateSpawn = gateSpawn, Ground = ground, Edge = edge, Fields = fields, GoalWeight = goalWeight, GoalKind = goalKind,
                 Buckets = buckets, Before = before, Agents = agents,
             }.Schedule(Sim, 32, bj);
             mj.Complete();
@@ -853,9 +897,9 @@ namespace Gladiator.Arena
         void OnDisable() { if (before.IsCreated) before.Dispose(); }
 
         // ================================================================== the heroes: whole fighters for the nearest
-        public const int HeroCount = 12, PoolMax = 24;
-        public const float HeroIn = 14f, HeroOut = 18f;
-        class Hero { public Fighter F; public int Agent = -1, Look = -1; public float Wave; }
+        public const int HeroCount = 20, PoolMax = 32;
+        public const float HeroIn = 24f, HeroOut = 30f;
+        class Hero { public Fighter F; public int Agent = -1, Look = -1; public float Wave, Roll, Busy, Walked, StuckT; public Vector3 Last; public Spot S; public bool There; public GameObject Jar; }
         readonly List<Hero> heroes = new List<Hero>();
         CharacterAppearance[] lookApp;
         float heroCheck;
@@ -902,10 +946,15 @@ namespace Gladiator.Arena
                 if (h.Agent < 0 || h.F == null) continue;
                 var f = h.F; var ag = agents[h.Agent];
                 h.Wave -= dt;
+                if (h.S != null)
+                {
+                    if (ag.State >= 3) Leave(h, ref ag, true);   // frightened: he drops it (and runs, below)
+                    else { Doing(h, f, ref ag, pp, dt); agents[h.Agent] = ag; continue; }
+                }
                 if (f.State != FighterState.Idle) { f.Move(Vector3.zero); continue; } // (gesturing, struck...)
                 Vector3 v = new Vector3(ag.V.x, 0f, -ag.V.y);
                 float sp = v.magnitude;
-                if (ag.State == 3 && sp > 0.5f) { f.WalkMode = false; f.Move(v / sp); f.SetFacing(v); continue; }   // running from it
+                if (ag.State == 3 && sp > 0.5f) { f.WalkMode = Carrier(h.Agent); f.Move(v / sp); f.SetFacing(v); continue; }   // running from it
                 if (ag.State == 4) { f.Move(Vector3.zero); var sc = scares[math.max(0, ag.Scare - 1)]; Vector3 to = new Vector3(ThebesGen.WX(sc.x), 0f, ThebesGen.WZ(sc.y)) - f.transform.position; to.y = 0f; if (to.sqrMagnitude > 0.01f) f.SetFacing(to); continue; }
                 // the player near and looking his way: now and then a wave
                 Vector3 toMe = f.transform.position - pp; toMe.y = 0f;
@@ -918,9 +967,254 @@ namespace Gladiator.Arena
                         if (f.TryTaunt(3)) { Waves++; ag.State = 2; ag.Phase = 3.5f; ag.V = float2.zero; agents[h.Agent] = ag; continue; }
                     }
                 }
-                if (sp > 0.25f) { f.WalkMode = true; f.Move(v / Mathf.Max(sp, 1.2f)); f.SetFacing(v); }
-                else f.Move(Vector3.zero);
+                // now and then: something to do near where he is
+                if ((h.Roll -= dt) <= 0f)
+                {
+                    h.Roll = 2.5f + UnityEngine.Random.value * 3f;
+                    if (UnityEngine.Random.value < 0.45f && PickSpot(h, f.transform.position, pp, Carrier(h.Agent))) { ag.State = 2; ag.Phase = 999f; ag.V = float2.zero; agents[h.Agent] = ag; continue; }
+                }
+                if (sp > 0.25f)
+                {
+                    f.WalkMode = true; f.Move(v / Mathf.Max(sp, 1.2f)); f.SetFacing(v);
+                    // walking into something (a wall, a cart, a crowd): after a second he turns about and goes elsewhere
+                    if (Stuck(h, f, dt))
+                    {
+                        Unstuck++;
+                        ag.Wander += Mathf.PI; ag.V = -ag.V; ag.State = 1; ag.Timer = 0f; agents[h.Agent] = ag;
+                    }
+                }
+                else { f.Move(Vector3.zero); h.StuckT = 0f; h.Last = f.transform.position; }
             }
+        }
+
+        /// <summary>Walking but not getting on: under 30 cm in the last 1.2 s.</summary>
+        static bool Stuck(Hero h, Fighter f, float dt)
+        {
+            h.StuckT += dt;
+            if (h.StuckT < 1.2f) return false;
+            Vector3 d = f.transform.position - h.Last; d.y = 0f;
+            h.StuckT = 0f; h.Last = f.transform.position;
+            return d.magnitude < 0.3f;
+        }
+
+        /// <summary>For the tests: how many out stand within a fifth of a cell (25 cm) of a wall.</summary>
+        public int AgainstWalls(Vector3 near, float r)
+        {
+            int n = 0;
+            float2 c = new float2(ThebesGen.PX(near.x), ThebesGen.PY(near.z));
+            for (int a = 0; a < Sim; a++)
+            {
+                var ag = agents[a]; if (ag.Out == 0 || math.distance(ag.P, c) > r) continue;
+                int i = (int)math.floor((ag.P.x - X0) / CellM), j = (int)math.floor((ag.P.y - Y0) / CellM);
+                if (i <= 0 || j <= 0 || i >= NX - 1 || j >= NY - 1 || openIdx[j * NX + i] < 0) { n++; continue; }
+                float fx = (ag.P.x - X0) / CellM - i, fy = (ag.P.y - Y0) / CellM - j;
+                if ((openIdx[j * NX + i - 1] < 0 && fx < 0.2f) || (openIdx[j * NX + i + 1] < 0 && fx > 0.8f) || (openIdx[(j - 1) * NX + i] < 0 && fy < 0.2f) || (openIdx[(j + 1) * NX + i] < 0 && fy > 0.8f)) n++;
+            }
+            return n;
+        }
+
+        // ================================================================== what the near do
+        enum Do : byte { Sit, Browse, Pray, Drink }
+        class Spot { public Vector3 At, Face; public Do Kind; public Hero By; }
+        readonly List<Spot> spots = new List<Spot>();
+        public int Sat { get; private set; }
+        public int Browsed { get; private set; }
+        public int Prayed { get; private set; }
+        public int Drank { get; private set; }
+        public int Spots => spots.Count;
+        /// <summary>For the tests: the bench seat nearest a place, and which way one sits on it.</summary>
+        /// <summary>For the tests: the nearest whole fighter free (no jar) goes to drink at the fountain place nearest <paramref name="near"/>.</summary>
+        public string LastSendWhy = "";
+        public Fighter SendToDrink(Vector3 near)
+        {
+            Spot sp = null; float bd = float.MaxValue;
+            foreach (var s in spots) if (s.Kind == Do.Drink && s.By == null) { float d = (s.At - near).sqrMagnitude; if (d < bd) { bd = d; sp = s; } }
+            if (sp == null) return null;
+            Hero best = null; bd = 10f * 10f;   // (one near enough to get there in time)
+            foreach (var h in heroes) if (h.Agent >= 0 && h.F != null && h.S == null && h.F.State == FighterState.Idle && Clear(h.F.transform.position, sp.At)) { float d = (h.F.transform.position - sp.At).sqrMagnitude; if (d < bd) { bd = d; best = h; } }
+            if (best == null)
+            {
+                LastSendWhy = $"spot at {(sp.At - near).magnitude:0.0} m; heroes:";
+                foreach (var h in heroes) if (h.Agent >= 0 && h.F != null) LastSendWhy += $" [{(h.F.transform.position - sp.At).magnitude:0} m, spot={h.S != null}, jar={Carrier(h.Agent)}, {h.F.State}]";
+                return null;
+            }
+            best.S = sp; sp.By = best; best.There = false; best.Walked = 0f; best.StuckT = 0f; best.Last = best.F.transform.position;
+            var ag = agents[best.Agent]; ag.State = 2; ag.Phase = 999f; agents[best.Agent] = ag;
+            return best.F;
+        }
+        public bool NearestSeat(Vector3 near, out Vector3 at, out Vector3 face) => Nearest(Do.Sit, near, out at, out face);
+        public bool NearestDrink(Vector3 near, out Vector3 at, out Vector3 face) => Nearest(Do.Drink, near, out at, out face);
+        bool Nearest(Do kind, Vector3 near, out Vector3 at, out Vector3 face)
+        {
+            at = face = Vector3.zero; float bd = float.MaxValue;
+            foreach (var s in spots) if (s.Kind == kind) { float d = (s.At - near).sqrMagnitude; if (d < bd) { bd = d; at = s.At; face = s.Face; } }
+            return bd < float.MaxValue;
+        }
+        public int DoingNow { get { int n = 0; foreach (var h in heroes) if (h.S != null) n++; return n; } }
+
+        bool OpenAt(Vector3 w)
+        {
+            int i = Mathf.FloorToInt((ThebesGen.PX(w.x) - X0) / CellM), j = Mathf.FloorToInt((ThebesGen.PY(w.z) - Y0) / CellM);
+            return i >= 0 && j >= 0 && i < NX && j < NY && openIdx[j * NX + i] >= 0;
+        }
+
+        /// <summary>The places to do something: the map's benches (not those the plazas' and the yard's sitters have),
+        /// before the stalls, before the agora's altar.</summary>
+        void MakeSpots()
+        {
+            spots.Clear();
+            var taken = new List<Vector3>();
+            foreach (var kv in ThebesCity.Marks) if (kv.Key.Contains("seat")) taken.Add(kv.Value);
+            int sit = 0, browse = 0, pray = 0, drink = 0;
+            var props = ThebesMapFile.Props;
+            if (props != null)
+                foreach (var b in props)
+                {
+                    if (b != null && (b.kind == "fountain_big" || b.kind == "fountain_mid"))
+                    {
+                        // on the four sides of the basin (its block is square: the round rim touches it there), looking in
+                        Vector3 fc = new Vector3(ThebesGen.WX(b.x), 0f, ThebesGen.WZ(b.y));
+                        float fsc = b.tall / Mathf.Max(0.01f, ThebesProps.Tall(b.kind));
+                        float R = (b.kind == "fountain_big" ? 3.1f : 1.75f) * fsc + 0.32f;
+                        var fq = Quaternion.Euler(0f, b.yaw, 0f);
+                        float[] along = b.kind == "fountain_big" ? new[] { -0.9f * fsc, 0.9f * fsc } : new[] { 0f };
+                        for (int i = 0; i < 4; i++)
+                        {
+                            Vector3 dir = fq * (Quaternion.Euler(0f, i * 90f, 0f) * Vector3.forward), side = Vector3.Cross(Vector3.up, dir);
+                            foreach (float u in along)
+                            {
+                                Vector3 at = fc + dir * R + side * u; at.y = ThebesGen.HeightAt(at.x, at.z);
+                                if (!OpenAt(at + dir * 0.9f)) continue;
+                                spots.Add(new Spot { At = at, Face = -dir, Kind = Do.Drink }); drink++;
+                            }
+                        }
+                        continue;
+                    }
+                    if (b == null || !b.kind.StartsWith("bench_")) continue;
+                    float sc = b.tall / Mathf.Max(0.01f, ThebesProps.Tall(b.kind));
+                    var q = Quaternion.Euler(0f, b.yaw, 0f);
+                    Vector3 c = new Vector3(ThebesGen.WX(b.x), 0f, ThebesGen.WZ(b.y)), face = q * Vector3.forward;
+                    if (b.kind != "bench_wood" && ((int)(b.x * 7f + b.y * 3f) & 1) == 1) face = -face; // (no back: either way)
+                    for (int s = -1; s <= 1; s += 2)
+                    {
+                        Vector3 at = c + q * new Vector3(s * 0.48f * sc, 0f, 0f);
+                        at.y = ThebesGen.HeightAt(at.x, at.z) + 0.02f;
+                        bool used = false; foreach (var t in taken) if ((t - at).sqrMagnitude < 0.6f * 0.6f) { used = true; break; }
+                        if (used || !OpenAt(at - face * 0.7f)) continue;
+                        spots.Add(new Spot { At = at, Face = face, Kind = Do.Sit }); sit++;
+                    }
+                }
+            foreach (var pre in new[] { "stall", "mstall", "astall" })
+                for (int i = 0; i < 300; i++)
+                {
+                    if (!ThebesCity.Marks.TryGetValue(pre + i, out var kp)) { if (i > 20) break; continue; }
+                    var fw = ThebesCity.Faces.TryGetValue(pre + i, out var ff) ? ff : Vector3.forward; fw.y = 0f; if (fw.sqrMagnitude < 0.01f) continue; fw.Normalize();
+                    Vector3 side = Vector3.Cross(Vector3.up, fw);
+                    for (int s = -1; s <= 1; s += 2)
+                    {
+                        Vector3 at = kp + fw * 1.75f + side * (s * 0.9f);
+                        at.y = ThebesGen.HeightAt(at.x, at.z);
+                        if (!OpenAt(at)) continue;
+                        spots.Add(new Spot { At = at, Face = -fw, Kind = Do.Browse }); browse++;
+                    }
+                }
+            if (ThebesCity.Marks.TryGetValue("altar", out var al))
+            {
+                var fw = ThebesCity.Faces.TryGetValue("altar", out var ff) ? ff : Vector3.right; fw.y = 0f; fw.Normalize();
+                Vector3 side = Vector3.Cross(Vector3.up, fw);
+                for (int s = -1; s <= 1; s++)
+                {
+                    Vector3 at = al + side * (s * 1.1f) - fw * (s == 0 ? 0f : 0.3f);
+                    at.y = ThebesGen.HeightAt(at.x, at.z);
+                    if (!OpenAt(at)) continue;
+                    spots.Add(new Spot { At = at, Face = fw, Kind = Do.Pray }); pray++;
+                }
+            }
+            Debug.Log($"[CROWD] places to do something: {sit} seats on benches, {browse} before stalls, {pray} at the altar, {drink} at the fountains");
+        }
+
+        bool PickSpot(Hero h, Vector3 from, Vector3 pp, bool onlyDrink = false)
+        {
+            Spot best = null; float bd = 9f * 9f;
+            foreach (var s in spots)
+            {
+                if (s.By != null || (onlyDrink && s.Kind != Do.Drink)) continue;
+                float d = (s.At - from).sqrMagnitude;
+                if (d >= bd || (s.At - pp).sqrMagnitude < 1.5f * 1.5f || !Clear(from, StandAt(s))) continue;
+                bd = d; best = s;
+            }
+            if (best == null) return false;
+            h.S = best; best.By = h; h.There = false; h.Walked = 0f; h.StuckT = 0f; h.Last = from;
+            return true;
+        }
+
+        /// <summary>Nothing but people between (he walks to a place straight, so it must be in sight: no wall, stall or cart).</summary>
+        static readonly RaycastHit[] sightHits = new RaycastHit[16];
+        static bool Clear(Vector3 a, Vector3 b)
+        {
+            a.y += 0.9f; b.y += 0.9f;
+            Vector3 d = b - a; float len = d.magnitude; if (len < 0.3f) return true;
+            int n = Physics.SphereCastNonAlloc(a, 0.25f, d / len, sightHits, len - 0.3f, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++) if (sightHits[i].collider.GetComponentInParent<Fighter>() == null) return false;
+            return true;
+        }
+
+        Vector3 StandAt(Spot s) => s.Kind == Do.Sit ? s.At - s.Face * 0.7f : s.At;
+
+        /// <summary>On his way to it, or at it (seated, looking at the wares, praying), till his time there is up.</summary>
+        void Doing(Hero h, Fighter f, ref Agent ag, Vector3 pp, float dt)
+        {
+            ag.State = 2; ag.Phase = 999f; ag.V = float2.zero;
+            var s = h.S;
+            if (!h.There)
+            {
+                if (f.State != FighterState.Idle) { f.Move(Vector3.zero); return; }
+                Vector3 to = StandAt(s) - f.transform.position; to.y = 0f;
+                h.Walked += dt;
+                if (h.Walked > 14f || (StandAt(s) - pp).sqrMagnitude < 0.8f * 0.8f) { Leave(h, ref ag, false); return; } // (held up, or the player stands there)
+                if (to.magnitude > 0.35f)
+                {
+                    f.WalkMode = true; f.Move(to.normalized * Mathf.Clamp01(to.magnitude / 0.8f + 0.35f)); f.SetFacing(to);
+                    // held up on the way (someone in it, a thing the sight missed): he gives it up after a second and a half
+                    if (Stuck(h, f, dt)) { Unstuck++; Leave(h, ref ag, false); }
+                    return;
+                }
+                f.Move(Vector3.zero);
+                h.There = true;
+                bool ok = true;
+                var pose = new Pose(s.At, Quaternion.LookRotation(s.Face));
+                switch (s.Kind)
+                {
+                    case Do.Sit: ok = f.TryActivityAt(Fighter.ActChair, pose, StandAt(s), false); h.Busy = 15f + UnityEngine.Random.value * 30f; if (ok) Sat++; break;
+                    case Do.Pray: ok = f.TryActivityAt(Fighter.ActPray, pose, s.At, false); h.Busy = 10f + UnityEngine.Random.value * 12f; if (ok) Prayed++; break;
+                    case Do.Drink:
+                        if (h.Jar != null && h.Jar.activeSelf)
+                        {
+                            // the jar set down by him on the ground, to his right, while he drinks
+                            var po = f.GetComponentInChildren<HumanoidPoser>(); if (po != null) po.ShoulderLoad = null;
+                            Vector3 jp = s.At + Vector3.Cross(Vector3.up, s.Face) * -0.55f - s.Face * 0.15f; jp.y = ThebesGen.HeightAt(jp.x, jp.z);
+                            h.Jar.transform.SetPositionAndRotation(jp, Quaternion.LookRotation(s.Face));
+                        }
+                        ok = f.TryActivityAt(Fighter.ActDrink, pose, s.At, false); h.Busy = 6f + UnityEngine.Random.value * 8f; if (ok) Drank++; break;
+                    default: f.SetFacing(s.Face); h.Busy = 5f + UnityEngine.Random.value * 9f; Browsed++; break;
+                }
+                if (!ok) Leave(h, ref ag, false);
+                return;
+            }
+            h.Busy -= dt;
+            if (s.Kind == Do.Browse) { f.Move(Vector3.zero); f.SetFacing(s.Face); }
+            if (h.Busy > 0f) return;
+            if (f.InActivity) f.StopActivity();   // (he gets up: his own pace)
+            Leave(h, ref ag, false);
+        }
+
+        void Leave(Hero h, ref Agent ag, bool abort)
+        {
+            if (abort && h.F != null && h.F.InActivity) h.F.AbortActivity();
+            if (h.Jar != null && h.Jar.activeSelf && h.F != null) { var po = h.F.GetComponentInChildren<HumanoidPoser>(); if (po != null) po.ShoulderLoad = h.Jar.transform; } // (the jar back on his shoulder)
+            if (h.S != null) h.S.By = null;
+            h.S = null; h.There = false; h.Roll = 6f + UnityEngine.Random.value * 6f;
+            if (ag.State < 3) { ag.State = 1; ag.Phase = 0f; }
         }
 
         void Hand(float2 pl)
@@ -930,7 +1224,7 @@ namespace Gladiator.Arena
             {
                 if (h.Agent < 0) continue;
                 var ag = agents[h.Agent];
-                string why = h.Agent >= Sim || agents[h.Agent].Out == 0 ? "home" : h.F == null ? "gone" : !h.F.IsAlive ? "dead" : math.distance(ag.P, pl) > HeroOut ? $"far {math.distance(ag.P, pl):0}" : null;
+                string why = h.Agent >= Sim || agents[h.Agent].Out == 0 ? "home" : h.F == null ? "gone" : !h.F.IsAlive ? "dead" : math.distance(ag.P, pl) > (h.S != null && h.There ? 40f : HeroOut) ? $"far {math.distance(ag.P, pl):0}" : null;
                 if (why != null) { LastRelease = why; Released++; Release(h); }
             }
             // take on the nearest not yet taken
@@ -984,12 +1278,18 @@ namespace Gladiator.Arena
                 h.F.transform.rotation = rot;
             }
             h.F.SetFacing(rot * Vector3.forward);
+            // the jar on the shoulder, if he carries one
+            var poser = h.F.GetComponentInChildren<HumanoidPoser>();
+            if (Carrier(a) && h.Jar == null) h.Jar = MakeJar(h.F.transform);
+            if (h.Jar != null) h.Jar.SetActive(Carrier(a));
+            if (poser != null) poser.ShoulderLoad = Carrier(a) ? h.Jar.transform : null;
             h.Agent = a; h.Wave = UnityEngine.Random.Range(0f, 8f);
             ag.Hero = 1; agents[a] = ag;
         }
 
         void Release(Hero h)
         {
+            if (h.S != null) { h.S.By = null; h.S = null; h.There = false; }
             if (h.Agent >= 0 && h.Agent < agents.Length)
             {
                 var ag = agents[h.Agent];
@@ -1001,8 +1301,17 @@ namespace Gladiator.Arena
         }
 
         // ================================================================== drawing: baked bodies, instanced
-        const int Looks = 10, WalkFrames = 12, IdleFrames = 2, RunFrames = 10, RunAt = WalkFrames + IdleFrames, Frames = RunAt + RunFrames;
-        float runCycleM = 2.4f;
+        const int Looks = 10, WalkFrames = 12, IdleFrames = 6, RunFrames = 10, RunAt = WalkFrames + IdleFrames, JarAt = RunAt + RunFrames, JarIdle = JarAt + WalkFrames, Frames = JarIdle + 1;
+        /// <summary>Whether this man carries a water jar on his shoulder (one in six).</summary>
+        public static bool Carrier(int a) => a % 6 == 3;
+        static GameObject MakeJar(Transform parent)
+        {
+            var jar = ThebesProps.Build(parent, "jar_small", parent.position, 0.5f, 0f);
+            foreach (var c in jar.GetComponentsInChildren<Collider>(true)) DestroyImmediate(c);
+            foreach (var r in jar.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            return jar;
+        }
+        float runCycleM = 2.4f, idleSecs = 4f;
         Mesh[,] bodies;               // look, moment
         Material bodyMat;             // one for all: each part's colour is in its vertices
         readonly List<Matrix4x4>[,] batch = new List<Matrix4x4>[Looks, Frames];
@@ -1054,16 +1363,22 @@ namespace Gladiator.Arena
                 var rig = HumanoidBuilder.Build(body, look, CharacterFactory.AmbientSky, CharacterFactory.AmbientGround, ArmorSet.Empty);
                 var poser = root.AddComponent<HumanoidPoser>();
                 poser.Init(rig);
-                if (l == 0) { walkCycleM = Mathf.Max(0.5f, poser.StrideSpeed(walk) * walk.Duration); runCycleM = Mathf.Max(0.8f, poser.StrideSpeed(run) * run.Duration); }
+                if (l == 0) { idleSecs = Mathf.Max(1f, idle.Duration); walkCycleM = Mathf.Max(0.5f, poser.StrideSpeed(walk) * walk.Duration); runCycleM = Mathf.Max(0.8f, poser.StrideSpeed(run) * run.Duration); }
                 var smr = rig.Renderer;
                 Matrix4x4 toRoot = smr.transform.localToWorldMatrix; // (the root stands at the world's origin)
                 var src = smr.sharedMaterials;
                 Color[] colours = null; int[] tris = null;
+                var jar = MakeJar(root.transform);
+                var jarMfs = jar.GetComponentsInChildren<MeshFilter>(true);
                 for (int f = 0; f < Frames; f++)
                 {
+                    bool jf = f >= JarAt;
+                    poser.ShoulderLoad = jf ? jar.transform : null;
                     if (f < WalkFrames) poser.PoseStill(walk, (float)f / WalkFrames);
-                    else if (f < RunAt) poser.PoseStill(idle, (float)(f - WalkFrames) / IdleFrames * 0.5f);
-                    else poser.PoseStill(run, (float)(f - RunAt) / RunFrames);
+                    else if (f < RunAt) poser.PoseStill(idle, (float)(f - WalkFrames) / IdleFrames);
+                    else if (f < JarAt) poser.PoseStill(run, (float)(f - RunAt) / RunFrames);
+                    else if (f < JarIdle) poser.PoseStill(walk, (float)(f - JarAt) / WalkFrames);
+                    else poser.PoseStill(idle, 0f);
                     var m = new Mesh { name = $"crowd_body{l}_{f}" };
                     smr.BakeMesh(m, true);
                     var v = m.vertices; var n = m.normals;
@@ -1082,8 +1397,33 @@ namespace Gladiator.Arena
                         }
                         tris = all.ToArray();
                     }
-                    m.colors = colours;
-                    m.subMeshCount = 1; m.SetTriangles(tris, 0);
+                    if (jf)
+                    {
+                        // the jar on his shoulder: its meshes added, coloured as its parts
+                        var vl = new List<Vector3>(v); var nl = new List<Vector3>(n.Length == v.Length ? n : new Vector3[v.Length]); var cl = new List<Color>(colours); var tl = new List<int>(tris);
+                        foreach (var mf in jarMfs)
+                        {
+                            var jm = mf.sharedMesh; if (jm == null) continue;
+                            var r = mf.GetComponent<Renderer>(); Color tint = Tint(r != null ? r.sharedMaterial : null);
+                            Matrix4x4 tm = mf.transform.localToWorldMatrix;
+                            int b0 = vl.Count; var jv = jm.vertices; var jn = jm.normals; var jc = jm.colors;
+                            for (int i = 0; i < jv.Length; i++)
+                            {
+                                vl.Add(tm.MultiplyPoint3x4(jv[i]));
+                                nl.Add(i < jn.Length ? tm.MultiplyVector(jn[i]).normalized : Vector3.up);
+                                cl.Add((i < jc.Length ? jc[i] : Color.white) * tint);
+                            }
+                            foreach (int t in jm.triangles) tl.Add(b0 + t);
+                        }
+                        m.Clear();
+                        m.indexFormat = vl.Count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16;
+                        m.SetVertices(vl); m.SetNormals(nl); m.SetColors(cl); m.SetTriangles(tl, 0);
+                    }
+                    else
+                    {
+                        m.colors = colours;
+                        m.subMeshCount = 1; m.SetTriangles(tris, 0);
+                    }
                     m.RecalculateBounds();
                     m.UploadMeshData(true);
                     bodies[l, f] = m;
@@ -1162,7 +1502,9 @@ namespace Gladiator.Arena
                 Vector3 fwd = new Vector3(ag.V.x, 0f, -ag.V.y);
                 Quaternion rot = fwd.sqrMagnitude > 0.01f ? Quaternion.LookRotation(fwd) : Quaternion.Euler(0f, ag.Wander * Mathf.Rad2Deg, 0f);
                 float sp = Mathf.Sqrt(ag.V.x * ag.V.x + ag.V.y * ag.V.y);
-                int frame = bodies == null ? 0 : sp < 0.2f ? WalkFrames + (int)(Time.time * 0.25f + ag.Look * 0.37f) % IdleFrames
+                int frame = bodies == null ? 0
+                          : Carrier(a) ? (sp < 0.2f ? JarIdle : JarAt + (int)(ag.Anim * WalkFrames) % WalkFrames)   // (the jar: never runs with it)
+                          : sp < 0.2f ? WalkFrames + (int)(Time.time * IdleFrames / idleSecs + a * 0.618f) % IdleFrames   // (each in his own time)
                           : ag.State == 3 && sp > RunFrom ? RunAt + (int)(ag.Anim * RunFrames) % RunFrames : (int)(ag.Anim * WalkFrames) % WalkFrames;
                 batch[ag.Look % Looks, frame].Add(Matrix4x4.TRS(new Vector3(wx, ag.Y, wz), rot, Vector3.one));
                 drawn++;

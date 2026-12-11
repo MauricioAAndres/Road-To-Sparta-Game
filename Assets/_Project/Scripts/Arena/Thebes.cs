@@ -1153,6 +1153,15 @@ namespace Gladiator.Arena
                 int al0 = A.Alarms, lr0 = A.LostRunning;
                 civ.ReceiveHit(pl, 12f, AttackType.Light, pl.transform.forward);
                 yield return Wait(0.5f);
+                var cw = ThebesCrowd.Instance;
+                if (cw != null)
+                {
+                    int sc0 = cw.ScaresRaised; yield return Wait(1f);
+                    var af = cw.Afraid();
+                    cam.SnapToTarget(); yield return Shot("w9b_la_gente_huye");
+                    Log($"crowd at the blow: {cw.ScaresRaised} scares so far, {af.flee} running, {af.look} looking; the flee field {cw.ScareMs:0.00} ms, the worst crowd frame {cw.MaxSimMs:0.00} ms");
+                    cw.MaxSimMs = 0f;
+                }
                 Log($"alarm: struck {civ.DisplayName}: hunting={A.Hunting} alarms {A.Alarms - al0} (expected 1); guards near on the trail {A.Pursuers.Count}; he runs={ThebesAlarm.Flee(civ) != Vector3.zero}; his health {civ.Health.Current:0}/{civ.Health.Max:0}");
                 float t0 = A.HuntT;
                 int[] expect = { 2, 4, 8 };
@@ -1162,6 +1171,7 @@ namespace Gladiator.Arena
                     while (A.Hunting && A.HuntT < until) { pl.Health.Heal(pl.Health.Max); yield return null; }
                     float nearest = 1e9f; foreach (var h in A.Hunters) if (h != null) nearest = Mathf.Min(nearest, (h.transform.position - pl.transform.position).magnitude);
                     Log($"alarm: at {A.HuntT:0} s {A.Hunters.Count} guards sent (expected {expect[w]}), the nearest {nearest:0} m off; hunting={A.Hunting}");
+                    if (cw != null) { var af = cw.Afraid(); Log($"crowd in the hunt: {af.flee} running, {af.look} looking, {cw.Heroes} whole near the player, the worst crowd frame {cw.MaxSimMs:0.00} ms"); cw.MaxSimMs = 0f; }
                 }
                 for (float t = 0f; t < 4f; t += Time.deltaTime) { pl.Health.Heal(pl.Health.Max); yield return null; }
                 cam.SnapToTarget();
@@ -1771,6 +1781,113 @@ namespace Gladiator.Arena
                     }
                     crowd.NoHeroes = false; cam.enabled = true;
                     Log($"crowd heroes: a frame in the market {fm[0]:0.00} ms with the {ThebesCrowd.HeroCount} heroes, {fm[1]:0.00} ms with none ({fm[0] - fm[1]:+0.00;-0.00} ms)");
+                }
+                // the near doing things: by the altar (benches, the altar), then among the market's stalls
+                {
+                    var places = new List<(string name, Vector3 at, Vector3 eye)>();
+                    if (ThebesCity.Marks.TryGetValue("altar", out var alt)) { var af = ThebesCity.Faces["altar"]; places.Add(("c11_altar", alt - af * 7f, alt - af * 12f + Vector3.up * 3.5f)); }
+                    Vector3 mk = ThebesGen.At(872f, 776f, 0f);
+                    places.Add(("c12_puestos", mk, mk + new Vector3(-6f, 4f, -6f)));
+                    if (crowd.NearestDrink(ThebesGen.At(745f, 800f, 0f), out var dr, out var df)) places.Add(("c14_fuente", dr - df * 6f, dr - df * 10f + Vector3.up * 3f));
+                    if (crowd.NearestSeat(ThebesGen.At(745f, 800f, 0f), out var seat, out var sf)) places.Add(("c13_bancos", seat + sf * 5f, seat + sf * 9f + Vector3.up * 3f));
+                    foreach (var (name, at, eye) in places)
+                    {
+                        if (name == "c14_fuente")
+                        {
+                            // sent there: one drinks (from the side, close)
+                            ThebesDirector.Put(pl, at); yield return Wait(4f);
+                            int us0 = crowd.Unstuck;
+                            Fighter dk = null; for (float t = 0f; t < 25f && dk == null; t += 0.5f) { dk = crowd.SendToDrink(dr); if (dk == null) yield return Wait(0.5f); }
+                            float dk0 = dk != null ? Vector3.Distance(dk.transform.position, dr) : -1f;
+                            for (float t = 0f; t < 15f && dk != null && !dk.InActivity; t += 0.25f) yield return Wait(0.25f);
+                            bool drinking = dk != null && dk.InActivity;
+                            // where his hands come to at the top of a sip, against his jaw (his own frame: right, up, forward)
+                            string hands = "";
+                            var dpo = dk != null ? dk.GetComponentInChildren<Gladiator.Character.HumanoidPoser>() : null;
+                            if (drinking && dpo != null && dpo.Rig != null)
+                            {
+                                yield return Wait(1.6f);
+                                var bb = dpo.Rig.Bones; float best = -9f; Vector3 rel = Vector3.zero, grip0 = Vector3.zero;
+                                for (float t = 0f; t < 4f; t += Time.deltaTime)
+                                {
+                                    Vector3 g = (Vector3.Lerp(bb[Gladiator.Character.SomaSkeleton.RightHand].position, bb[Gladiator.Character.SomaSkeleton.RightHandMiddleEnd].position, 0.45f)
+                                               + Vector3.Lerp(bb[Gladiator.Character.SomaSkeleton.LeftHand].position, bb[Gladiator.Character.SomaSkeleton.LeftHandMiddleEnd].position, 0.45f)) * 0.5f;
+                                    Vector3 rp = dk.transform.InverseTransformPoint(g);
+                                    if (rp.y > best) { best = rp.y; rel = dk.transform.InverseTransformDirection(g - bb[Gladiator.Character.SomaSkeleton.Jaw].position); grip0 = rp; }
+                                    yield return null;
+                                }
+                                Vector3 lowest = Vector3.one * 9f;
+                                for (float t = 0f; t < 2.2f; t += Time.deltaTime)
+                                {
+                                    Vector3 g = Vector3.Lerp(bb[Gladiator.Character.SomaSkeleton.RightHand].position, bb[Gladiator.Character.SomaSkeleton.RightHandMiddleEnd].position, 0.45f);
+                                    Vector3 rp = dk.transform.InverseTransformPoint(g); if (rp.y < lowest.y) lowest = rp;
+                                    yield return null;
+                                }
+                                Vector3 jw = dk.transform.InverseTransformPoint(bb[Gladiator.Character.SomaSkeleton.Jaw].position);
+                                hands = $"; at the top the hands at {grip0:F2} (from his feet), {rel:F2} from the jaw (jaw at {jw:F2}); at the bottom the right hand at {lowest:F2}";
+                            }
+                            cam.enabled = false;
+                            for (int k3 = 0; k3 < 3; k3++)
+                            {
+                                Vector3 side = Vector3.Cross(Vector3.up, df);
+                                Vector3 fp2 = dk != null ? dk.transform.position : dr;
+                                cam.transform.position = fp2 + side * 2.4f - df * 0.6f + Vector3.up * 1.3f;
+                                cam.transform.rotation = Quaternion.LookRotation(fp2 + df * 0.3f + Vector3.up * 0.75f - cam.transform.position);
+                                yield return Wait(k3 == 0 ? 1.6f : 0.7f);
+                                yield return Shot("c14_bebe" + k3);
+                            }
+                            cam.enabled = true;
+                            Log($"crowd drink: {crowd.LastSendWhy}; sent {(dk != null ? dk.DisplayName : "nobody")}, drinking={drinking} ({(dk != null ? Fighter.ActivityNames[Mathf.Clamp(dk.ActivityKind, 0, Fighter.ActivityKinds - 1)] : "-")}), {(dk != null ? (dk.transform.position - dr).magnitude : -1f):0.00} m from the place (from {dk0:0.0} m; {crowd.Unstuck - us0} gave up stuck){hands}");
+                            continue;
+                        }
+                        int s0 = crowd.Sat, b0 = crowd.Browsed, p0 = crowd.Prayed, d0 = crowd.Drank;
+                        ThebesDirector.Put(pl, at);
+                        yield return Wait(30f);
+                        cam.enabled = false; cam.transform.position = eye; cam.transform.rotation = Quaternion.LookRotation(at + Vector3.up - eye);
+                        yield return Wait(0.6f);
+                        yield return Shot(name);
+                        cam.enabled = true;
+                        Log($"crowd doings at {name}: {crowd.Spots} places in all; in 30 s sat {crowd.Sat - s0}, looked at stalls {crowd.Browsed - b0}, prayed {crowd.Prayed - p0}, drank {crowd.Drank - d0}; now {crowd.DoingNow} at something of {crowd.Heroes} whole near");
+                    }
+                }
+                // by the tavern: nobody against its walls
+                {
+                    var tc = crowd.GoalCentre("tavern");
+                    if (tc != null)
+                    {
+                        int u0 = crowd.Unstuck;
+                        ThebesDirector.Put(pl, tc.Value);
+                        yield return Wait(25f);
+                        int walls = crowd.AgainstWalls(tc.Value, 25f);
+                        cam.enabled = false; cam.transform.position = tc.Value + new Vector3(-10f, 12f, -10f); cam.transform.rotation = Quaternion.LookRotation(tc.Value - cam.transform.position);
+                        yield return Wait(0.6f); yield return Shot("c16_taberna"); cam.enabled = true;
+                        Log($"crowd by the walls: at the tavern {walls} within 25 cm of a wall (within 25 m), {crowd.Unstuck - u0} whole ones turned about when stuck; {crowd.EdgeCells} cells beside a wall in the plan; {crowd.Heroes} whole near");
+                    }
+                }
+                // one with a jar on his shoulder, close (a whole fighter), and the jars far off (baked)
+                {
+                    ThebesDirector.Put(pl, ThebesGen.At(872f, 776f, 0f));
+                    Fighter jf = null;
+                    for (float t = 0f; t < 20f && jf == null; t += 0.5f)
+                    {
+                        foreach (var f in Fighter.All) { if (f == null || f == pl || !f.Civilian) continue; var j = f.transform.Find("jar_small"); if (j != null && j.gameObject.activeSelf) { jf = f; break; } }
+                        if (jf == null) yield return Wait(0.5f);
+                    }
+                    if (jf != null)
+                    {
+                        cam.enabled = false;
+                        for (int k2 = 0; k2 < 2; k2++)
+                        {
+                            Vector3 fp = jf.transform.position;
+                            cam.transform.position = fp + jf.transform.forward * 2.6f + jf.transform.right * -1.4f + Vector3.up * 1.7f;
+                            cam.transform.rotation = Quaternion.LookRotation(fp + Vector3.up * 1.3f - cam.transform.position);
+                            yield return Wait(0.05f);
+                            yield return Shot("c15_jarra" + k2);
+                            yield return Wait(0.6f);
+                        }
+                        cam.enabled = true;
+                    }
+                    Log($"crowd jars: a whole fighter with one found={jf != null}");
                 }
                 // a scare in the market: who runs, who looks, and after a while all back to their ways
                 {
