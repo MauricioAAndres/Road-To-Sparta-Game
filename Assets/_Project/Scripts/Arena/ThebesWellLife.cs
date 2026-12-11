@@ -69,10 +69,10 @@ namespace Gladiator.Arena
             for (int i = 0; i < wells.Count; i++)
             {
                 var w = wells[i];
-                float d2 = (w.At - p).sqrMagnitude;
-                if (!w.Made && !madeOne && day && d2 < 70f * 70f) { Make(w, i); madeOne = true; }
+                Vector3 eye = ThebesSight.Eye(player);
+                if (!w.Made && !madeOne && day && ThebesSight.Make(eye, w.At, 5f)) { Make(w, i); madeOne = true; }
                 if (!w.Made) continue;
-                bool on = day && d2 < 80f * 80f;
+                bool on = day && ThebesSight.Show(w.Shown, eye, w.At, 5f);
                 if (on != w.Shown) { w.Shown = on; foreach (var f in w.Women) if (f != null) f.gameObject.SetActive(on); }
                 if (!on) continue;
                 // chatting: now to the well, now to each other (every few seconds)

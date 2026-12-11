@@ -206,7 +206,7 @@ namespace Gladiator.Arena
             // only near: the people come and go with the player (and the pit's only while it is open)
             foreach (var inn in inns)
             {
-                bool near = (inn.At - p).sqrMagnitude < 85f * 85f;
+                bool near = ThebesSight.Show(inn.Shown, ThebesSight.Eye(player), inn.At, 14f);
                 if (near != inn.Shown) { inn.Shown = near; Show(inn.Keeper, near); foreach (var (f, _) in inn.Folk) Show(f, near); }
                 if (near) foreach (var (f, s) in inn.Folk) Seat(f, s);
             }

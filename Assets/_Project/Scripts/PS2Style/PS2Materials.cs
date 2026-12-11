@@ -32,6 +32,18 @@ namespace Gladiator.PS2Style
             if (LitShader == null) Debug.LogError("[PS2] Shader '" + LitShaderName + "' not found.");
         }
 
+        static readonly Dictionary<Material, Material> faded = new Dictionary<Material, Material>();
+        /// <summary>The same material for a person: far from the camera it thins out (see the shader's _PS2_Fade).</summary>
+        public static Material Person(Material m)
+        {
+            if (m == null || !m.HasProperty("_FadeByDistance")) return m;
+            if (faded.TryGetValue(m, out var p) && p != null) return p;
+            p = new Material(m) { name = m.name + "_person" };
+            p.SetFloat("_FadeByDistance", 1f);
+            faded[m] = p;
+            return p;
+        }
+
         public static Material Get(string key, Texture2D tex, Color color, float lighting = 1f, float fog = 1f,
                                    Color? emission = null, UnityEngine.Rendering.CullMode cull = UnityEngine.Rendering.CullMode.Back)
         {

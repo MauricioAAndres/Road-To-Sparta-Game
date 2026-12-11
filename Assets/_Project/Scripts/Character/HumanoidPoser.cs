@@ -162,6 +162,22 @@ namespace Gladiator.Character
         }
 
         /// <summary>Blends the clips for a body-space velocity and writes the world rotation of every joint.</summary>
+        /// <summary>Holds the body still at one moment of a clip, facing as the rig's parent does (to bake a pose into a
+        /// mesh: the crowd's bodies). False when the clips are missing.</summary>
+        public bool PoseStill(MotionClip c, float t)
+        {
+            if (c == null || Rig == null || idle == null) return false;
+            var b = Rig.Bones;
+            c.Sample(c.loop ? Mathf.Repeat(t, 1f) : Mathf.Clamp(t, 0f, 0.999f), sample, out Vector3 h);
+            for (int i = 0; i < SK.Count; i++) blend[i] = sample[i];
+            b[SK.Hips].localPosition = restLocal[SK.Hips] + h * hipsScale;
+            WriteRotations(b[SK.Hips].parent != null ? b[SK.Hips].parent.rotation : Quaternion.identity);
+            return true;
+        }
+
+        /// <summary>The ground speed at which a clip's stride fits this body (its speed times the body's size).</summary>
+        public float StrideSpeed(MotionClip c) => c != null ? c.Speed * hipsScale : 1.4f;
+
         void PoseFromClips(Vector3 local, float dt, Transform body)
         {
             var b = Rig.Bones;

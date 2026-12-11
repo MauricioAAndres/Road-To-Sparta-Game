@@ -654,7 +654,7 @@ namespace Gladiator.Arena
             Color[] cloth = { new Color(0.8f, 0.76f, 0.66f), new Color(0.6f, 0.5f, 0.36f), new Color(0.5f, 0.56f, 0.6f), new Color(0.7f, 0.45f, 0.3f), new Color(0.75f, 0.7f, 0.5f), new Color(0.55f, 0.6f, 0.45f) };
             string[] names = { "Ciudadano", "Mercader", "Esclavo", "Aguador", "Alfarero", "Pastor", "Herrero", "Panadero" };
             int tries = 0;
-            while (Walkers.Count < Wanderers && tries++ < 2000)
+            while (!ThebesCrowd.Enabled && Walkers.Count < Wanderers && tries++ < 2000) // (with the crowd: none)
             {
                 var P = new Vector2(Mathf.Lerp(360f, 1140f, (float)rng.NextDouble()), Mathf.Lerp(560f, 1180f, (float)rng.NextDouble()));
                 if (ThebesGen.CityDepth(P.x, P.y) < 8f) continue;

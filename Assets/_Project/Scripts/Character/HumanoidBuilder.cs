@@ -73,7 +73,7 @@ namespace Gladiator.Character
             armorForMaterials = armor;
             var all = Materials(a);
             var mats = new Material[used.Length];
-            for (int i = 0; i < used.Length; i++) mats[i] = all[used[i]];
+            for (int i = 0; i < used.Length; i++) mats[i] = PS2Materials.Person(all[used[i]]); // (far off they thin out, not pop)
             smr.sharedMaterials = mats;
 
             rig.Renderer = smr;

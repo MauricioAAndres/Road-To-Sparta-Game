@@ -166,7 +166,7 @@ namespace Gladiator.Arena
             ThebesHens.Attach(gameObject, p); // hens before the doors (and the ground for the goats, dogs and horses)
             ThebesWellLife.Attach(gameObject, p); // women at the wells with their jars
             ThebesSmoke.Attach(gameObject); // smoke from the chimneys nearest the eye
-            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-crowd") >= 0) ThebesCrowd.Attach(gameObject); // the crowd (phase 1, on trial)
+            if (ThebesCrowd.Enabled) ThebesCrowd.Attach(gameObject, p); // the crowd: the city's passers-by ("-nocrowd": the walkers of before)
             ThebesAmbience.Attach(gameObject); // what the city sounds like, place by place
             watch.OnFound = (g, who) => { if (!InScene && !Leaving) { Net?.Send("TBSEEN", g.F.DisplayName); StartCoroutine(Reset("¡OS HAN DESCUBIERTO!", g.F.DisplayName.ToUpperInvariant() + " DA LA VOZ DE ALARMA", false)); } };
             ThebesMap.Attach(gameObject, h);
@@ -205,6 +205,7 @@ namespace Gladiator.Arena
             if (hooked != null) hooked.GameMessage -= OnNet;
             if (Instance == this) Instance = null;
             DayNightCycle.ForcedHour = null;
+            ThebesSight.On(false);
         }
 
         public void Say(string line, float secs) => hud?.ShowMessage(line, secs);
@@ -247,6 +248,7 @@ namespace Gladiator.Arena
         void Update()
         {
             if (player == null) return;
+            ThebesSight.On(true);
             if (Hold) { DayNightCycle.ForcedHour = Thebes.Hour; return; }
             float dt = Time.deltaTime;
             var nt = Net;
@@ -1708,6 +1710,8 @@ namespace Gladiator.Arena
             {
                 for (float t = 0f; t < 60f && !crowd.Ready; t += 0.5f) yield return Wait(0.5f);
                 if (!crowd.Ready) { Log("FAIL crowd: the plan was not made in a minute"); yield break; }
+                crowd.HourOverride = 11f; // (before the tavern the chapter keeps the night)
+                D.DebugFact("rope"); D.DebugFact("tavern"); Thebes.Hour = 11f; DayNightCycle.ForcedHour = 11f; // (the mission done: the day goes on, no watch after him)
                 ThebesDirector.Hold = true; Thebes.Hour = 11f; DayNightCycle.ForcedHour = 11f;
                 var cviews = new (string n, Vector2 eye, Vector2 at, float up)[]
                 {
@@ -1720,6 +1724,95 @@ namespace Gladiator.Arena
                     ThebesDirector.Put(pl, ThebesGen.At(v.at.x, v.at.y, 0f));
                     yield return View(v.n, ThebesGen.At(v.eye.x, v.eye.y, v.up), ThebesGen.At(v.at.x, v.at.y, 1f), 11f);
                     Log($"crowd at {v.n}: {crowd.Active} out, {crowd.Drawn} drawn, sim {crowd.SimMs:0.00} ms, draw {crowd.DrawMs:0.00} ms");
+                }
+                // what drawing them costs, from the agora's view: three seconds drawn, three not
+                {
+                    var v = cviews[2];
+                    cam.enabled = false; cam.transform.position = ThebesGen.At(v.eye.x, v.eye.y, v.up); cam.transform.rotation = Quaternion.LookRotation(ThebesGen.At(v.at.x, v.at.y, 1f) - cam.transform.position);
+
+                    float[] ms = new float[2];
+                    for (int pass = 0; pass < 2; pass++)
+                    {
+                        crowd.Hidden = pass == 1;
+                        yield return Wait(1f);
+                        float sum = 0f; int n = 0;
+                        for (float t = 0f; t < 3f; t += Time.unscaledDeltaTime) { sum += Time.unscaledDeltaTime; n++; yield return null; }
+                        ms[pass] = sum / Mathf.Max(1, n) * 1000f;
+                    }
+                    crowd.Hidden = false; cam.enabled = true;
+                    Log($"crowd: a frame at the agora {ms[0]:0.00} ms with them drawn, {ms[1]:0.00} ms without ({ms[0] - ms[1]:+0.00;-0.00} ms)");
+                }
+                // the player in the market: the nearest become whole fighters; he looks at them one after another
+                {
+                    ThebesDirector.Hold = true; Thebes.Hour = 11f; DayNightCycle.ForcedHour = 11f;
+                    crowd.MaxSimMs = 0f;
+                    ThebesDirector.Put(pl, ThebesGen.At(872f, 776f, 0f));
+                    yield return Wait(2f);
+                    for (int i = 0; i < 8; i++)
+                    {
+                        Fighter best = null; float bd = 1e9f;
+                        foreach (var f in Fighter.All) { if (f == null || f == pl || !f.Civilian || !f.gameObject.activeInHierarchy) continue; float d = (f.transform.position - pl.transform.position).sqrMagnitude; if (d > 2f * 2f && d < 4.5f * 4.5f && d < bd && Random.value < 0.6f) { bd = d; best = f; } }
+                        if (best != null) { Vector3 to = best.transform.position - pl.transform.position; to.y = 0f; pl.SetFacing(to); pl.transform.rotation = Quaternion.LookRotation(to); }
+                        yield return Wait(1f);
+                    }
+                    Vector3 me = pl.transform.position, bk = -pl.transform.forward;
+                    yield return View("c6_heroes", me + bk * 5f + Vector3.up * 2.6f + pl.transform.right * 2f, me + pl.transform.forward * 3f + Vector3.up * 1f, 11f);
+                    float sum = 0f; int n = 0;
+                    for (float t = 0f; t < 3f; t += Time.unscaledDeltaTime) { sum += Time.unscaledDeltaTime; n++; yield return null; }
+                    Log($"crowd heroes (hour {Thebes.Hour:0.0}, {crowd.Active} out): {crowd.Heroes} of {ThebesCrowd.HeroCount} taken near the player, {crowd.Rebuilt} bodies rebuilt, {crowd.Waves} waves, the worst frame of the crowd {crowd.MaxSimMs:0.00} ms; test player {pl.name} at plan ({ThebesGen.PX(pl.transform.position.x):0}, {ThebesGen.PY(pl.transform.position.z):0}); {crowd.HeroReport()}; a frame {sum / Mathf.Max(1, n) * 1000f:0.00} ms, sim+heroes {crowd.SimMs:0.00} ms");
+                    cam.enabled = false;
+                    float[] fm = new float[2];
+                    for (int pass = 0; pass < 2; pass++)
+                    {
+                        crowd.NoHeroes = pass == 1; yield return Wait(1f);
+                        float s2 = 0f; int n2 = 0;
+                        for (float t = 0f; t < 3f; t += Time.unscaledDeltaTime) { s2 += Time.unscaledDeltaTime; n2++; yield return null; }
+                        fm[pass] = s2 / Mathf.Max(1, n2) * 1000f;
+                    }
+                    crowd.NoHeroes = false; cam.enabled = true;
+                    Log($"crowd heroes: a frame in the market {fm[0]:0.00} ms with the {ThebesCrowd.HeroCount} heroes, {fm[1]:0.00} ms with none ({fm[0] - fm[1]:+0.00;-0.00} ms)");
+                }
+                // a scare in the market: who runs, who looks, and after a while all back to their ways
+                {
+                    crowd.MaxSimMs = 0f;
+                    Vector3 at = ThebesGen.At(745f, 800f, 0f);
+                    cam.enabled = false;
+                    cam.transform.position = ThebesGen.At(712f, 768f, 16f); cam.transform.rotation = Quaternion.LookRotation(at - cam.transform.position);
+                    yield return Wait(1f);
+                    yield return Shot("c7_antes_del_susto");
+                    var a0 = crowd.Afraid();
+                    crowd.Scare(at, 8f);
+                    yield return Wait(1.2f);
+                    var a1 = crowd.Afraid();
+                    yield return Shot("c8_huyen");
+                    yield return Wait(2.5f);
+                    var a2 = crowd.Afraid();
+                    yield return Shot("c9_miran");
+                    yield return Wait(20f);
+                    var a3 = crowd.Afraid();
+                    cam.enabled = true;
+                    Log($"crowd scare: before {a0.flee} running/{a0.look} looking; at 1.2 s {a1.flee}/{a1.look}; at 3.7 s {a2.flee}/{a2.look}; at 24 s {a3.flee}/{a3.look}; the worst frame of the crowd {crowd.MaxSimMs:0.00} ms; the flee field made in {crowd.ScareMs:0.00} ms");
+                }
+                // far off they thin out (gone at ThebesSight.FadeTo); at dusk they go home only where unseen
+                {
+                    cam.enabled = false;
+                    cam.transform.position = ThebesGen.At(640f, 800f, 2.5f); cam.transform.rotation = Quaternion.LookRotation(ThebesGen.At(760f, 800f, 1.2f) - cam.transform.position);
+                    yield return Wait(1f);
+                    yield return Shot("c10_lejos");
+                    string dusk = "";
+                    crowd.HourOverride = 21.5f;
+                    for (int dk = 0; dk < 4; dk++) { dusk += $" [{dk * 2} s: should be out {crowd.Active}, moved {crowd.Simulated}, drawn {crowd.Drawn}]"; yield return Wait(2f); }
+                    cam.transform.rotation = Quaternion.LookRotation(-cam.transform.forward);
+                    yield return Wait(1f);
+                    dusk += $" [turned away: moved {crowd.Simulated}, drawn {crowd.Drawn}]";
+                    cam.transform.rotation = Quaternion.LookRotation(-cam.transform.forward);
+                    yield return Wait(1f);
+                    dusk += $" [looking again: moved {crowd.Simulated}, drawn {crowd.Drawn}]";
+                    crowd.HourOverride = 11f;
+                    yield return Wait(1f);
+                    dusk += $" [day again: should be out {crowd.Active}, moved {crowd.Simulated}, drawn {crowd.Drawn}]";
+                    cam.enabled = true;
+                    Log($"crowd dusk (fade {ThebesSight.FadeFrom}-{ThebesSight.FadeTo} m):{dusk}");
                 }
                 float simMax = 0f, simSum = 0f; int frames = 0;
                 for (float t = 0f; t < 5f; t += Time.unscaledDeltaTime) { simSum += crowd.SimMs; simMax = Mathf.Max(simMax, crowd.SimMs); frames++; yield return null; }

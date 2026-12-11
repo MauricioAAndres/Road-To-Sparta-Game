@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using Gladiator.Character;
 using Gladiator.Combat;
 using Gladiator.PS2Style;
 using Unity.Burst;
@@ -20,12 +21,25 @@ namespace Gladiator.Arena
     /// which neighbouring cell is nearer: no one asks for a way, however many they are.</para>
     /// <para>Each man has a simple mind: walk to a place, mill about it a while (now and then standing still), then
     /// choose another; who reaches a gate leaves the city, and another comes in by some gate. Few by night.</para>
-    /// <para>For now they are drawn as plain figures with GPU instancing (no bones), near the camera only; the bodies
-    /// and the near "heroes" come later. On with "-crowd".</para>
+    /// <para>They are drawn with GPU instancing, near the camera only, as bodies baked on loading: the game's own
+    /// people (ten looks) posed at moments of the walk and the idle clips, each moment one mesh - no bones, no
+    /// animator; one walks by showing the next.</para>
+    /// <para>Near the player (14 m) the nearest dozen are taken over by whole fighters from a pool ("heroes": the
+    /// same look, a body that collides, can be struck and can gesture - one waves at the player who looks his way),
+    /// handed back when he is 18 m off. All of them step aside from the player and out of the carts' way.</para>
+    /// <para>On unless "-nocrowd"; then it stands for the walkers there were (the watch's along the streets and the
+    /// agora's aisles, the traffic's who went where they pleased): the keepers and those at work stay as they were.
+    /// Before the tavern (the night of the mission) only a few are out.</para>
+    /// <para>A blow, a death, the watch after the player: a "scare" there. Around it a flee field is made (how far
+    /// each cell is from it by the ways one can walk, 40 m about), and those within 17 m run up it - around the
+    /// walls, never through them - until 36 m off (or 15 s); then they turn and watch a while before going on their way.
+    /// Fear spreads: one running past makes his neighbours run. Some farther off stop to look.</para>
     /// </summary>
     public class ThebesCrowd : MonoBehaviour
     {
         public static ThebesCrowd Instance { get; private set; }
+        /// <summary>Whether the crowd walks Thebes (decided before the city's people are made).</summary>
+        public static bool Enabled => System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-nocrowd") < 0;
 
         // ------------------------------------------------------------------ the plan
         public const float CellM = 1.25f, X0 = 220f, Y0 = 470f, X1 = 1290f, Y1 = 1270f;
@@ -55,37 +69,58 @@ namespace Gladiator.Arena
         {
             public float2 P, V;
             public float Y, Speed, Timer, Wander, Phase;
+            public float Anim;   // where in the walk's cycle (0..1)
             public int Goal;
-            public byte State;   // 0 walk to the goal, 1 mill about it, 2 stand still
+            public byte State;   // 0 walk to the goal, 1 mill about it, 2 stand still, 3 flee, 4 stand and look at the scare
             public byte Look;    // which of the figures
+            public byte Hero;    // 1: a whole fighter stands for him now (not drawn; he moves where the fighter is)
+            public byte Out;     // 1: out in the streets (drawn); 0: at home. Changed only where nobody sees him
+            public byte Scare;   // which scare he runs from or looks at (index + 1; 0 none)
             public uint Rng;
         }
         NativeArray<Agent> agents;
         public int Count { get; private set; }
+        /// <summary>How many should be out at this hour (the first so many).</summary>
         public int Active { get; private set; }
+        /// <summary>How many are moved: those that should be out, and those still in sight on their way home.</summary>
+        int Sim;
+        public int Simulated => Sim;
+        Vector3 lastEye = new Vector3(1e6f, 0f, 1e6f);
         public float SimMs { get; private set; }
+        public float MaxSimMs;   // the worst since it was last set to zero (the tests)
         public float DrawMs { get; private set; }
         public int Drawn { get; private set; }
-        public const float DrawRange = 110f;
+        public const float DrawRange = ThebesSight.FadeTo + 2f;
 
         NativeParallelMultiHashMap<int, int> buckets;
 
-        public static ThebesCrowd Attach(GameObject host, int count = 1200)
+        Fighter player;
+
+        public static ThebesCrowd Attach(GameObject host, Fighter player, int count = 1200)
         {
             var c = host.AddComponent<ThebesCrowd>();
-            c.Count = count;
+            c.Count = count; c.player = player;
             Instance = c;
             return c;
         }
 
-        void Start() => StartCoroutine(Build());
+        void Start()
+        {
+            scares = new NativeArray<float4>(MaxScares, Allocator.Persistent); scareCorner = new NativeArray<int2>(MaxScares, Allocator.Persistent);
+            scareField = new NativeArray<float>(MaxScares * FleeW * FleeW, Allocator.Persistent);
+            Fighter.AnyHitResolved += OnHitSeen; Fighter.AnyDied += OnDiedSeen;
+            StartCoroutine(Build());
+        }
 
         void OnDestroy()
         {
             if (Instance == this) Instance = null;
+            Fighter.AnyHitResolved -= OnHitSeen; Fighter.AnyDied -= OnDiedSeen;
+            if (scares.IsCreated) { scares.Dispose(); scareCorner.Dispose(); scareField.Dispose(); }
             void D<T>(ref NativeArray<T> a) where T : struct { if (a.IsCreated) a.Dispose(); }
             D(ref openIdx); D(ref openCell); D(ref ground); D(ref stepCost); D(ref fields); D(ref goalWeight); D(ref goalKind);
-            D(ref gateSpawn); D(ref dwellSpawn); D(ref agents);
+            D(ref gateSpawn); D(ref dwellSpawn); D(ref agents); D(ref carts);
+            foreach (var h in heroes) if (h.F != null) Destroy(h.F.gameObject);
             if (buckets.IsCreated) buckets.Dispose();
         }
 
@@ -229,7 +264,20 @@ namespace Gladiator.Arena
             for (int o = 0; o < nOpen; o++) if (fields[o] < 1e8f) reach++;
             Debug.Log($"[CROWD] the plan: {NX}x{NY} cells of {CellM} m, {m} looked at, {nOpen} with room ({reach} reach {Goals[0].Name}); {G} places: {string.Join(", ", Goals.ConvertAll(g => $"{g.Name} {g.Cells.Count}"))}; in {BuildSeconds:0.00} s");
             Spawn();
+            MakeBodies();
             Ready = true;
+            // two whole fighters of each look made beforehand, a frame apiece (so the near are taken at no cost)
+            for (int k = 0; k < Looks * 2 && lookApp != null; k++)
+            {
+                yield return null;
+                int l = k % Looks;
+                var app = lookApp[l];
+                var h = new Hero { Look = l };
+                h.F = CharacterFactory.Create(app.Femininity > 0.5f ? "Ciudadana" : "Ciudadano", app.Clone(), new Vector3(0f, -500f, 0f), Quaternion.identity, 50, ArmorSet.Empty);
+                h.F.Health.Unkillable = true; h.F.Harmless = true; h.F.Civilian = true;
+                h.F.gameObject.SetActive(false);
+                heroes.Add(h);
+            }
         }
 
         void MakeGoals()
@@ -300,7 +348,7 @@ namespace Gladiator.Arena
             float wsum = 0f; foreach (var g in Goals) if (g.Kind == Kind.Dwell) wsum += g.Weight * Mathf.Sqrt(g.Cells.Count);
             for (int a = 0; a < Count; a++)
             {
-                var ag = new Agent { Rng = (uint)(rnd.Next(1, int.MaxValue)), Speed = 1.15f + (float)rnd.NextDouble() * 0.4f, Look = (byte)rnd.Next(Looks), Phase = (float)rnd.NextDouble() * 10f, Wander = (float)rnd.NextDouble() * 6.283f };
+                var ag = new Agent { Out = 1, Rng = (uint)(rnd.Next(1, int.MaxValue)), Speed = 1.15f + (float)rnd.NextDouble() * 0.4f, Look = (byte)rnd.Next(Looks), Phase = (float)rnd.NextDouble() * 10f, Wander = (float)rnd.NextDouble() * 6.283f };
                 int cell;
                 if (rnd.NextDouble() < 0.8)
                 {
@@ -322,7 +370,7 @@ namespace Gladiator.Arena
                 agents[a] = ag;
             }
             buckets = new NativeParallelMultiHashMap<int, int>(Count, Allocator.Persistent);
-            Active = Count;
+            Active = Count; Sim = Count;
         }
 
         // ================================================================== the jobs
@@ -364,12 +412,12 @@ namespace Gladiator.Arena
                 heap.Dispose();
             }
 
-            static void Push(ref NativeList<float2> h, float2 v)
+            public static void Push(ref NativeList<float2> h, float2 v)
             {
                 h.Add(v); int c = h.Length - 1;
                 while (c > 0) { int p = (c - 1) >> 1; if (h[p].x <= h[c].x) break; var t = h[p]; h[p] = h[c]; h[c] = t; c = p; }
             }
-            static float2 Pop(ref NativeList<float2> h)
+            public static float2 Pop(ref NativeList<float2> h)
             {
                 var top = h[0]; int last = h.Length - 1; h[0] = h[last]; h.RemoveAt(last);
                 int c = 0, len = h.Length;
@@ -382,6 +430,49 @@ namespace Gladiator.Arena
                     var t = h[m]; h[m] = h[c]; h[c] = t; c = m;
                 }
                 return top;
+            }
+        }
+
+        /// <summary>One scare's flee field: the walking distance from it, over a window of the plan around it.</summary>
+        [BurstCompile]
+        struct FleeJob : IJob
+        {
+            public int NX, NY, Off;
+            public int2 Corner, Start;   // the window's first cell; the scare's cell (both in the plan's cells)
+            [ReadOnly] public NativeArray<int> OpenIdx;
+            [ReadOnly] public NativeArray<float> Ground, Cost;
+            [NativeDisableParallelForRestriction] public NativeArray<float> Field;
+
+            public void Execute()
+            {
+                for (int w = 0; w < FleeW * FleeW; w++) Field[Off + w] = 1e9f;
+                var heap = new NativeList<float2>(1024, Allocator.Temp);
+                int s0 = (Start.y - Corner.y) * FleeW + Start.x - Corner.x;
+                Field[Off + s0] = 0f; FieldJob.Push(ref heap, new float2(0f, s0));
+                while (heap.Length > 0)
+                {
+                    float2 top = FieldJob.Pop(ref heap);
+                    int w = (int)top.y;
+                    if (top.x > Field[Off + w]) continue;
+                    int wi = w % FleeW, wj = w / FleeW, i = Corner.x + wi, j = Corner.y + wj;
+                    int o = OpenIdx[j * NX + i];
+                    for (int dj = -1; dj <= 1; dj++)
+                        for (int di = -1; di <= 1; di++)
+                        {
+                            if (di == 0 && dj == 0) continue;
+                            int ni = wi + di, nj = wj + dj;
+                            if (ni < 0 || nj < 0 || ni >= FleeW || nj >= FleeW) continue;
+                            int ii = i + di, jj = j + dj;
+                            if (ii < 0 || jj < 0 || ii >= NX || jj >= NY) continue;
+                            int n = OpenIdx[jj * NX + ii];
+                            if (n < 0 || math.abs(Ground[n] - Ground[o]) > 0.5f) continue;
+                            if (di != 0 && dj != 0 && (OpenIdx[j * NX + ii] < 0 || OpenIdx[jj * NX + i] < 0)) continue;
+                            float d = top.x + (di != 0 && dj != 0 ? 1.4142f : 1f) * CellM * 0.5f * (Cost[o] + Cost[n]);
+                            int nw = nj * FleeW + ni;
+                            if (d < Field[Off + nw]) { Field[Off + nw] = d; FieldJob.Push(ref heap, new float2(d, nw)); }
+                        }
+                }
+                heap.Dispose();
             }
         }
 
@@ -398,7 +489,17 @@ namespace Gladiator.Arena
         struct MoveJob : IJobParallelFor
         {
             public int NX, NY, Open, Goals;
-            public float Dt;
+            public float Dt, WalkCycleM;
+            public float2 PlayerP;
+            public float RunCycleM;
+            public float2 Eye, EyeFwd;
+            public float ViewCos, SeenR;
+            [ReadOnly] public NativeArray<float4> Scares;    // plan x, y, on (1/0)
+            [ReadOnly] public NativeArray<int2> ScareCorner;
+            [ReadOnly] public NativeArray<float> ScareField;
+            public int CartCount;
+            [ReadOnly] public NativeArray<float4> Carts;   // plan x, y, forward x, y
+            [ReadOnly] public NativeArray<float> CartAhead;
             [ReadOnly] public NativeArray<int> OpenIdx, OpenCell, GateSpawn;
             [ReadOnly] public NativeArray<float> Ground, Fields, GoalWeight;
             [ReadOnly] public NativeArray<byte> GoalKind;
@@ -436,6 +537,45 @@ namespace Gladiator.Arena
                 return math.lengthsq(v) > 1e-6f ? math.normalize(v) : float2.zero;
             }
 
+            bool Seen(float2 p)
+            {
+                float2 v = p - Eye; float l = math.length(v);
+                if (l > SeenR) return false;
+                return l < 4f || math.dot(v / l, EyeFwd) > ViewCos;
+            }
+
+            float FleeD(int s, float2 p)
+            {
+                int wi = (int)math.floor((p.x - X0) / CellM) - ScareCorner[s].x, wj = (int)math.floor((p.y - Y0) / CellM) - ScareCorner[s].y;
+                if (wi < 0 || wj < 0 || wi >= FleeW || wj >= FleeW) return 1e9f;
+                return ScareField[s * FleeW * FleeW + wj * FleeW + wi];
+            }
+
+            /// <summary>Away from the scare: toward the neighbouring cell farthest from it by the ways (zero if none is).</summary>
+            float2 Uphill(int s, float2 p)
+            {
+                int2 c = ScareCorner[s];
+                int wi = (int)math.floor((p.x - X0) / CellM) - c.x, wj = (int)math.floor((p.y - Y0) / CellM) - c.y;
+                if (wi < 0 || wj < 0 || wi >= FleeW || wj >= FleeW) return float2.zero;
+                int off = s * FleeW * FleeW;
+                float best = ScareField[off + wj * FleeW + wi]; if (best >= 1e8f) return float2.zero;
+                int bi = -1, bj = -1;
+                for (int dj = -1; dj <= 1; dj++)
+                    for (int di = -1; di <= 1; di++)
+                    {
+                        if (di == 0 && dj == 0) continue;
+                        int ni = wi + di, nj = wj + dj;
+                        if (ni < 0 || nj < 0 || ni >= FleeW || nj >= FleeW) continue;
+                        float d = ScareField[off + nj * FleeW + ni];
+                        if (d >= 1e8f) continue;
+                        if (di != 0 && dj != 0 && (ScareField[off + wj * FleeW + ni] >= 1e8f || ScareField[off + nj * FleeW + wi] >= 1e8f)) continue;
+                        if (d > best) { best = d; bi = ni; bj = nj; }
+                    }
+                if (bi < 0) return float2.zero;
+                float2 v = new float2(X0 + (c.x + bi + 0.5f) * CellM, Y0 + (c.y + bj + 0.5f) * CellM) - p;
+                return math.lengthsq(v) > 1e-6f ? math.normalize(v) : float2.zero;
+            }
+
             int PickGoal(ref Unity.Mathematics.Random r, int now)
             {
                 float sum = 0f; for (int g = 0; g < Goals; g++) if (g != now) sum += GoalWeight[g];
@@ -459,27 +599,37 @@ namespace Gladiator.Arena
                 {
                     float d = Fields[ag.Goal * Open + o];
                     ag.Timer -= Dt;
+                    // a scare near: run (within reach of it by the ways), or now and then stop and look
+                    if (ag.State < 3)
+                        for (int s = 0; s < MaxScares; s++)
+                        {
+                            if (Scares[s].z <= 0f) continue;
+                            float fd = FleeD(s, ag.P);
+                            if (fd < PanicR) { ag.State = 3; ag.Scare = (byte)(s + 1); ag.Phase = 15f; break; }
+                            if (fd < GawkR && r.NextFloat() < Dt * 0.8f) { ag.State = 4; ag.Scare = (byte)(s + 1); ag.Phase = 5f + r.NextFloat() * 8f; break; }
+                        }
                     if (ag.State == 0)
                     {
                         if (d < 1.2f)
                         {
-                            if (GoalKind[ag.Goal] == (byte)Kind.Gate)
+                            if (GoalKind[ag.Goal] == (byte)Kind.Gate && !(ag.Out != 0 && Seen(ag.P)))
                             {
                                 // out of the city; another man comes in by some gate, going somewhere
                                 int s = GateSpawn[r.NextInt(GateSpawn.Length)];
+                                for (int t = 0; t < 8 && Seen(Centre(s)); t++) s = GateSpawn[r.NextInt(GateSpawn.Length)]; // (in by a gate out of sight)
                                 ag.P = Centre(s) + (r.NextFloat2() - 0.5f) * CellM * 0.6f; ag.Y = Ground[s]; ag.V = float2.zero;
                                 ag.Look = (byte)r.NextInt(Looks);
                                 ag.Goal = PickGoal(ref r, ag.Goal);
                                 if (GoalKind[ag.Goal] == (byte)Kind.Gate) ag.Goal = 0;
                                 ag.Rng = r.state; Agents[a] = ag; return;
                             }
-                            ag.State = 1; ag.Timer = 30f + r.NextFloat() * 120f;
+                            ag.State = 1; ag.Timer = GoalKind[ag.Goal] == (byte)Kind.Gate ? 3f + r.NextFloat() * 6f : 30f + r.NextFloat() * 120f; // (at a gate in sight: he lingers)
                         }
                         else want = Downhill(o, ag.Goal, ag.P);
                     }
                     if (ag.State == 1)
                     {
-                        if (ag.Timer <= 0f) { ag.Goal = PickGoal(ref r, ag.Goal); ag.State = 0; }
+                        if (ag.Timer <= 0f) { if (!(GoalKind[ag.Goal] == (byte)Kind.Gate && r.NextFloat() < 0.6f)) ag.Goal = PickGoal(ref r, ag.Goal); ag.State = 0; }
                         else if (r.NextFloat() < Dt * 0.06f) { ag.State = 2; ag.Wander = r.NextFloat() * 6.2832f; ag.Phase = 3f + r.NextFloat() * 12f; }
                         else
                         {
@@ -493,9 +643,32 @@ namespace Gladiator.Arena
                         ag.Phase -= Dt;
                         if (ag.Phase <= 0f) ag.State = 1;
                     }
+                    else if (ag.State == 3)
+                    {
+                        int s = math.max(0, ag.Scare - 1);
+                        float fd = FleeD(s, ag.P);
+                        ag.Phase -= Dt;
+                        if (fd >= SafeR || ag.Phase <= 0f) { ag.State = 4; ag.Phase = 3f + r.NextFloat() * 6f; }   // far enough (or run long enough): turn and look
+                        else
+                        {
+                            float2 u = Uphill(s, ag.P);
+                            if (math.lengthsq(u) < 0.01f) { float2 aw = ag.P - Scares[s].xy; u = math.lengthsq(aw) > 1e-4f ? math.normalize(aw) : new float2(1f, 0f); }
+                            want = u * (2.4f + (ag.Rng % 7) * 0.08f);
+                        }
+                    }
+                    else if (ag.State == 4)
+                    {
+                        int s = math.max(0, ag.Scare - 1);
+                        float2 to = Scares[s].xy - ag.P;
+                        ag.Wander = math.atan2(to.x, -to.y);
+                        ag.Phase -= Dt;
+                        if (Scares[s].z > 0f && FleeD(s, ag.P) < PanicR * 0.8f) { ag.State = 3; ag.Phase = 15f; }
+                        else if (ag.Phase <= 0f) { ag.State = 0; ag.Scare = 0; if (r.NextFloat() < 0.5f) ag.Goal = PickGoal(ref r, ag.Goal); }
+                    }
                 }
                 // keep apart from the nearest
                 float2 push = float2.zero;
+                byte caught = 0;
                 int bx = (int)math.floor(ag.P.x / 2f), by = (int)math.floor(ag.P.y / 2f);
                 for (int dy = -1; dy <= 1; dy++)
                     for (int dx = -1; dx <= 1; dx++)
@@ -503,11 +676,31 @@ namespace Gladiator.Arena
                         if (Buckets.TryGetFirstValue((bx + dx) * 4096 + by + dy, out int b, out var it))
                             do
                             {
-                                if (b == a) continue;
+                                if (b == a || Before[b].Out == 0) continue;
                                 float2 dv = ag.P - Before[b].P; float l2 = math.lengthsq(dv);
                                 if (l2 < 0.7f * 0.7f && l2 > 1e-6f) push += dv / math.sqrt(l2) * (0.7f - math.sqrt(l2));
+                                if (l2 < 3f * 3f && Before[b].State == 3 && Before[b].Scare != 0) caught = Before[b].Scare;
                             } while (Buckets.TryGetNextValue(out b, ref it));
                     }
+                // one running by: fear spreads
+                if (caught != 0 && ag.State != 3 && o >= 0 && r.NextFloat() < Dt * 3f && Scares[caught - 1].z > 0f) { ag.State = 3; ag.Scare = caught; ag.Phase = 15f; }
+                // the player: a step aside, never through him
+                float2 fromPl = ag.P - PlayerP; float dpl = math.length(fromPl);
+                if (dpl < 1.3f && dpl > 1e-4f) { push += fromPl / dpl * (1.3f - dpl) * 1.5f; if (math.dot(want, -fromPl) > 0f) want *= 0.3f; }
+                // a cart coming: off its line, to the side nearer, a little back
+                for (int c = 0; c < CartCount; c++)
+                {
+                    float4 cr = Carts[c];
+                    float2 to = ag.P - cr.xy;
+                    if (math.lengthsq(to) > 14f * 14f) continue;
+                    float2 fw = cr.zw, side = new float2(-fw.y, fw.x);
+                    float along = math.dot(to, fw), across = math.dot(to, side);
+                    if (along < -3.5f || along > CartAhead[c] || math.abs(across) > 2.9f) continue;
+                    float sgn = math.abs(across) > 0.15f ? math.sign(across) : ((a & 1) == 0 ? 1f : -1f);
+                    want = math.normalize(side * sgn + (along > 0f ? fw * 0.25f : float2.zero)) * 1.6f;
+                    if (ag.State == 2) ag.State = 1;
+                    break;
+                }
                 float2 target = want * ag.Speed + push * 3f;
                 ag.V = math.lerp(ag.V, target, math.saturate(Dt * 4f));
                 float2 next = ag.P + ag.V * Dt;
@@ -523,7 +716,8 @@ namespace Gladiator.Arena
                 }
                 ag.P = next;
                 if (on >= 0) ag.Y = math.lerp(ag.Y, Ground[on], math.saturate(Dt * 8f));
-                if (ag.State != 2) ag.Phase += Dt * math.length(ag.V) * 1.9f;
+                float spd = math.length(ag.V);
+                ag.Anim = math.frac(ag.Anim + Dt * spd / (ag.State == 3 && spd > RunFrom ? RunCycleM : WalkCycleM));
                 ag.Rng = r.state;
                 Agents[a] = ag;
             }
@@ -531,27 +725,126 @@ namespace Gladiator.Arena
 
         // ================================================================== each frame
         NativeArray<Agent> before;
+        NativeArray<float4> carts; NativeArray<float> cartAhead;
+
+        // ================================================================== the scares
+        public const int MaxScares = 4, FleeW = 65;   // (a window 81 m square)
+        public const float PanicR = 17f, GawkR = 32f, SafeR = 36f, RunFrom = 1.9f;
+        public float ScareMs { get; private set; }
+        NativeArray<float4> scares; NativeArray<int2> scareCorner; NativeArray<float> scareField;
+        readonly float[] scareUntil = new float[MaxScares], scareMade = new float[MaxScares];
+        public int ScaresRaised { get; private set; }
+        float huntScare;
+
+        /// <summary>Something frightful here (a blow, a death): those near run from it, some farther off look.</summary>
+        public void Scare(Vector3 at, float secs = 10f)
+        {
+            if (!Ready) return;
+            float2 p = new float2(ThebesGen.PX(at.x), ThebesGen.PY(at.z));
+            int slot = -1;
+            for (int s = 0; s < MaxScares; s++) if (scares[s].z > 0f && math.distance(scares[s].xy, p) < 8f) { slot = s; break; }
+            bool same = slot >= 0;
+            if (!same)
+            {
+                float oldest = float.MaxValue;
+                for (int s = 0; s < MaxScares; s++) { if (scares[s].z <= 0f) { slot = s; break; } if (scareUntil[s] < oldest) { oldest = scareUntil[s]; slot = s; } }
+            }
+            scareUntil[slot] = Mathf.Max(same ? scareUntil[slot] : 0f, Time.time + secs);
+            if (same && (math.distance(scares[slot].xy, p) < 3f || Time.time - scareMade[slot] < 0.3f)) return;
+            // its cell (the nearest with room, if it stood on a stall or a wall)
+            int ci = Mathf.FloorToInt((p.x - X0) / CellM), cj = Mathf.FloorToInt((p.y - Y0) / CellM), si = -1, sj = -1;
+            for (int r = 0; r <= 3 && si < 0; r++)
+                for (int dj = -r; dj <= r && si < 0; dj++)
+                    for (int di = -r; di <= r; di++)
+                    {
+                        int i = ci + di, j = cj + dj;
+                        if (i < 0 || j < 0 || i >= NX || j >= NY || openIdx[j * NX + i] < 0) continue;
+                        si = i; sj = j; break;
+                    }
+            if (si < 0) return;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            int2 corner = new int2(si - FleeW / 2, sj - FleeW / 2);
+            new FleeJob { NX = NX, NY = NY, Off = slot * FleeW * FleeW, Corner = corner, Start = new int2(si, sj), OpenIdx = openIdx, Ground = ground, Cost = stepCost, Field = scareField }.Run();
+            scareCorner[slot] = corner; scares[slot] = new float4(p, 1f, 0f); scareMade[slot] = Time.time; ScareMs = (float)clock.Elapsed.TotalMilliseconds;
+            if (!same) { ScaresRaised++; Debug.Log($"[CROWD] a scare at plan ({p.x:0}, {p.y:0})"); }
+        }
+
+        void OnHitSeen(HitResult r)
+        {
+            if (r.Target == null || Takedown.Silent) return;
+            bool ours = r.Attacker != null && (r.Attacker == player || r.Attacker.GetComponent<Gladiator.Net.RemoteFighter>() != null);
+            if (ours || r.Target.Civilian || r.Target == player || r.Killed) Scare(r.Target.transform.position);
+        }
+        void OnDiedSeen(Fighter f) { if (f != null && !Takedown.Silent) Scare(f.transform.position, 14f); }
+
+        /// <summary>How many run and how many stand looking now.</summary>
+        public (int flee, int look) Afraid()
+        {
+            int fl = 0, lk = 0;
+            for (int a = 0; a < Sim; a++) { if (agents[a].Out == 0) continue; byte s = agents[a].State; if (s == 3) fl++; else if (s == 4) lk++; }
+            return (fl, lk);
+        }
         void Update()
         {
             if (!Ready) return;
+            HeroesIn();
             var clock = System.Diagnostics.Stopwatch.StartNew();
             // few by night: the rest are at home (not moved, not drawn)
-            float h = Thebes.Hour;
+            float h = HourOverride ?? Thebes.Hour;
             float day = h >= 7f && h < 20f ? 1f : h >= 5.5f && h < 7f ? (h - 5.5f) / 1.5f : h >= 20f && h < 22f ? 1f - (h - 20f) / 2f * 0.9f : 0.1f;
-            Active = Mathf.Clamp(Mathf.RoundToInt(Count * Mathf.Max(0.1f, day)), 1, Count);
+            if (HourOverride == null && Thebes.Director != null && !Thebes.Director.Has("tavern")) day = 0.03f; // the night of the mission: the streets nearly empty
+            Active = Mathf.Clamp(Mathf.RoundToInt(Count * Mathf.Max(0.03f, day)), 1, Count);
             float dt = Mathf.Min(Time.deltaTime, 0.1f);
+            // the scares: over when their time is up; the watch after the player is one that follows him
+            for (int s = 0; s < MaxScares; s++) if (scares[s].z > 0f && Time.time > scareUntil[s]) scares[s] = new float4(scares[s].xy, 0f, 0f);
+            var alarm = ThebesAlarm.Instance;
+            if (alarm != null && alarm.Hunting && player != null && (huntScare -= dt) <= 0f) { huntScare = 0.5f; Scare(player.transform.position, 3f); }
             buckets.Clear();
             if (!before.IsCreated || before.Length != Count) { if (before.IsCreated) before.Dispose(); before = new NativeArray<Agent>(Count, Allocator.Persistent); }
             NativeArray<Agent>.Copy(agents, before);
-            var bj = new BucketJob { Agents = before.GetSubArray(0, Active), Buckets = buckets.AsParallelWriter() }.Schedule(Active, 64);
+            // the carts as they stand now
+            var tr = ThebesTraffic.Instance;
+            int nc = tr != null ? tr.Carts.Count : 0;
+            if (!carts.IsCreated || carts.Length < Mathf.Max(1, nc))
+            {
+                if (carts.IsCreated) { carts.Dispose(); cartAhead.Dispose(); }
+                carts = new NativeArray<float4>(Mathf.Max(4, nc), Allocator.Persistent); cartAhead = new NativeArray<float>(Mathf.Max(4, nc), Allocator.Persistent);
+            }
+            int cc = 0;
+            for (int i = 0; i < nc; i++)
+            {
+                var c = tr.Carts[i];
+                if (c.Root == null || !c.Root.gameObject.activeInHierarchy) continue;
+                Vector3 p = c.Root.position, fw = c.Root.forward; fw.y = 0f; if (fw.sqrMagnitude < 1e-4f) continue; fw.Normalize();
+                carts[cc] = new float4(ThebesGen.PX(p.x), ThebesGen.PY(p.z), fw.x, -fw.z);
+                cartAhead[cc] = c.Speed > 0.2f || c.Blocked ? 11f : 4.5f;
+                cc++;
+            }
+            Vector3 pp = player != null ? player.transform.position : new Vector3(1e6f, 0f, 1e6f);
+            // where the camera looks (the gates: nobody leaves or comes in where he is seen)
+            float2 eyeP = new float2(1e6f, 1e6f), eyeF = new float2(0f, 1f); float viewCos = 1f;
+            var cm = Camera.main;
+            if (cm != null)
+            {
+                Vector3 e = cm.transform.position, f = cm.transform.forward;
+                eyeP = new float2(ThebesGen.PX(e.x), ThebesGen.PY(e.z));
+                float2 ff = new float2(f.x, -f.z); eyeF = math.lengthsq(ff) > 1e-4f ? math.normalize(ff) : new float2(0f, 1f);
+                viewCos = Mathf.Cos((Camera.VerticalToHorizontalFieldOfView(cm.fieldOfView, cm.aspect) * 0.5f + 15f) * Mathf.Deg2Rad);
+            }
+            var bj = new BucketJob { Agents = before.GetSubArray(0, Sim), Buckets = buckets.AsParallelWriter() }.Schedule(Sim, 64);
             var mj = new MoveJob
             {
-                NX = NX, NY = NY, Open = nOpen, Goals = Goals.Count, Dt = dt,
+                NX = NX, NY = NY, Open = nOpen, Goals = Goals.Count, Dt = dt, WalkCycleM = walkCycleM, RunCycleM = runCycleM,
+                Scares = scares, ScareCorner = scareCorner, ScareField = scareField,
+                Eye = eyeP, EyeFwd = eyeF, ViewCos = viewCos, SeenR = DrawRange,
+                PlayerP = new float2(ThebesGen.PX(pp.x), ThebesGen.PY(pp.z)), CartCount = cc, Carts = carts, CartAhead = cartAhead,
                 OpenIdx = openIdx, OpenCell = openCell, GateSpawn = gateSpawn, Ground = ground, Fields = fields, GoalWeight = goalWeight, GoalKind = goalKind,
                 Buckets = buckets, Before = before, Agents = agents,
-            }.Schedule(Active, 32, bj);
+            }.Schedule(Sim, 32, bj);
             mj.Complete();
+            HeroesOut(dt);
             SimMs = (float)clock.Elapsed.TotalMilliseconds;
+            MaxSimMs = Mathf.Max(MaxSimMs, SimMs);
             clock.Restart();
             Draw();
             DrawMs = (float)clock.Elapsed.TotalMilliseconds;
@@ -559,11 +852,254 @@ namespace Gladiator.Arena
 
         void OnDisable() { if (before.IsCreated) before.Dispose(); }
 
-        // ================================================================== drawing (for now: plain figures, instanced)
-        const int Looks = 8;
+        // ================================================================== the heroes: whole fighters for the nearest
+        public const int HeroCount = 12, PoolMax = 24;
+        public const float HeroIn = 14f, HeroOut = 18f;
+        class Hero { public Fighter F; public int Agent = -1, Look = -1; public float Wave; }
+        readonly List<Hero> heroes = new List<Hero>();
+        CharacterAppearance[] lookApp;
+        float heroCheck;
+        public int Heroes { get { int n = 0; foreach (var h in heroes) if (h.Agent >= 0) n++; return n; } }
+        public int Rebuilt { get; private set; }
+        public int Waves { get; private set; }
+        public int LastNear, Released; public string LastRelease = "";
+        public string HeroReport()
+        {
+            var sb = new System.Text.StringBuilder();
+            Vector3 pp = player != null ? player.transform.position : Vector3.zero;
+            foreach (var h in heroes) if (h.Agent >= 0 && h.F != null) { var ag = agents[h.Agent]; sb.Append($" [{(h.F.transform.position - pp).magnitude:0.0} m, agent {(World(ag) - h.F.transform.position).magnitude:0.0} m off, {h.F.State}, active {h.F.gameObject.activeInHierarchy}]"); }
+            float2 pl = new float2(ThebesGen.PX(pp.x), ThebesGen.PY(pp.z)); float best = 1e9f; int within = 0;
+            for (int a = 0; a < Sim; a++) { if (agents[a].Out == 0) continue; float d = math.distance(agents[a].P, pl); best = math.min(best, d); if (d < HeroIn) within++; }
+            return $"player {(player != null ? player.name : "none")} at plan ({pl.x:0}, {pl.y:0}), nearest man {best:0.0} m, {within} within {HeroIn} m; near {LastNear}, released {Released} (last: {LastRelease}):" + sb;
+        }
+
+        Vector3 World(in Agent ag) => new Vector3(ThebesGen.WX(ag.P.x), ag.Y, ThebesGen.WZ(ag.P.y));
+
+        /// <summary>Before the move: where each hero's fighter stands is where his man is (he may have been pushed).</summary>
+        void HeroesIn()
+        {
+            foreach (var h in heroes)
+            {
+                if (h.Agent < 0 || h.F == null) continue;
+                var ag = agents[h.Agent];
+                Vector3 p = h.F.transform.position;
+                ag.P = new float2(ThebesGen.PX(p.x), ThebesGen.PY(p.z)); ag.Y = p.y;
+                agents[h.Agent] = ag;
+            }
+        }
+
+        /// <summary>After the move: each hero walks as his man wants; now and then the nearest are handed over.</summary>
+        void HeroesOut(float dt)
+        {
+            if (player == null || lookApp == null) return;
+            Vector3 pp = player.transform.position;
+            float2 pl = new float2(ThebesGen.PX(pp.x), ThebesGen.PY(pp.z));
+            if (NoHeroes) { foreach (var h in heroes) if (h.Agent >= 0) Release(h); return; }
+            if ((heroCheck -= dt) <= 0f) { heroCheck = 0.25f; Hand(pl); }
+            Vector3 look = player.transform.forward;
+            foreach (var h in heroes)
+            {
+                if (h.Agent < 0 || h.F == null) continue;
+                var f = h.F; var ag = agents[h.Agent];
+                h.Wave -= dt;
+                if (f.State != FighterState.Idle) { f.Move(Vector3.zero); continue; } // (gesturing, struck...)
+                Vector3 v = new Vector3(ag.V.x, 0f, -ag.V.y);
+                float sp = v.magnitude;
+                if (ag.State == 3 && sp > 0.5f) { f.WalkMode = false; f.Move(v / sp); f.SetFacing(v); continue; }   // running from it
+                if (ag.State == 4) { f.Move(Vector3.zero); var sc = scares[math.max(0, ag.Scare - 1)]; Vector3 to = new Vector3(ThebesGen.WX(sc.x), 0f, ThebesGen.WZ(sc.y)) - f.transform.position; to.y = 0f; if (to.sqrMagnitude > 0.01f) f.SetFacing(to); continue; }
+                // the player near and looking his way: now and then a wave
+                Vector3 toMe = f.transform.position - pp; toMe.y = 0f;
+                if (h.Wave <= 0f && toMe.magnitude < 5f && toMe.magnitude > 1.2f && Vector3.Dot(look, toMe.normalized) > 0.8f)
+                {
+                    h.Wave = 25f;
+                    if (UnityEngine.Random.value < 0.5f)
+                    {
+                        f.Move(Vector3.zero); f.SetFacing(-toMe);
+                        if (f.TryTaunt(3)) { Waves++; ag.State = 2; ag.Phase = 3.5f; ag.V = float2.zero; agents[h.Agent] = ag; continue; }
+                    }
+                }
+                if (sp > 0.25f) { f.WalkMode = true; f.Move(v / Mathf.Max(sp, 1.2f)); f.SetFacing(v); }
+                else f.Move(Vector3.zero);
+            }
+        }
+
+        void Hand(float2 pl)
+        {
+            // let go of those gone far (or home for the night)
+            foreach (var h in heroes)
+            {
+                if (h.Agent < 0) continue;
+                var ag = agents[h.Agent];
+                string why = h.Agent >= Sim || agents[h.Agent].Out == 0 ? "home" : h.F == null ? "gone" : !h.F.IsAlive ? "dead" : math.distance(ag.P, pl) > HeroOut ? $"far {math.distance(ag.P, pl):0}" : null;
+                if (why != null) { LastRelease = why; Released++; Release(h); }
+            }
+            // take on the nearest not yet taken
+            var near = new List<(float d, int a)>();
+            for (int a = 0; a < Sim; a++)
+            {
+                var ag = agents[a]; if (ag.Hero != 0 || ag.Out == 0) continue;
+                float d = math.distance(ag.P, pl); if (d < HeroIn) near.Add((d, a));
+            }
+            LastNear = near.Count;
+            if (near.Count == 0) return;
+            near.Sort((x, y) => x.d.CompareTo(y.d));
+            int taken = 0; foreach (var h in heroes) if (h.Agent >= 0) taken++;
+            bool dear = false; // one body made or re-dressed a turn at most (each is some milliseconds)
+            foreach (var (d, a) in near)
+            {
+                if (taken >= HeroCount) break;
+                Hero free = null;
+                foreach (var h in heroes) if (h.Agent < 0 && h.F != null && h.Look == agents[a].Look) { free = h; break; } // (the same clothes: nothing to make)
+                if (free == null)
+                {
+                    if (dear) continue;
+                    if (heroes.Count < PoolMax) { free = new Hero(); heroes.Add(free); }
+                    else foreach (var h in heroes) if (h.Agent < 0) { free = h; break; }
+                    if (free == null) continue;
+                    dear = true;
+                }
+                Take(free, a); taken++;
+            }
+        }
+
+        void Take(Hero h, int a)
+        {
+            var ag = agents[a];
+            var app = lookApp[ag.Look % Looks];
+            Vector3 at = World(ag);
+            Vector3 fw = new Vector3(ag.V.x, 0f, -ag.V.y);
+            Quaternion rot = fw.sqrMagnitude > 0.01f ? Quaternion.LookRotation(fw) : Quaternion.Euler(0f, ag.Wander * Mathf.Rad2Deg, 0f);
+            if (h.F == null)
+            {
+                h.F = CharacterFactory.Create(app.Femininity > 0.5f ? "Ciudadana" : "Ciudadano", app.Clone(), at, rot, 50, ArmorSet.Empty);
+                h.F.Health.Unkillable = true; h.F.Harmless = true; h.F.Civilian = true;
+                h.Look = ag.Look;
+            }
+            else
+            {
+                if (h.Look != ag.Look) { h.F.gameObject.SetActive(true); CharacterFactory.RebuildBody(h.F, app.Clone(), ArmorSet.Empty); h.Look = ag.Look; Rebuilt++; }
+                h.F.DisplayName = app.Femininity > 0.5f ? "Ciudadana" : "Ciudadano";
+                h.F.gameObject.SetActive(true);
+                ThebesWatch.Place(h.F, at);
+                h.F.transform.rotation = rot;
+            }
+            h.F.SetFacing(rot * Vector3.forward);
+            h.Agent = a; h.Wave = UnityEngine.Random.Range(0f, 8f);
+            ag.Hero = 1; agents[a] = ag;
+        }
+
+        void Release(Hero h)
+        {
+            if (h.Agent >= 0 && h.Agent < agents.Length)
+            {
+                var ag = agents[h.Agent];
+                if (h.F != null) { Vector3 p = h.F.transform.position; ag.P = new float2(ThebesGen.PX(p.x), ThebesGen.PY(p.z)); ag.Y = p.y; }
+                ag.Hero = 0; agents[h.Agent] = ag;
+            }
+            h.Agent = -1;
+            if (h.F != null) { if (h.F.InActivity) h.F.AbortActivity(); h.F.Move(Vector3.zero); h.F.gameObject.SetActive(false); }
+        }
+
+        // ================================================================== drawing: baked bodies, instanced
+        const int Looks = 10, WalkFrames = 12, IdleFrames = 2, RunFrames = 10, RunAt = WalkFrames + IdleFrames, Frames = RunAt + RunFrames;
+        float runCycleM = 2.4f;
+        Mesh[,] bodies;               // look, moment
+        Material bodyMat;             // one for all: each part's colour is in its vertices
+        readonly List<Matrix4x4>[,] batch = new List<Matrix4x4>[Looks, Frames];
+        float walkCycleM = 1.6f;
+        public float BakeMs { get; private set; }
         Mesh[] figures;
         Material figureMat;
-        readonly List<Matrix4x4>[] batch = new List<Matrix4x4>[Looks];
+
+        /// <summary>Ten of the city's people built as the game builds anyone, posed at moments of the walk and the idle,
+        /// each moment baked into a mesh (a hundred and forty meshes; the bones go).</summary>
+        void MakeBodies()
+        {
+            var walk = MotionLibrary.Get("walk_f"); var idle = MotionLibrary.Get("idle"); var run = MotionLibrary.Get("run_f") ?? walk;
+            for (int l = 0; l < Looks; l++) for (int f = 0; f < Frames; f++) batch[l, f] = new List<Matrix4x4>(64);
+            if (walk == null || idle == null) { MakeFigures(); return; }
+            float t0 = Time.realtimeSinceStartup;
+            bodies = new Mesh[Looks, Frames];
+            lookApp = new CharacterAppearance[Looks];
+            var avg = new Dictionary<Texture, Color>();
+            Color Tint(Material mat)
+            {
+                // the part's colour: the material's, times its texture's on average (at a distance the grain is lost)
+                if (mat == null) return Color.white;
+                Color c = mat.HasProperty("_BaseColor") ? mat.GetColor("_BaseColor") : Color.white;
+                var tex = mat.HasProperty("_BaseMap") ? mat.GetTexture("_BaseMap") as Texture2D : null;
+                if (tex != null)
+                {
+                    if (!avg.TryGetValue(tex, out var a))
+                    {
+                        a = Color.white;
+                        try { var px = tex.GetPixels32(); double r = 0, g = 0, b = 0; foreach (var p in px) { r += p.r; g += p.g; b += p.b; } float k = 1f / (255f * Mathf.Max(1, px.Length)); a = new Color((float)r * k, (float)g * k, (float)b * k); }
+                        catch { }
+                        avg[tex] = a;
+                    }
+                    c *= a;
+                }
+                return c;
+            }
+            Color[] cloth = { new Color(0.8f, 0.76f, 0.66f), new Color(0.6f, 0.5f, 0.36f), new Color(0.5f, 0.56f, 0.6f), new Color(0.7f, 0.45f, 0.3f), new Color(0.75f, 0.7f, 0.5f),
+                              new Color(0.45f, 0.5f, 0.35f), new Color(0.62f, 0.3f, 0.28f), new Color(0.85f, 0.82f, 0.76f), new Color(0.4f, 0.42f, 0.55f), new Color(0.66f, 0.58f, 0.4f) };
+            for (int l = 0; l < Looks; l++)
+            {
+                var look = CharacterAppearance.Random(new System.Random(7700 + l * 17), l % 3 == 2);
+                look.Helmet = false; look.Outfit = 1; look.Shirt = 1 + l % 3; look.ClothOverride = cloth[l % cloth.Length];
+                lookApp[l] = look.Clone();
+                lookApp[l].ClothOverride = look.ClothOverride;
+                var root = new GameObject("crowd_bake");
+                var body = new GameObject("Body").transform; body.SetParent(root.transform, false);
+                var rig = HumanoidBuilder.Build(body, look, CharacterFactory.AmbientSky, CharacterFactory.AmbientGround, ArmorSet.Empty);
+                var poser = root.AddComponent<HumanoidPoser>();
+                poser.Init(rig);
+                if (l == 0) { walkCycleM = Mathf.Max(0.5f, poser.StrideSpeed(walk) * walk.Duration); runCycleM = Mathf.Max(0.8f, poser.StrideSpeed(run) * run.Duration); }
+                var smr = rig.Renderer;
+                Matrix4x4 toRoot = smr.transform.localToWorldMatrix; // (the root stands at the world's origin)
+                var src = smr.sharedMaterials;
+                Color[] colours = null; int[] tris = null;
+                for (int f = 0; f < Frames; f++)
+                {
+                    if (f < WalkFrames) poser.PoseStill(walk, (float)f / WalkFrames);
+                    else if (f < RunAt) poser.PoseStill(idle, (float)(f - WalkFrames) / IdleFrames * 0.5f);
+                    else poser.PoseStill(run, (float)(f - RunAt) / RunFrames);
+                    var m = new Mesh { name = $"crowd_body{l}_{f}" };
+                    smr.BakeMesh(m, true);
+                    var v = m.vertices; var n = m.normals;
+                    for (int i = 0; i < v.Length; i++) { v[i] = toRoot.MultiplyPoint3x4(v[i]); if (i < n.Length) n[i] = toRoot.MultiplyVector(n[i]).normalized; }
+                    m.vertices = v; if (n.Length == v.Length) m.normals = n;
+                    if (colours == null)
+                    {
+                        // one submesh: the parts' colours into the vertices (the same for every moment of this look)
+                        var vc = m.colors; colours = new Color[v.Length];
+                        var all = new List<int>();
+                        for (int sm = 0; sm < m.subMeshCount; sm++)
+                        {
+                            var t = m.GetTriangles(sm); Color c = Tint(sm < src.Length ? src[sm] : null);
+                            foreach (int i in t) colours[i] = c;
+                            all.AddRange(t);
+                        }
+                        tris = all.ToArray();
+                    }
+                    m.colors = colours;
+                    m.subMeshCount = 1; m.SetTriangles(tris, 0);
+                    m.RecalculateBounds();
+                    m.UploadMeshData(true);
+                    bodies[l, f] = m;
+                }
+                DestroyImmediate(root);
+            }
+            bodyMat = new Material(PS2Materials.LitShader) { name = "PS2_crowd_bodies", enableInstancing = true };
+            bodyMat.SetTexture("_BaseMap", PS2Textures.White);
+            bodyMat.SetColor("_BaseColor", Color.white);
+            bodyMat.SetFloat("_LightingAmount", 1f);
+            bodyMat.SetFloat("_FogAmount", 1f);
+            bodyMat.SetFloat("_VertexAlbedo", 1f);
+            bodyMat.SetFloat("_FadeByDistance", 1f);
+            BakeMs = (Time.realtimeSinceStartup - t0) * 1000f;
+            Debug.Log($"[CROWD] bodies: {Looks} looks x {Frames} moments baked in {BakeMs:0} ms, {bodies[0, 0].vertexCount} vertices each, one material; a stride of {walkCycleM:0.00} m walking, {runCycleM:0.00} m running");
+        }
 
         void MakeFigures()
         {
@@ -584,7 +1120,6 @@ namespace Gladiator.Arena
                 b.AddBox(new Vector3(0f, 1.6f, 0.01f), new Vector3(0.2f, 0.24f, 0.22f), Quaternion.identity, s);          // the head
                 b.AddBox(new Vector3(0f, 1.7f, -0.02f), new Vector3(0.22f, 0.08f, 0.24f), Quaternion.identity, hair);
                 figures[i] = b.Build("crowd_figure" + i);
-                batch[i] = new List<Matrix4x4>(256);
             }
             figureMat = new Material(PS2Materials.LitShader) { name = "PS2_crowd", enableInstancing = true };
             figureMat.SetTexture("_BaseMap", PS2Textures.White);
@@ -592,37 +1127,64 @@ namespace Gladiator.Arena
             figureMat.SetFloat("_LightingAmount", 1f);
             figureMat.SetFloat("_FogAmount", 1f);
             figureMat.SetFloat("_VertexAlbedo", 1f);
+            figureMat.SetFloat("_FadeByDistance", 1f);
         }
+
+        /// <summary>Not drawn (still moved): to measure what drawing them costs.</summary>
+        public bool Hidden;
+        /// <summary>For the tests: no whole fighters (all of them drawn as bodies), to measure what the heroes cost.</summary>
+        public bool NoHeroes;
+        /// <summary>For the tests: the hour the crowd lives by, whatever the chapter's clock says.</summary>
+        public float? HourOverride;
 
         void Draw()
         {
             var cam = Camera.main;
-            if (cam == null) return;
-            if (figures == null) MakeFigures();
-            for (int i = 0; i < Looks; i++) batch[i].Clear();
+            if (cam == null || Hidden) { Drawn = 0; return; }
+            if (bodies == null && figures == null) MakeFigures();
+            for (int l = 0; l < Looks; l++) for (int f = 0; f < Frames; f++) batch[l, f].Clear();
             Vector3 c = cam.transform.position;
+            // the camera jumped (the player put elsewhere, a cut): nobody saw a thing, all may change at once
+            bool cut = (c - lastEye).sqrMagnitude > 25f * 25f; lastEye = c;
             var planes = GeometryUtility.CalculateFrustumPlanes(cam);
             int drawn = 0;
-            for (int a = 0; a < Active; a++)
+            for (int a = 0; a < Sim; a++)
             {
                 var ag = agents[a];
                 float wx = ThebesGen.WX(ag.P.x), wz = ThebesGen.WZ(ag.P.y);
                 float dx = wx - c.x, dz = wz - c.z;
-                if (dx * dx + dz * dz > DrawRange * DrawRange) continue;
-                var bounds = new Bounds(new Vector3(wx, ag.Y + 0.9f, wz), new Vector3(0.6f, 1.9f, 0.6f));
-                if (!GeometryUtility.TestPlanesAABB(planes, bounds)) continue;
+                bool seen = dx * dx + dz * dz < DrawRange * DrawRange && GeometryUtility.TestPlanesAABB(planes, new Bounds(new Vector3(wx, ag.Y + 0.9f, wz), new Vector3(0.6f, 1.9f, 0.6f)));
+                // home for the night, or out again: only where nobody sees it happen
+                byte want = (byte)(a < Active ? 1 : 0);
+                if (ag.Out != want && (!seen || cut) && ag.Hero == 0) { ag.Out = want; agents[a] = ag; }
+                if (!seen || ag.Out == 0 || ag.Hero != 0) continue;
                 // facing where he goes (plan X east = world +x, plan Y south = world -z)
                 Vector3 fwd = new Vector3(ag.V.x, 0f, -ag.V.y);
                 Quaternion rot = fwd.sqrMagnitude > 0.01f ? Quaternion.LookRotation(fwd) : Quaternion.Euler(0f, ag.Wander * Mathf.Rad2Deg, 0f);
-                float bob = ag.State == 2 ? 0f : Mathf.Abs(Mathf.Sin(ag.Phase * Mathf.PI)) * 0.04f;
-                batch[ag.Look % Looks].Add(Matrix4x4.TRS(new Vector3(wx, ag.Y + bob, wz), rot, Vector3.one));
+                float sp = Mathf.Sqrt(ag.V.x * ag.V.x + ag.V.y * ag.V.y);
+                int frame = bodies == null ? 0 : sp < 0.2f ? WalkFrames + (int)(Time.time * 0.25f + ag.Look * 0.37f) % IdleFrames
+                          : ag.State == 3 && sp > RunFrom ? RunAt + (int)(ag.Anim * RunFrames) % RunFrames : (int)(ag.Anim * WalkFrames) % WalkFrames;
+                batch[ag.Look % Looks, frame].Add(Matrix4x4.TRS(new Vector3(wx, ag.Y, wz), rot, Vector3.one));
                 drawn++;
             }
             Drawn = drawn;
-            var rp = new RenderParams(figureMat) { shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off, receiveShadows = false };
-            for (int i = 0; i < Looks; i++)
-                for (int s = 0; s < batch[i].Count; s += 1023)
-                    Graphics.RenderMeshInstanced(rp, figures[i], 0, batch[i], Mathf.Min(1023, batch[i].Count - s), s);
+            while (Sim > Active && agents[Sim - 1].Out == 0 && agents[Sim - 1].Hero == 0) Sim--;
+            if (Sim < Active)
+            {
+                for (int a = Sim; a < Active; a++) { var ag = agents[a]; ag.Out = (byte)(cut ? 1 : 0); ag.State = 0; agents[a] = ag; } // (out when unseen)
+                Sim = Active;
+            }
+            for (int l = 0; l < Looks; l++)
+                for (int f = 0; f < Frames; f++)
+                {
+                    var list = batch[l, f];
+                    if (list.Count == 0) continue;
+                    if (bodies == null) { Graphics.RenderMeshInstanced(new RenderParams(figureMat) { shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off }, figures[l], 0, list); continue; }
+                    var mesh = bodies[l, f];
+                    var rps = new RenderParams(bodyMat) { shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off, receiveShadows = false };
+                    for (int k = 0; k < list.Count; k += 1023)
+                        Graphics.RenderMeshInstanced(rps, mesh, 0, list, Mathf.Min(1023, list.Count - k), k);
+                }
         }
     }
 }

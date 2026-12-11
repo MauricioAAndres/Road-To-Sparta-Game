@@ -97,14 +97,13 @@ namespace Gladiator.Arena
             foreach (var s in squares) if (s.Shown && !night) foreach (var r in s.Runners) Run(s, r, dt);
             if ((checkT -= dt) > 0f) return;
             checkT = 0.5f;
-            Vector3 p = player.transform.position;
+            Vector3 eye = ThebesSight.Eye(player);
             bool madeOne = false;
             foreach (var s in squares)
             {
-                float d2 = (s.P.At - p).sqrMagnitude;
-                if (!s.Made && !madeOne && d2 < 70f * 70f) { Make(s); madeOne = true; }
+                if (!s.Made && !madeOne && ThebesSight.Make(eye, s.P.At, 14f)) { Make(s); madeOne = true; }
                 if (!s.Made) continue;
-                bool near = d2 < 80f * 80f;
+                bool near = ThebesSight.Show(s.Shown, eye, s.P.At, 14f);
                 bool sitters = near && (!night || s.P.Id % 3 == 0), kids = near && !night;
                 foreach (var (f, _) in s.Sitters) Show(f, sitters);
                 foreach (var (f, _) in s.Squat) Show(f, kids);

@@ -5,6 +5,8 @@
 // * Optional vertex snapping to a low-res grid (global _PS2_SnapRes, driven by PS2RenderSetup).
 // * Linear/exp fog via URP's standard fog keywords.
 // * PS3 look (global _PS2_Quality = 1): per-pixel light, real sun shadows and a soft highlight instead.
+// * People (_FadeByDistance 1) far from the camera thin out in a dither and are gone at the global _PS2_Fade.y
+//   (x: where it starts; 0: never), so whoever is shown or hidden there is not seen to pop in or out.
 Shader "Gladiator/PS2_Lit"
 {
     Properties
@@ -18,6 +20,7 @@ Shader "Gladiator/PS2_Lit"
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 2
         _Sway ("Wind sway at the top (m, 0 = none)", Float) = 0
         _VertexAlbedo ("Vertex colours are the surface colour (0 = baked ambient)", Float) = 0
+        _FadeByDistance ("Thins out far off (people)", Float) = 0
     }
 
     SubShader
@@ -37,7 +40,29 @@ Shader "Gladiator/PS2_Lit"
             float _Cull;
             float _Sway;
             float _VertexAlbedo;
+            float _FadeByDistance;
         CBUFFER_END
+
+        // Global: x the distance the people start to thin out at, y where they are gone (0: they never are)
+        float4 _PS2_Fade;
+
+        // How much of the object is still there (1 all, 0 gone): by its origin's distance from the camera, flat.
+        float PS2FadeAmount()
+        {
+            if (_FadeByDistance < 0.5 || _PS2_Fade.y <= 0.0) return 1.0;
+            float3 o = TransformObjectToWorld(float3(0, 0, 0));
+            float d = length(o.xz - _WorldSpaceCameraPos.xz);
+            return saturate((_PS2_Fade.y - d) / max(0.01, _PS2_Fade.y - _PS2_Fade.x));
+        }
+
+        // A 4x4 ordered dither: the pixel is dropped when the object is fainter than its threshold.
+        void PS2FadeClip(float fade, float2 pixel)
+        {
+            if (fade >= 0.999) return;
+            static const float bayer[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
+            uint2 p = uint2(pixel) % 4u;
+            clip(fade - (bayer[p.y * 4u + p.x] + 0.5) / 16.0);
+        }
 
         // Global, set from C#: xy = snap grid resolution, z = enabled (0/1)
         float4 _PS2_SnapRes;
@@ -116,6 +141,7 @@ Shader "Gladiator/PS2_Lit"
                 float3 positionWS : TEXCOORD3;
                 half3  normalWS   : TEXCOORD4;
                 half3  albedo     : TEXCOORD5;
+                float  fade       : TEXCOORD6;
                 UNITY_VERTEX_OUTPUT_STEREO
             };
 
@@ -131,6 +157,7 @@ Shader "Gladiator/PS2_Lit"
 
                 o.fogFactor = ComputeFogFactor(positionCS.z);
                 o.positionCS = PS2Snap(positionCS);
+                o.fade = PS2FadeAmount();
                 o.uv = TRANSFORM_TEX(input.uv, _BaseMap);
                 o.positionWS = positionWS;
                 o.normalWS = normalWS;
@@ -166,6 +193,7 @@ Shader "Gladiator/PS2_Lit"
 
             half4 frag(Varyings i, bool front : SV_IsFrontFace) : SV_Target
             {
+                PS2FadeClip(i.fade, i.positionCS.xy);
                 half4 tex = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv) * _BaseColor;
                 half3 lit = i.light.rgb;
                 half3 spec = 0;
@@ -232,17 +260,18 @@ Shader "Gladiator/PS2_Lit"
             #pragma multi_compile_instancing
 
             struct AttributesD { float4 positionOS : POSITION; UNITY_VERTEX_INPUT_INSTANCE_ID };
-            struct VaryingsD { float4 positionCS : SV_POSITION; };
+            struct VaryingsD { float4 positionCS : SV_POSITION; float fade : TEXCOORD0; };
 
             VaryingsD vertDepth(AttributesD input)
             {
                 VaryingsD o;
                 UNITY_SETUP_INSTANCE_ID(input);
                 o.positionCS = PS2Snap(TransformWorldToHClip(PS2Sway(input.positionOS.xyz, TransformObjectToWorld(input.positionOS.xyz))));
+                o.fade = PS2FadeAmount();
                 return o;
             }
 
-            half fragDepth(VaryingsD i) : SV_Target { return 0; }
+            half fragDepth(VaryingsD i) : SV_Target { PS2FadeClip(i.fade, i.positionCS.xy); return 0; }
             ENDHLSL
         }
 
@@ -265,7 +294,7 @@ Shader "Gladiator/PS2_Lit"
             float3 _LightDirection;
 
             struct AttributesS { float4 positionOS : POSITION; float3 normalOS : NORMAL; UNITY_VERTEX_INPUT_INSTANCE_ID };
-            struct VaryingsS { float4 positionCS : SV_POSITION; };
+            struct VaryingsS { float4 positionCS : SV_POSITION; float fade : TEXCOORD0; };
 
             VaryingsS vertShadow(AttributesS input)
             {
@@ -280,11 +309,12 @@ Shader "Gladiator/PS2_Lit"
                 positionCS.z = max(positionCS.z, UNITY_NEAR_CLIP_VALUE);
                 #endif
                 o.positionCS = positionCS;
+                o.fade = PS2FadeAmount();
                 return o;
             }
 
             // Unlit things (flames, sparks, blob discs) do not cast shadows.
-            half4 fragShadow(VaryingsS i) : SV_Target { clip(_LightingAmount - 0.01); return 0; }
+            half4 fragShadow(VaryingsS i) : SV_Target { clip(_LightingAmount - 0.01); clip(i.fade - 0.5); return 0; }
             ENDHLSL
         }
     }

@@ -442,6 +442,7 @@ namespace Gladiator.Arena
                 n++;
             }
             int wk = 0;
+            if (!ThebesCrowd.Enabled) // (with the crowd, it walks the streets and the agora's aisles: only the keepers here)
             foreach (var r in ThebesGen.Roads)
             {
                 if (!r.Paved) continue;
@@ -451,7 +452,7 @@ namespace Gladiator.Arena
                 for (int i = 0; i < many; i++) { var pts = new Vector3[r.Pts.Length]; for (int k = 0; k < pts.Length; k++) pts[k] = P(r.Pts[k].x + (i - 1) * 1.6f, r.Pts[k].y); One(pts, false); }
             }
             // the agora's people walk its aisles (between the stalls, not through them)
-            for (int wi = 0; wi < ThebesCity.AgoraWalks.Count; wi++)
+            for (int wi = 0; wi < (ThebesCrowd.Enabled ? 0 : ThebesCity.AgoraWalks.Count); wi++)
             {
                 var wpath = ThebesCity.AgoraWalks[wi];
                 var pts = new Vector3[wpath.Length];
