@@ -166,6 +166,7 @@ namespace Gladiator.Arena
             ThebesHens.Attach(gameObject, p); // hens before the doors (and the ground for the goats, dogs and horses)
             ThebesWellLife.Attach(gameObject, p); // women at the wells with their jars
             ThebesSmoke.Attach(gameObject); // smoke from the chimneys nearest the eye
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-crowd") >= 0) ThebesCrowd.Attach(gameObject); // the crowd (phase 1, on trial)
             ThebesAmbience.Attach(gameObject); // what the city sounds like, place by place
             watch.OnFound = (g, who) => { if (!InScene && !Leaving) { Net?.Send("TBSEEN", g.F.DisplayName); StartCoroutine(Reset("¡OS HAN DESCUBIERTO!", g.F.DisplayName.ToUpperInvariant() + " DA LA VOZ DE ALARMA", false)); } };
             ThebesMap.Attach(gameObject, h);
@@ -1699,6 +1700,30 @@ namespace Gladiator.Arena
                     yield return View(m + "_lado", at + rt * 3f + fc * 0.6f + Vector3.up * 1.5f, at + fc * 0.5f + Vector3.up * 0.9f, 11f);
                 }
                 foreach (var f in Fighter.All) if (f != null && f.InActivity && f.ActivityKind == Fighter.ActHammer) Log($"smith: {f.name} hammering at {f.transform.position}");
+                ThebesDirector.Hold = false;
+            }
+            // "-ch2crowd": the crowd (started with "-crowd"): its plan, the market and the agora full, what it costs
+            var crowd = ThebesCrowd.Instance;
+            if (System.Array.IndexOf(a, "-ch2crowd") >= 0 && crowd != null)
+            {
+                for (float t = 0f; t < 60f && !crowd.Ready; t += 0.5f) yield return Wait(0.5f);
+                if (!crowd.Ready) { Log("FAIL crowd: the plan was not made in a minute"); yield break; }
+                ThebesDirector.Hold = true; Thebes.Hour = 11f; DayNightCycle.ForcedHour = 11f;
+                var cviews = new (string n, Vector2 eye, Vector2 at, float up)[]
+                {
+                    ("c1_mercado", new Vector2(872f, 728f), new Vector2(872f, 790f), 6f), ("c2_mercado_alto", new Vector2(830f, 760f), new Vector2(872f, 800f), 22f),
+                    ("c3_agora", new Vector2(660f, 760f), new Vector2(730f, 805f), 5f), ("c4_agora_alto", new Vector2(640f, 730f), new Vector2(730f, 810f), 35f),
+                    ("c5_mercado_pasillo", new Vector2(872f, 752f), new Vector2(872f, 800f), 1.7f),
+                };
+                foreach (var v in cviews)
+                {
+                    ThebesDirector.Put(pl, ThebesGen.At(v.at.x, v.at.y, 0f));
+                    yield return View(v.n, ThebesGen.At(v.eye.x, v.eye.y, v.up), ThebesGen.At(v.at.x, v.at.y, 1f), 11f);
+                    Log($"crowd at {v.n}: {crowd.Active} out, {crowd.Drawn} drawn, sim {crowd.SimMs:0.00} ms, draw {crowd.DrawMs:0.00} ms");
+                }
+                float simMax = 0f, simSum = 0f; int frames = 0;
+                for (float t = 0f; t < 5f; t += Time.unscaledDeltaTime) { simSum += crowd.SimMs; simMax = Mathf.Max(simMax, crowd.SimMs); frames++; yield return null; }
+                Log($"crowd: {crowd.Count} people, plan {crowd.OpenCells} cells in {crowd.BuildSeconds:0.0} s, sim {simSum / Mathf.Max(1, frames):0.00} ms (max {simMax:0.00}), draw {crowd.DrawMs:0.00} ms, {1f / Mathf.Max(1e-4f, Time.smoothDeltaTime):0} fps");
                 ThebesDirector.Hold = false;
             }
             if (System.Array.IndexOf(a, "-ch2torch") < 0) yield break;
