@@ -111,7 +111,7 @@ namespace Gladiator.Arena
             a.Outfit = 1; a.Shirt = villager ? 1 : 2; a.Pants = 0;
             Color c = villager ? new Color(0.66f, 0.58f, 0.44f) : new Color(0.4f, 0.38f, 0.35f);
             a.ClothOverride = tint.HasValue ? Color.Lerp(c, tint.Value, 0.25f) : c;
-            a.Helmet = false; a.NoCrest = true;
+            a.Helmet = false; a.NoCrest = true; a.Cape = 0;
             return a;
         }
 
@@ -1849,6 +1849,51 @@ namespace Gladiator.Arena
                         cam.enabled = true;
                         Log($"crowd doings at {name}: {crowd.Spots} places in all; in 30 s sat {crowd.Sat - s0}, looked at stalls {crowd.Browsed - b0}, prayed {crowd.Prayed - p0}, drank {crowd.Drank - d0}; now {crowd.DoingNow} at something of {crowd.Heroes} whole near");
                     }
+                }
+                // young and old in the market, at a man's eye height
+                {
+                    Vector3 mk2 = ThebesGen.At(872f, 776f, 0f);
+                    ThebesDirector.Put(pl, mk2); yield return Wait(6f);
+                    cam.enabled = false;
+                    for (int ek = 0; ek < 2; ek++)
+                    {
+                        Vector3 from = mk2 + new Vector3(ek == 0 ? -9f : 9f, 1.6f, -9f);
+                        cam.transform.position = from; cam.transform.rotation = Quaternion.LookRotation(mk2 + Vector3.up * 0.8f - from);
+                        yield return Wait(0.5f); yield return Shot("c17_edades" + ek);
+                    }
+                    // close: an old one and a child (the first found near), from in front
+                    for (int ek = 0; ek < 2; ek++)
+                    {
+                        Fighter who = null; for (float t = 0f; t < 20f && who == null; t += 0.5f) { who = crowd.HeroOfAge(ek == 1); if (who == null) yield return Wait(0.5f); }
+                        if (who == null) { Log($"crowd ages: no {(ek == 1 ? "child" : "old one")} near"); continue; }
+                        for (float t = 0f; t < 0.5f; t += Time.deltaTime)
+                        {
+                            Vector3 at = who.transform.position + Vector3.up * 0.9f, from = at + who.transform.forward * 2.6f + who.transform.right * 0.8f + Vector3.up * 0.3f;
+                            cam.transform.position = from; cam.transform.rotation = Quaternion.LookRotation(at - from); yield return null;
+                        }
+                        var wr = who.GetComponentInChildren<Gladiator.Character.HumanoidRig>();
+                        Log($"crowd ages: {(ek == 1 ? "a child" : "an old one")} {who.name}, {wr?.Height:0.00} m tall");
+                        yield return Shot(ek == 1 ? "c18_nino" : "c18_viejo");
+                    }
+                    cam.enabled = true;
+                    Log("crowd ages: " + crowd.Ages());
+                }
+                // walking through the market for a minute: how often one greets him, and nobody turning on the spot
+                {
+                    Vector3 a0 = ThebesGen.At(850f, 760f, 0f), a1 = ThebesGen.At(900f, 800f, 0f);
+                    ThebesDirector.Put(pl, a0); yield return Wait(3f);
+                    int w0 = crowd.Waves, spinMax = 0, spinSum = 0, checks = 0; float walked = 0f; Vector3 lastP = pl.transform.position;
+                    var ppc = pl.GetComponent<Gladiator.Combat.PlayerController>(); if (ppc != null) ppc.enabled = false;
+                    for (float t = 0f; t < 60f; t += Time.deltaTime)
+                    {
+                        Vector3 to = ((int)(t / 15f) % 2 == 0 ? a1 : a0) - pl.transform.position; to.y = 0f;
+                        if (to.magnitude > 1f) { pl.WalkMode = true; pl.Move(to.normalized); pl.SetFacing(to); } else pl.Move(Vector3.zero);
+                        Vector3 d = pl.transform.position - lastP; d.y = 0f; if (d.magnitude < 3f) walked += d.magnitude; lastP = pl.transform.position;
+                        if ((int)((t + Time.deltaTime) / 1.5f) != (int)(t / 1.5f)) { int sN = crowd.Spinning(); spinMax = Mathf.Max(spinMax, sN); spinSum += sN; checks++; }
+                        yield return null;
+                    }
+                    pl.Move(Vector3.zero); if (ppc != null) ppc.enabled = true;
+                    Log($"crowd walk: {walked:0} m walked in the market in 60 s, {crowd.Waves - w0} greeted him (one each 30 m at most); turning on the spot: at worst {spinMax} at once, {spinSum} sightings in {checks} checks; {crowd.Heroes} whole near");
                 }
                 // by the tavern: nobody against its walls
                 {

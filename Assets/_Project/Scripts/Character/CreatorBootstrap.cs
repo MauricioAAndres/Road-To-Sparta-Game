@@ -127,7 +127,7 @@ namespace Gladiator.Character
                 if (Rig.Renderer != null) Destroy(Rig.Renderer.sharedMesh);
                 Destroy(Rig.gameObject);
             }
-            Rig = HumanoidBuilder.Build(previewBody, Look, AmbientSky, AmbientGround, PreviewArmor ?? ArmorSet.Empty);
+            Rig = HumanoidBuilder.Build(previewBody, Look, AmbientSky, AmbientGround, PreviewArmor ?? ArmorSet.Empty, true);
             poser.Init(Rig);
             Gladiator.PS2Style.PlanarShadow.Attach(preview, Rig.Renderer);
             ApplyPreview();

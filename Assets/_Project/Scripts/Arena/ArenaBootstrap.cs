@@ -707,6 +707,7 @@ namespace Gladiator.Arena
             a.CrestOverride = crest ?? new Color(0.75f, 0.1f, 0.08f);
             a.NoCrest = true; // only Leonidas wears the plume
             a.Helmet = true;
+            a.Cape = 1;      // and the red cloak to the ankles
             return a;
         }
 

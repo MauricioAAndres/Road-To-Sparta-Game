@@ -48,6 +48,7 @@ namespace Gladiator.Arena
         /// </summary>
         public static void RebuildBody(Fighter f, CharacterAppearance look, ArmorSet armor)
         {
+            if (f == null) return;
             if (f.Ragdolled) f.Rag.Release(0f);
             var oldRig = f.GetComponentInChildren<HumanoidRig>();
             Transform body = f.BodyRoot != null ? f.BodyRoot : f.transform;
@@ -57,9 +58,10 @@ namespace Gladiator.Arena
                 oldRig.gameObject.SetActive(false);
                 Object.Destroy(oldRig.gameObject);
             }
-            HumanoidRig rig = HumanoidBuilder.Build(body, look, AmbientSky, AmbientGround, armor ?? ArmorSet.Empty);
+            HumanoidRig rig = HumanoidBuilder.Build(body, look, AmbientSky, AmbientGround, armor ?? ArmorSet.Empty, f.HeroDetail);
             var poser = f.GetComponent<HumanoidPoser>();
             if (poser != null) poser.Init(rig);
+            Cape.Sync(f.gameObject, look, rig);
             var rs = new System.Collections.Generic.List<Renderer> { rig.Renderer };
             if (f.FlashRenderers != null)
                 foreach (var r in f.FlashRenderers) if (r != null && oldRig != null && r != oldRig.Renderer) rs.Add(r);
@@ -128,6 +130,7 @@ namespace Gladiator.Arena
             f.SetArmor(rig.Armor);
             // Planar shadow of the silhouette (falls back to the blob if the shader is unavailable).
             if (PlanarShadow.Attach(root.transform, rig.Renderer)) shadow.SetActive(false);
+            Cape.Sync(root, look, rig);
             return f;
         }
     }

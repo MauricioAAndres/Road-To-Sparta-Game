@@ -46,6 +46,16 @@ namespace Gladiator.Combat
         public bool TauntWheelOpen => tauntWheel.Open || actWheel.Open || kitWheel.Open;
 
         void Awake() { fighter = GetComponent<Fighter>(); fighter.AutoDraw = false; }
+
+        /// <summary>The one played gets the hero's body (rounder, a fuller face): rebuilt once, the first frame.</summary>
+        void Start()
+        {
+            if (fighter == null || fighter.HeroDetail) return;
+            var rig = fighter.GetComponentInChildren<Gladiator.Character.HumanoidRig>();
+            if (rig == null || fighter.Ragdolled) return;
+            fighter.HeroDetail = true;
+            Gladiator.Arena.CharacterFactory.RebuildBody(fighter, rig.Appearance, rig.Armor);
+        }
         void OnDisable() { NearbyWeapon = null; CloseWheels(); }
         void OnDestroy()
         {

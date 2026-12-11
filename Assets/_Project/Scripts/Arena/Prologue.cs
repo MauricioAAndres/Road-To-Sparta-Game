@@ -97,6 +97,7 @@ namespace Gladiator.Arena
             a.ClothOverride = new Color(0.6f, 0.08f, 0.06f);
             a.CrestOverride = new Color(0.75f, 0.1f, 0.08f);
             a.Helmet = true;
+            a.Cape = 1;
             a.Beard = 2 + (seed & 1);
             a.Muscle = Mathf.Max(a.Muscle, 0.65f);
             a.SkinTone = Mathf.Clamp(a.SkinTone, 1, 4);

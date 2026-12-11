@@ -137,7 +137,7 @@ namespace Gladiator.Arena
             Fighter.AnyHitResolved -= OnHitSeen; Fighter.AnyDied -= OnDiedSeen;
             if (scares.IsCreated) { scares.Dispose(); scareCorner.Dispose(); scareField.Dispose(); }
             void D<T>(ref NativeArray<T> a) where T : struct { if (a.IsCreated) a.Dispose(); }
-            D(ref openIdx); D(ref openCell); D(ref ground); D(ref stepCost); D(ref edge); D(ref fields); D(ref goalWeight); D(ref goalKind);
+            D(ref openIdx); D(ref openCell); D(ref ground); D(ref stepCost); D(ref edge); D(ref fields); D(ref goalWeight); D(ref goalKind); D(ref lookWalk); D(ref lookRun); D(ref lookPace);
             D(ref gateSpawn); D(ref dwellSpawn); D(ref agents); D(ref carts);
             foreach (var h in heroes) if (h.F != null) Destroy(h.F.gameObject);
             if (buckets.IsCreated) buckets.Dispose();
@@ -522,6 +522,7 @@ namespace Gladiator.Arena
         {
             public int NX, NY, Open, Goals;
             public float Dt, WalkCycleM;
+            [ReadOnly] public NativeArray<float> LookWalk, LookRun, LookPace;   // each look's stride walking and running, and his pace
             public float2 PlayerP;
             public float RunCycleM;
             public float2 Eye, EyeFwd;
@@ -745,7 +746,7 @@ namespace Gladiator.Arena
                     if (ag.State == 2) ag.State = 1;
                     break;
                 }
-                float2 target = want * ag.Speed + push * 3f;
+                float2 target = want * (ag.Speed * LookPace[ag.Look]) + push * 3f;
                 ag.V = math.lerp(ag.V, target, math.saturate(Dt * 4f));
                 float2 next = ag.P + ag.V * Dt;
                 int on = Cell(next);
@@ -761,7 +762,7 @@ namespace Gladiator.Arena
                 ag.P = next;
                 if (on >= 0) ag.Y = math.lerp(ag.Y, Ground[on], math.saturate(Dt * 8f));
                 float spd = math.length(ag.V);
-                ag.Anim = math.frac(ag.Anim + Dt * spd / (ag.State == 3 && spd > RunFrom && a % 6 != 3 ? RunCycleM : WalkCycleM));
+                ag.Anim = math.frac(ag.Anim + Dt * spd / (ag.State == 3 && spd > RunFrom && a % 6 != 3 ? LookRun[ag.Look] : LookWalk[ag.Look]));
                 ag.Rng = r.state;
                 Agents[a] = ag;
             }
@@ -878,7 +879,7 @@ namespace Gladiator.Arena
             var bj = new BucketJob { Agents = before.GetSubArray(0, Sim), Buckets = buckets.AsParallelWriter() }.Schedule(Sim, 64);
             var mj = new MoveJob
             {
-                NX = NX, NY = NY, Open = nOpen, Goals = Goals.Count, Dt = dt, WalkCycleM = walkCycleM, RunCycleM = runCycleM,
+                NX = NX, NY = NY, Open = nOpen, Goals = Goals.Count, Dt = dt, WalkCycleM = walkCycleM, RunCycleM = runCycleM, LookWalk = lookWalk, LookRun = lookRun, LookPace = lookPace,
                 Scares = scares, ScareCorner = scareCorner, ScareField = scareField,
                 Eye = eyeP, EyeFwd = eyeF, ViewCos = viewCos, SeenR = DrawRange,
                 PlayerP = new float2(ThebesGen.PX(pp.x), ThebesGen.PY(pp.z)), CartCount = cc, Carts = carts, CartAhead = cartAhead,
@@ -898,8 +899,21 @@ namespace Gladiator.Arena
 
         // ================================================================== the heroes: whole fighters for the nearest
         public const int HeroCount = 20, PoolMax = 32;
+        const float WaveEveryM = 30f;
+        float walkedSinceWave; Vector3 lastPlayer;
+        /// <summary>For the tests: how many whole ones turned on the spot (facing swinging, hardly moving) in the last check.</summary>
+        public int Spinning()
+        {
+            int n = 0;
+            foreach (var h in heroes)
+            {
+                if (h.Agent < 0 || h.F == null || !h.F.gameObject.activeInHierarchy) continue;
+                if (h.SpinT > 2f) n++;
+            }
+            return n;
+        }
         public const float HeroIn = 24f, HeroOut = 30f;
-        class Hero { public Fighter F; public int Agent = -1, Look = -1; public float Wave, Roll, Busy, Walked, StuckT; public Vector3 Last; public Spot S; public bool There; public GameObject Jar; }
+        class Hero { public Fighter F; public int Agent = -1, Look = -1; public float Wave, Roll, Busy, Walked, StuckT; public int Stucks; public Vector3 Last, Vs, Fw0, SpinFrom; public float SpinT, Turned, SpinCheck; public Spot S; public bool There; public GameObject Jar; }
         readonly List<Hero> heroes = new List<Hero>();
         CharacterAppearance[] lookApp;
         float heroCheck;
@@ -940,12 +954,27 @@ namespace Gladiator.Arena
             float2 pl = new float2(ThebesGen.PX(pp.x), ThebesGen.PY(pp.z));
             if (NoHeroes) { foreach (var h in heroes) if (h.Agent >= 0) Release(h); return; }
             if ((heroCheck -= dt) <= 0f) { heroCheck = 0.25f; Hand(pl); }
-            Vector3 look = player.transform.forward;
+            // a greeting now and then, not one after another: one each thirty metres he walks, to one he is looking at
+            var cm = Camera.main;
+            Vector3 look = cm != null ? cm.transform.forward : player.transform.forward; look.y = 0f; look.Normalize();
+            Vector3 moved = pp - lastPlayer; moved.y = 0f; lastPlayer = pp;
+            if (moved.magnitude < 5f) walkedSinceWave += moved.magnitude;
             foreach (var h in heroes)
             {
                 if (h.Agent < 0 || h.F == null) continue;
                 var f = h.F; var ag = agents[h.Agent];
                 h.Wave -= dt;
+                // (for the tests: turning a lot and going nowhere for long)
+                {
+                    Vector3 fw = f.transform.forward; fw.y = 0f;
+                    h.Turned += Vector3.Angle(h.Fw0, fw); h.Fw0 = fw;
+                    if ((h.SpinCheck -= dt) <= 0f)
+                    {
+                        Vector3 mv = f.transform.position - h.SpinFrom; mv.y = 0f;
+                        h.SpinT = h.Turned > 360f && mv.magnitude < 0.6f ? h.SpinT + 1.5f : 0f;
+                        h.Turned = 0f; h.SpinCheck = 1.5f; h.SpinFrom = f.transform.position;
+                    }
+                }
                 if (h.S != null)
                 {
                     if (ag.State >= 3) Leave(h, ref ag, true);   // frightened: he drops it (and runs, below)
@@ -958,14 +987,11 @@ namespace Gladiator.Arena
                 if (ag.State == 4) { f.Move(Vector3.zero); var sc = scares[math.max(0, ag.Scare - 1)]; Vector3 to = new Vector3(ThebesGen.WX(sc.x), 0f, ThebesGen.WZ(sc.y)) - f.transform.position; to.y = 0f; if (to.sqrMagnitude > 0.01f) f.SetFacing(to); continue; }
                 // the player near and looking his way: now and then a wave
                 Vector3 toMe = f.transform.position - pp; toMe.y = 0f;
-                if (h.Wave <= 0f && toMe.magnitude < 5f && toMe.magnitude > 1.2f && Vector3.Dot(look, toMe.normalized) > 0.8f)
+                if (h.Wave <= 0f && walkedSinceWave >= WaveEveryM && toMe.magnitude < 8f && toMe.magnitude > 2.5f && Vector3.Dot(look, toMe.normalized) > 0.9f)
                 {
-                    h.Wave = 25f;
-                    if (UnityEngine.Random.value < 0.5f)
-                    {
-                        f.Move(Vector3.zero); f.SetFacing(-toMe);
-                        if (f.TryTaunt(3)) { Waves++; ag.State = 2; ag.Phase = 3.5f; ag.V = float2.zero; agents[h.Agent] = ag; continue; }
-                    }
+                    h.Wave = 60f;
+                    f.Move(Vector3.zero); f.SetFacing(-toMe);
+                    if (f.TryTaunt(3)) { Waves++; walkedSinceWave = 0f; ag.State = 2; ag.Phase = 3.5f; ag.V = float2.zero; agents[h.Agent] = ag; continue; }
                 }
                 // now and then: something to do near where he is
                 if ((h.Roll -= dt) <= 0f)
@@ -973,17 +999,24 @@ namespace Gladiator.Arena
                     h.Roll = 2.5f + UnityEngine.Random.value * 3f;
                     if (UnityEngine.Random.value < 0.45f && PickSpot(h, f.transform.position, pp, Carrier(h.Agent))) { ag.State = 2; ag.Phase = 999f; ag.V = float2.zero; agents[h.Agent] = ag; continue; }
                 }
-                if (sp > 0.25f)
+                // his way, smoothed over half a second: the crowd's wants shift frame to frame (the field, the
+                // others, a wall), and a whole man following them as they are turns on the spot
+                h.Vs = Vector3.Lerp(h.Vs, v, Mathf.Clamp01(dt * 2.5f));
+                float vs = h.Vs.magnitude;
+                if (vs > 0.4f && sp > 0.25f)
                 {
-                    f.WalkMode = true; f.Move(v / Mathf.Max(sp, 1.2f)); f.SetFacing(v);
-                    // walking into something (a wall, a cart, a crowd): after a second he turns about and goes elsewhere
+                    f.WalkMode = true; f.Move(h.Vs / Mathf.Max(vs, 1.2f)); f.SetFacing(h.Vs);
+                    // walking into something (a wall, a bed of a tree, a crowd): he stops a while; the second time
+                    // running he goes off the other way, slowly
                     if (Stuck(h, f, dt))
                     {
-                        Unstuck++;
-                        ag.Wander += Mathf.PI; ag.V = -ag.V; ag.State = 1; ag.Timer = 0f; agents[h.Agent] = ag;
+                        Unstuck++; h.Stucks++; h.Vs = Vector3.zero;
+                        if (h.Stucks >= 2) { h.Stucks = 0; ag.Wander += Mathf.PI; ag.State = 1; ag.Timer = 0f; }
+                        else { ag.State = 2; ag.Phase = 2f + UnityEngine.Random.value * 3f; }
+                        ag.V = float2.zero; agents[h.Agent] = ag;
                     }
                 }
-                else { f.Move(Vector3.zero); h.StuckT = 0f; h.Last = f.transform.position; }
+                else { f.Move(Vector3.zero); h.StuckT = 0f; h.Last = f.transform.position; if (vs < 0.1f) h.Stucks = 0; }
             }
         }
 
@@ -1030,7 +1063,7 @@ namespace Gladiator.Arena
             Spot sp = null; float bd = float.MaxValue;
             foreach (var s in spots) if (s.Kind == Do.Drink && s.By == null) { float d = (s.At - near).sqrMagnitude; if (d < bd) { bd = d; sp = s; } }
             if (sp == null) return null;
-            Hero best = null; bd = 10f * 10f;   // (one near enough to get there in time)
+            Hero best = null; bd = 14f * 14f;   // (one near enough to get there in time)
             foreach (var h in heroes) if (h.Agent >= 0 && h.F != null && h.S == null && h.F.State == FighterState.Idle && Clear(h.F.transform.position, sp.At)) { float d = (h.F.transform.position - sp.At).sqrMagnitude; if (d < bd) { bd = d; best = h; } }
             if (best == null)
             {
@@ -1301,7 +1334,7 @@ namespace Gladiator.Arena
         }
 
         // ================================================================== drawing: baked bodies, instanced
-        const int Looks = 10, WalkFrames = 12, IdleFrames = 6, RunFrames = 10, RunAt = WalkFrames + IdleFrames, JarAt = RunAt + RunFrames, JarIdle = JarAt + WalkFrames, Frames = JarIdle + 1;
+        const int Looks = 16, OldFrom = 10, YoungFrom = 13, WalkFrames = 12, IdleFrames = 6, RunFrames = 10, RunAt = WalkFrames + IdleFrames, JarAt = RunAt + RunFrames, JarIdle = JarAt + WalkFrames, Frames = JarIdle + 1;
         /// <summary>Whether this man carries a water jar on his shoulder (one in six).</summary>
         public static bool Carrier(int a) => a % 6 == 3;
         static GameObject MakeJar(Transform parent)
@@ -1316,6 +1349,21 @@ namespace Gladiator.Arena
         Material bodyMat;             // one for all: each part's colour is in its vertices
         readonly List<Matrix4x4>[,] batch = new List<Matrix4x4>[Looks, Frames];
         float walkCycleM = 1.6f;
+        NativeArray<float> lookWalk, lookRun, lookPace;
+        /// <summary>For the tests: a whole one near the player who is old (or a child).</summary>
+        public Fighter HeroOfAge(bool child)
+        {
+            foreach (var h in heroes)
+                if (h.Agent >= 0 && h.F != null && h.F.gameObject.activeInHierarchy && h.S == null && (child ? h.Look >= YoungFrom : h.Look >= OldFrom && h.Look < YoungFrom)) return h.F;
+            return null;
+        }
+        /// <summary>For the tests: how many of the out are old, how many children, and their strides.</summary>
+        public string Ages()
+        {
+            int old = 0, young = 0, outN = 0;
+            for (int a = 0; a < Sim; a++) { var ag = agents[a]; if (ag.Out == 0) continue; outN++; if (ag.Look >= YoungFrom) young++; else if (ag.Look >= OldFrom) old++; }
+            return $"{outN} out: {old} old, {young} children; strides walking {lookWalk[0]:0.00} m (a man), {lookWalk[OldFrom]:0.00} (old), {lookWalk[YoungFrom]:0.00}..{lookWalk[Looks - 1]:0.00} (children)";
+        }
         public float BakeMs { get; private set; }
         Mesh[] figures;
         Material figureMat;
@@ -1326,6 +1374,8 @@ namespace Gladiator.Arena
         {
             var walk = MotionLibrary.Get("walk_f"); var idle = MotionLibrary.Get("idle"); var run = MotionLibrary.Get("run_f") ?? walk;
             for (int l = 0; l < Looks; l++) for (int f = 0; f < Frames; f++) batch[l, f] = new List<Matrix4x4>(64);
+            lookWalk = new NativeArray<float>(Looks, Allocator.Persistent); lookRun = new NativeArray<float>(Looks, Allocator.Persistent); lookPace = new NativeArray<float>(Looks, Allocator.Persistent);
+            for (int l = 0; l < Looks; l++) { lookWalk[l] = walkCycleM; lookRun[l] = runCycleM; lookPace[l] = 1f; }
             if (walk == null || idle == null) { MakeFigures(); return; }
             float t0 = Time.realtimeSinceStartup;
             bodies = new Mesh[Looks, Frames];
@@ -1354,8 +1404,27 @@ namespace Gladiator.Arena
                               new Color(0.45f, 0.5f, 0.35f), new Color(0.62f, 0.3f, 0.28f), new Color(0.85f, 0.82f, 0.76f), new Color(0.4f, 0.42f, 0.55f), new Color(0.66f, 0.58f, 0.4f) };
             for (int l = 0; l < Looks; l++)
             {
-                var look = CharacterAppearance.Random(new System.Random(7700 + l * 17), l % 3 == 2);
+                var lr = new System.Random(7700 + l * 17);
+                var look = CharacterAppearance.Random(lr, l % 3 == 2);
                 look.Helmet = false; look.Outfit = 1; look.Shirt = 1 + l % 3; look.ClothOverride = cloth[l % cloth.Length];
+                float pace = 1f;
+                if (l >= OldFrom && l < YoungFrom)
+                {
+                    // the old: grey or white, bent, slower, in long plain wool; the men with long beards
+                    look.HairColor = 4 + lr.Next(2); look.HairStyle = lr.Next(3) == 0 ? 0 : 1;
+                    if (look.Femininity < 0.5f) look.Beard = 3;
+                    look.Posture = 0.02f; look.ShoulderBack = 0.2f; look.Muscle = 0.2f; look.Fat = 0.3f + (float)lr.NextDouble() * 0.2f; look.Height = 0.3f;
+                    look.Shirt = 3; look.ClothOverride = Color.Lerp(cloth[l % cloth.Length], new Color(0.45f, 0.42f, 0.38f), 0.5f);
+                    pace = 0.78f;
+                }
+                else if (l >= YoungFrom)
+                {
+                    // the children: 1,15 to 1,4 m, light, quick
+                    look.HeightOverride = 1.15f + (l - YoungFrom) * 0.12f;
+                    look.Beard = 0; look.Muscle = 0.1f; look.Fat = 0.2f; look.HeadSize = 0.8f; look.Neck = 0.2f; look.Shoulders = 0.2f;
+                    look.Shirt = 1; look.HairStyle = 1 + lr.Next(2);
+                    pace = 0.92f;
+                }
                 lookApp[l] = look.Clone();
                 lookApp[l].ClothOverride = look.ClothOverride;
                 var root = new GameObject("crowd_bake");
@@ -1364,6 +1433,7 @@ namespace Gladiator.Arena
                 var poser = root.AddComponent<HumanoidPoser>();
                 poser.Init(rig);
                 if (l == 0) { idleSecs = Mathf.Max(1f, idle.Duration); walkCycleM = Mathf.Max(0.5f, poser.StrideSpeed(walk) * walk.Duration); runCycleM = Mathf.Max(0.8f, poser.StrideSpeed(run) * run.Duration); }
+                lookWalk[l] = Mathf.Max(0.4f, poser.StrideSpeed(walk) * walk.Duration); lookRun[l] = Mathf.Max(0.6f, poser.StrideSpeed(run) * run.Duration); lookPace[l] = pace;
                 var smr = rig.Renderer;
                 Matrix4x4 toRoot = smr.transform.localToWorldMatrix; // (the root stands at the world's origin)
                 var src = smr.sharedMaterials;

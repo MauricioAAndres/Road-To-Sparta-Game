@@ -96,7 +96,11 @@ namespace Gladiator.Character
         };
 
         /// <summary>NPC team colours (not saved): override the palette entries.</summary>
-        [NonSerialized] public Color? ClothOverride, CrestOverride;
+        [NonSerialized] public Color? ClothOverride, CrestOverride, CapeOverride;
+        /// <summary>A cloak down to the ankles (1: the Spartan's red one), simulated cloth (see <see cref="Cape"/>).</summary>
+        public int Cape = 0;
+        public static readonly Color SpartanRed = new Color(0.5f, 0.06f, 0.05f);
+        public Color CapeTint => CapeOverride ?? SpartanRed;
         /// <summary>A plain helmet with no plume (the common hoplites of the prologue; Leonidas keeps his).</summary>
         [NonSerialized] public bool NoCrest;
 
@@ -126,7 +130,9 @@ namespace Gladiator.Character
         public Color CrestTint => CrestOverride ?? ClothColors[Mathf.Clamp(HelmetCrest, 0, ClothColors.Length - 1)];
 
         /// <summary>Standing height in metres (top of the head).</summary>
-        public float HeightMeters => Mathf.Lerp(1.60f, 1.98f, Height) - 0.08f * Femininity;
+        public float HeightMeters => HeightOverride ?? Mathf.Lerp(1.60f, 1.98f, Height) - 0.08f * Femininity;
+        /// <summary>A height outside the creator's range (the city's children), in metres.</summary>
+        [NonSerialized] public float? HeightOverride;
 
         public CharacterAppearance Clone() => (CharacterAppearance)MemberwiseClone();
 

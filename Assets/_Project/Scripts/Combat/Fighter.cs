@@ -315,6 +315,8 @@ namespace Gladiator.Combat
         [System.NonSerialized] public bool Harmless;
         /// <summary>One of the city's people: blows land on him (and are seen), but no AI ever picks him as its foe.</summary>
         [System.NonSerialized] public bool Civilian;
+        /// <summary>His body is built at the hero's detail (the player's: see HumanoidBuilder.Build), whenever it is rebuilt.</summary>
+        [System.NonSerialized] public bool HeroDetail;
         /// <summary>Sat on a wagon's bench without driving it (a carter): posed sitting, holding the reins; how fast the wagon goes.</summary>
         [System.NonSerialized] public bool OnBench;
         [System.NonSerialized] public float BenchSpeed;

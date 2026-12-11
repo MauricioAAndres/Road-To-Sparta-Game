@@ -15,6 +15,8 @@ namespace Gladiator.Character
         public Transform[] Bones;
         public SkinnedMeshRenderer Renderer;
         public int Triangles;
+        /// <summary>Built at the hero's detail (the player: rounder, a face with more to it).</summary>
+        public bool Hero;
 
         public float Height => Metrics.H;
         public float Scale => Metrics.S;
@@ -29,12 +31,23 @@ namespace Gladiator.Character
     /// </summary>
     public static class HumanoidBuilder
     {
-        public const int Skin = 0, Cloth = 1, Leather = 2, Metal = 3, Hair = 4, Dark = 5, Crest = 6, Cloth2 = 7, Under = 8;
+        public const int Skin = 0, Cloth = 1, Leather = 2, Metal = 3, Hair = 4, Dark = 5, Crest = 6, Cloth2 = 7, Under = 8, White = 9, Scar = 10;
 
-        const int TorsoSeg = 12, LimbSeg = 8, HeadSeg = 12;
+        static int TorsoSeg = 12, LimbSeg = 8, HeadSeg = 12;
+        static bool hero;
 
-        /// <summary>Builds the character. <paramref name="armor"/> = what it wears (null: the old helmet/manica/greaves fields).</summary>
-        public static HumanoidRig Build(Transform parent, CharacterAppearance a, Color sky, Color ground, ArmorSet armor = null)
+        /// <summary>Builds the character. <paramref name="armor"/> = what it wears (null: the old helmet/manica/greaves fields).
+        /// <paramref name="heroDetail"/>: the player's body, rounder (20 sides about the torso and head, 12 about the limbs,
+        /// against 12 and 8) and with a fuller face (eyes with their whites, a stern brow, lips, a scar).</summary>
+        public static HumanoidRig Build(Transform parent, CharacterAppearance a, Color sky, Color ground, ArmorSet armor = null, bool heroDetail = false)
+        {
+            hero = heroDetail;
+            TorsoSeg = heroDetail ? 20 : 12; LimbSeg = heroDetail ? 12 : 8; HeadSeg = heroDetail ? 20 : 12;
+            try { return BuildNow(parent, a, sky, ground, armor); }
+            finally { hero = false; TorsoSeg = 12; LimbSeg = 8; HeadSeg = 12; }
+        }
+
+        static HumanoidRig BuildNow(Transform parent, CharacterAppearance a, Color sky, Color ground, ArmorSet armor)
         {
             a.MigrateClothes();
             armor = armor ?? ArmorSet.FromLegacy(a);
@@ -78,6 +91,7 @@ namespace Gladiator.Character
 
             rig.Renderer = smr;
             rig.Triangles = b.TriangleCount;
+            rig.Hero = hero;
             return rig;
         }
 
@@ -105,8 +119,12 @@ namespace Gladiator.Character
                 PS2Materials.Get("cloth_" + Hex(a.PantsTint), PS2Textures.Cloth, a.PantsTint),
                 // Undershirt worn under chest/shoulder armour: black under iron, grey under leather.
                 PS2Materials.Get("cloth_" + Hex(UnderTint(armorForMaterials)), PS2Textures.Cloth, UnderTint(armorForMaterials)),
+                PS2Materials.Flat(new Color(0.82f, 0.79f, 0.72f)),                                   // the whites of the eyes
+                PS2Materials.Get("skin_" + Hex(Scarred(a.SkinColor)), PS2Textures.Skin, Scarred(a.SkinColor)), // an old scar
             };
         }
+
+        static Color Scarred(Color skin) => Color.Lerp(skin, new Color(0.8f, 0.66f, 0.62f), 0.35f);
 
         // ======================================================================================
         class Ctx
@@ -279,7 +297,7 @@ namespace Gladiator.Character
             /// <summary>Patch over the skull from tLow(angle) up to the crown (hair caps, helmet).</summary>
             void Cap(float frontT, float backT, float inflate, int sub, float jitter = 0f)
             {
-                const int cols = HeadSeg, rows = 5;
+                int cols = HeadSeg; const int rows = 5;
                 Vector3 ctr = HeadCenter;
                 B.Grid(cols, rows, (c, r) =>
                 {
@@ -327,13 +345,35 @@ namespace Gladiator.Character
                     float ang = 90f - side * 27f;
                     Vector3 e = HeadPoint(0.55f, ang, 0.985f);
                     Quaternion fr = Quaternion.LookRotation(new Vector3(e.x, 0, e.z - ctr.z).normalized);
-                    B.Box(e, new Vector3(0.024f, 0.011f, 0.012f) * HS, fr, Dark, SK.Head);
+                    if (hero)
+                    {
+                        // the eye: its white, the dark of it a little in, and a heavy lid over it
+                        B.Box(e, new Vector3(0.026f, 0.011f, 0.01f) * HS, fr, White, SK.Head);
+                        B.Box(e + fr * new Vector3(side * 0.002f, -0.0005f, 0.004f) * HS, new Vector3(0.011f, 0.011f, 0.006f) * HS, fr, Dark, SK.Head);
+                        B.Box(e + fr * new Vector3(0f, 0.0065f, 0.003f) * HS, new Vector3(0.03f, 0.004f, 0.012f) * HS, fr * Quaternion.Euler(0, 0, side * 4f), Skin, SK.Head);
+                        // a stern brow: thick, the inner end down
+                        Vector3 hb = HeadPoint(0.635f, 90f - side * 24f, 1.03f);
+                        B.Box(hb, new Vector3(0.04f, 0.011f, 0.016f) * HS, fr * Quaternion.Euler(0, 0, side * -12f), Hair, SK.Head);
+                        // the cheekbone under the eye
+                        B.Box(HeadPoint(0.45f, 90f - side * 38f, 0.99f), new Vector3(0.03f, 0.016f, 0.02f) * HS, fr * Quaternion.Euler(0, 0, side * 18f), Skin, SK.Head);
+                    }
+                    else B.Box(e, new Vector3(0.024f, 0.011f, 0.012f) * HS, fr, Dark, SK.Head);
                     Vector3 brow = HeadPoint(0.64f, 90f - side * 25f, 1.02f);
-                    B.Box(brow, new Vector3(0.034f, 0.008f, 0.014f) * HS, fr * Quaternion.Euler(0, 0, side * 6f), Hair, SK.Head);
+                    if (!hero) B.Box(brow, new Vector3(0.034f, 0.008f, 0.014f) * HS, fr * Quaternion.Euler(0, 0, side * 6f), Hair, SK.Head);
                     Vector3 ear = HeadPoint(0.47f, side > 0 ? 0f : 180f, 0.98f);
                     B.Box(ear, new Vector3(0.014f, 0.05f, 0.032f) * HS, Quaternion.identity, Skin, SK.Head);
                 }
                 if (A.Beard < 2) B.Box(HeadPoint(0.2f, 90f, 0.99f), new Vector3(0.036f, 0.007f, 0.01f) * HS, Quaternion.identity, Dark, SK.Head);
+                if (hero)
+                {
+                    // the mouth: a lower lip that stands out a little (seen through a short beard too), the nose's bridge
+                    if (A.Beard < 3) B.Box(HeadPoint(0.175f, 90f, 1.0f), new Vector3(0.032f, 0.008f, 0.012f) * HS, Quaternion.identity, Skin, SK.Head);
+                    B.Box(HeadPoint(0.5f, 90f, 1.0f), new Vector3(0.012f, 0.05f, 0.012f) * HS, Quaternion.Euler(-12f, 0f, 0f), Skin, SK.Head);
+                    // an old scar down through the left brow onto the cheek
+                    Vector3 sc = HeadPoint(0.56f, 90f + 33f, 1.012f);
+                    Quaternion sq = Quaternion.LookRotation(new Vector3(sc.x, 0, sc.z - ctr.z).normalized) * Quaternion.Euler(0, 0, 14f);
+                    B.Box(sc, new Vector3(0.0045f, 0.075f, 0.004f) * HS, sq, Scar, SK.Head);
+                }
 
                 // Hair (hidden under a helmet)
                 var helmet = Piece(ArmorSlot.Helmet);

@@ -21,7 +21,7 @@ namespace Gladiator.Character
     /// </summary>
     public class SkinnedMeshBuilder
     {
-        public const int SubCount = 9;
+        public const int SubCount = 11;
 
         readonly List<Vector3> verts = new List<Vector3>();
         readonly List<Vector2> uvs = new List<Vector2>();
