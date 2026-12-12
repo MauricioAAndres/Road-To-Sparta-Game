@@ -21,6 +21,28 @@ namespace Gladiator.PS2Style
         public static Texture2D Wood => Get("wood", 64, GenWood);
         public static Texture2D Leather => Get("leather", 64, GenLeather);
         public static Texture2D White => Get("white", 8, (x, y, s) => Color.white);
+        /// <summary>A Greek key for a tunic's border: light on the band's dark, two keys across, a line above and below.</summary>
+        public static Texture2D Meander => Get("meander", 64, GenMeander);
+        static readonly string[] Key =
+        {
+            "################",
+            "................",
+            "#######.#######.",
+            "......#.......#.",
+            ".####.#..####.#.",
+            ".#..#.#..#..#.#.",
+            ".#....#..#....#.",
+            ".######..######.",
+            "................",
+            "################",
+        };
+        static Color GenMeander(int x, int y, int s)
+        {
+            int cx = x * 16 / s, cy = (s - 1 - y) * Key.Length / s;   // (the texture's top row is the band's top)
+            float weave = ((x & 1) ^ (y & 1)) == 0 ? 1f : 0.93f;
+            float v = Key[cy][cx] == '#' ? 1f : 0.42f;
+            return new Color(v, v, v) * weave;
+        }
 
         static Texture2D Get(string key, int size, Func<int, int, int, Color> gen)
         {

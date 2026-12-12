@@ -1507,6 +1507,7 @@ namespace Gladiator.Arena
             bodyMat.SetFloat("_FogAmount", 1f);
             bodyMat.SetFloat("_VertexAlbedo", 1f);
             bodyMat.SetFloat("_FadeByDistance", 1f);
+            bodyMat.SetFloat("_Cull", 0f); // (both faces, as the whole characters: no hole where an arm twists the skin)
             BakeMs = (Time.realtimeSinceStartup - t0) * 1000f;
             Debug.Log($"[CROWD] bodies: {Looks} looks x {Frames} moments baked in {BakeMs:0} ms, {bodies[0, 0].vertexCount} vertices each, one material; a stride of {walkCycleM:0.00} m walking, {runCycleM:0.00} m running");
         }

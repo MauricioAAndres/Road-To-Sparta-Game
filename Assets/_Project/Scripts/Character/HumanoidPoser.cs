@@ -449,6 +449,49 @@ namespace Gladiator.Character
         public const float LodFarDistance = 40f;
         readonly int lodPhase = (lodCounter++) % 6; // the far bodies spread over the frames, not all posed on the same one
 
+        /// <summary>On show (the creator's plinth): standing at rest he breathes, his shoulders rising with it, his
+        /// arms hang in by his sides, and now and then he looks off to one side and the other.</summary>
+        [System.NonSerialized] public bool Showcase;
+        float lookFrom, lookTo, lookT = 1f, lookNext;
+
+        void ShowcaseIdle()
+        {
+            if (!Showcase || PreviewAction != null || (PreviewVelocity.HasValue && PreviewVelocity.Value.sqrMagnitude > 1e-4f)) return;
+            var b = Rig.Bones;
+            Transform body = Rig.transform.parent != null ? Rig.transform.parent : Rig.transform;
+            Vector3 up = body.up, right = body.right, fwd = body.forward;
+            float br = Mathf.Sin(time * 1.6f);                       // a slow breath, about every four seconds
+            float inhale = br * 0.5f + 0.5f;
+            b[SK.Spine2].rotation = Quaternion.AngleAxis(-br * 1.2f, right) * b[SK.Spine2].rotation;
+            b[SK.Chest].rotation = Quaternion.AngleAxis(-br * 2.4f, right) * b[SK.Chest].rotation;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                int sh = side < 0 ? SK.LeftShoulder : SK.RightShoulder, arm = sh + 1, fore = sh + 2, hand = sh + 3;
+                // the shoulders rise a little as he breathes in
+                Vector3 outDir = b[arm].position - b[sh].position; outDir -= up * Vector3.Dot(outDir, up);
+                if (outDir.sqrMagnitude > 1e-6f) b[sh].rotation = Quaternion.AngleAxis(inhale * 3f, Vector3.Cross(outDir.normalized, up)) * b[sh].rotation;
+                // the arm in to his side (not held out), the elbow a touch bent
+                Vector3 a = (b[fore].position - b[arm].position).normalized;
+                Vector3 want = Vector3.Lerp(a, -up + outDir.normalized * 0.1f, 0.6f).normalized;
+                b[arm].rotation = Quaternion.FromToRotation(a, want) * b[arm].rotation;
+                Vector3 f2 = (b[hand].position - b[fore].position).normalized;
+                Vector3 hang = (Vector3.Lerp(f2, -up, 0.55f) + fwd * 0.22f).normalized;   // (the hands by his thighs, not held off them)
+                b[fore].rotation = Quaternion.FromToRotation(f2, hang) * b[fore].rotation;
+            }
+            // he looks about: holds a while, turns his head slowly to a new side
+            if (time >= lookNext)
+            {
+                lookFrom = Mathf.Lerp(lookFrom, lookTo, Mathf.SmoothStep(0f, 1f, lookT)); lookT = 0f;
+                lookTo = lookTo > 8f || lookTo < -8f ? Random.Range(-6f, 6f) : (Random.value < 0.5f ? -1f : 1f) * Random.Range(18f, 32f);
+                lookNext = time + Random.Range(2.5f, 5f);
+            }
+            lookT = Mathf.Min(1f, lookT + poseDt / 1.2f);
+            float yaw = Mathf.Lerp(lookFrom, lookTo, Mathf.SmoothStep(0f, 1f, lookT));
+            float nod = Mathf.Sin(time * 0.7f) * 2f - br * 1.2f;
+            b[SK.Neck1].rotation = Quaternion.AngleAxis(yaw * 0.35f, up) * b[SK.Neck1].rotation;
+            b[SK.Head].rotation = Quaternion.AngleAxis(yaw * 0.65f, up) * Quaternion.AngleAxis(nod, right) * b[SK.Head].rotation;
+        }
+
         void PoseFrame()
         {
             if (Rig == null || restLocal == null) return;
@@ -474,6 +517,7 @@ namespace Gladiator.Character
             poseDt = dtNow + skippedDt;
             skippedDt = 0f;
             Pose();
+            ShowcaseIdle();
             if (limpTime > 0f && limpRot != null)
             {
                 limpTime -= Time.deltaTime;

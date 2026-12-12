@@ -32,17 +32,23 @@ namespace Gladiator.PS2Style
             if (LitShader == null) Debug.LogError("[PS2] Shader '" + LitShaderName + "' not found.");
         }
 
-        static readonly Dictionary<Material, Material> faded = new Dictionary<Material, Material>();
+        static readonly Dictionary<(Material, bool), Material> faded = new Dictionary<(Material, bool), Material>();
         /// <summary>The same material for a person: far from the camera it thins out (see the shader's _PS2_Fade).</summary>
-        public static Material Person(Material m)
+        /// <paramref name="specular"/>: how much the sun shines on it (skin and cloth hardly: not plastic; metal does).
+        /// <paramref name="twoSided"/>: both faces drawn (a body: where a raised arm twists the shoulder's skin round,
+        /// the camera would see its inside, and an open mesh would show a hole there).
+        public static Material Person(Material m, float specular = 0.03f, bool twoSided = false)
         {
             if (m == null || !m.HasProperty("_FadeByDistance")) return m;
-            if (faded.TryGetValue(m, out var p) && p != null) return p;
-            p = new Material(m) { name = m.name + "_person" };
+            if (faded.TryGetValue((m, twoSided), out var p) && p != null) { p.SetFloat(SpecularId, specular); return p; }
+            p = new Material(m) { name = m.name + (twoSided ? "_person2" : "_person") };
             p.SetFloat("_FadeByDistance", 1f);
-            faded[m] = p;
+            p.SetFloat(SpecularId, specular);
+            if (twoSided) p.SetFloat(CullId, (float)UnityEngine.Rendering.CullMode.Off);
+            faded[(m, twoSided)] = p;
             return p;
         }
+        static readonly int SpecularId = Shader.PropertyToID("_Specular");
 
         public static Material Get(string key, Texture2D tex, Color color, float lighting = 1f, float fog = 1f,
                                    Color? emission = null, UnityEngine.Rendering.CullMode cull = UnityEngine.Rendering.CullMode.Back)

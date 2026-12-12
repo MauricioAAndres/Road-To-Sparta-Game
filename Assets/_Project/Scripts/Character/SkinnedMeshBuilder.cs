@@ -21,7 +21,7 @@ namespace Gladiator.Character
     /// </summary>
     public class SkinnedMeshBuilder
     {
-        public const int SubCount = 11;
+        public const int SubCount = 12;
 
         readonly List<Vector3> verts = new List<Vector3>();
         readonly List<Vector2> uvs = new List<Vector2>();
@@ -203,6 +203,9 @@ namespace Gladiator.Character
         }
 
         /// <summary>Builds the mesh: welded smooth normals per group, ambient in vertex colours, only non-empty submeshes.</summary>
+        /// <summary>How shut-in a point is (1 open, lower in the folds); goes into the vertex alpha, the shader darkens by it.</summary>
+        public System.Func<Vector3, float> Occlusion;
+
         public Mesh Build(string name, Color sky, Color ground, out int[] usedSubmeshes)
         {
             int n = verts.Count;
@@ -234,6 +237,7 @@ namespace Gladiator.Character
                 nn = nn.sqrMagnitude > 1e-12f ? nn.normalized : Vector3.up;
                 normals[i] = nn;
                 colors[i] = Color.Lerp(ground, sky, nn.y * 0.5f + 0.5f);
+                if (Occlusion != null) colors[i].a = Mathf.Clamp01(Occlusion(verts[i]));
             }
 
             var m = new Mesh { name = name };

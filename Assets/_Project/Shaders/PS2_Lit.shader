@@ -21,6 +21,7 @@ Shader "Gladiator/PS2_Lit"
         _Sway ("Wind sway at the top (m, 0 = none)", Float) = 0
         _VertexAlbedo ("Vertex colours are the surface colour (0 = baked ambient)", Float) = 0
         _FadeByDistance ("Thins out far off (people)", Float) = 0
+        _Specular ("Sun highlight (PS3 look; skin and cloth low, metal high)", Float) = 0.18
     }
 
     SubShader
@@ -41,6 +42,7 @@ Shader "Gladiator/PS2_Lit"
             float _Sway;
             float _VertexAlbedo;
             float _FadeByDistance;
+            half _Specular;
         CBUFFER_END
 
         // Global: x the distance the people start to thin out at, y where they are gone (0: they never are)
@@ -207,7 +209,7 @@ Shader "Gladiator/PS2_Lit"
                     half ndl = saturate(dot(n, ml.direction));
                     half3 direct = ml.color * (atten * ndl);
                     half3 h = normalize(ml.direction + v);
-                    spec = ml.color * (atten * pow(saturate(dot(n, h)), 32.0) * 0.18 * ndl);
+                    spec = ml.color * (atten * pow(saturate(dot(n, h)), 32.0) * _Specular * ndl);
                     #if defined(_ADDITIONAL_LIGHTS) || defined(_ADDITIONAL_LIGHTS_VERTEX)
                     uint lightCount = GetAdditionalLightsCount();
                     for (uint li = 0u; li < lightCount; ++li)
@@ -237,7 +239,9 @@ Shader "Gladiator/PS2_Lit"
                     lit += pt * i.albedo * _LightingAmount;
                     #endif
                 }
-                half3 col = tex.rgb * lit + spec + _EmissionColor.rgb;
+                // people: their vertex alpha is how shut-in that spot is (under the belt, the chin, in the armpits)
+                half occ = lerp(1.0, i.light.a, step(0.5, _FadeByDistance));
+                half3 col = (tex.rgb * lit + spec) * occ + _EmissionColor.rgb;
                 col = lerp(col, _FlashColor.rgb, _FlashColor.a);
                 half3 fogged = MixFog(col, i.fogFactor);
                 col = lerp(col, fogged, _FogAmount);

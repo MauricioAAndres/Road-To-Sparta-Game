@@ -71,6 +71,7 @@ namespace Gladiator.Character
             previewBody = new GameObject("Body").transform;
             previewBody.SetParent(preview, false);
             poser = preview.gameObject.AddComponent<HumanoidPoser>();
+            poser.Showcase = true; // breathing, the arms at his sides, looking about
             Rebuild();
 
             var canvasGo = new GameObject("CreatorHUD", typeof(RectTransform));
