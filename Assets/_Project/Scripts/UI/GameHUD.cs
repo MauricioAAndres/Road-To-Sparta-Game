@@ -31,6 +31,9 @@ namespace Gladiator.UI
         GameObject banner;
         float msgTimer;
 
+        /// <summary>The player's health bar is not shown (the prologue: he cannot die there); his name stays.</summary>
+        [System.NonSerialized] public bool HideHealth;
+
         public void Init(Camera cam, Fighter playerFighter, PlayerController pc, IList<Fighter> enemies)
         {
             player = playerFighter;
@@ -309,6 +312,11 @@ namespace Gladiator.UI
             foreach (var b in bars)
             {
                 if (b.F == null) continue;
+                if (b.F == player)
+                {
+                    var frame = b.Fill.parent.parent.gameObject;
+                    if (frame.activeSelf == HideHealth) frame.SetActive(!HideHealth);
+                }
                 float v = b.F.Health.Normalized;
                 b.TrailValue = b.TrailValue > v ? Mathf.MoveTowards(b.TrailValue, v, dt * 0.45f) : v;
                 SetFill(b.Fill, v, b);

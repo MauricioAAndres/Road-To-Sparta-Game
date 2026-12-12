@@ -40,6 +40,15 @@ namespace Gladiator.Character
         public static long Ticks;
         static readonly System.Diagnostics.Stopwatch watch = new System.Diagnostics.Stopwatch();
         Vector3 origin;
+        MeshRenderer rend;
+        int tier; float idle;                // how finely it is stepped this frame (3: not seen, not stepped); how long not stepped
+        JobHandle job; bool running;
+        static readonly System.Collections.Generic.List<Cape> all = new System.Collections.Generic.List<Cape>();
+        static readonly System.Collections.Generic.List<Cape> pending = new System.Collections.Generic.List<Cape>();
+        static int rankedFrame = -1;
+        static float[] rankKey = new float[64]; static Cape[] rankOf = new Cape[64];
+        /// <summary>Cloaks stepped in full (the nearest to the camera), then coarser ones; the rest the coarsest.</summary>
+        public const int FineCount = 6, MidCount = 18;
         // the shield, as a disc in its pivot's space (worked out once from its meshes)
         Transform shieldPivot; Vector3 shieldC, shieldN; float shieldR;
 
@@ -53,7 +62,7 @@ namespace Gladiator.Character
         }
 
         void Drop() { if (holder != null) Destroy(holder.gameObject); if (mesh != null) Destroy(mesh); holder = null; mesh = null; }
-        void OnDestroy() { Drop(); Free(); }
+        void OnDestroy() { Drop(); Free(); all.Remove(this); }
 
         public void Init(HumanoidRig r, Color color)
         {
@@ -108,15 +117,40 @@ namespace Gladiator.Character
                 }
             Fill();
             mesh.vertices = verts; mesh.uv = uv; mesh.colors = col; mesh.triangles = tri;
-            mesh.RecalculateNormals(); mesh.RecalculateBounds();
+            mesh.RecalculateNormals();
+            mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 5f);   // (it never leaves this: no need to work it out each frame)
             var go = new GameObject("Cape");
             holder = go.transform; holder.SetParent(transform, false);
             holder.SetPositionAndRotation(origin, Quaternion.identity);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            var mr = go.AddComponent<MeshRenderer>();
+            var mr = rend = go.AddComponent<MeshRenderer>();
             mr.sharedMaterial = PS2Materials.Person(PS2Materials.Get("cape_" + ColorUtility.ToHtmlStringRGB(tint), PS2Textures.Cloth, tint));
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; mr.receiveShadows = false;
-            lastTop = chest.position; acc = 0f;
+            lastTop = chest.position; acc = 0f; idle = 0f;
+            if (!all.Contains(this)) all.Add(this);
+        }
+
+        /// <summary>Once a frame: the cloaks by distance from the camera. The nearest few in full, the next ones coarser,
+        /// the rest the coarsest; one nobody sees is not stepped at all (it rides on him as it was).</summary>
+        static void Rank()
+        {
+            rankedFrame = UnityEngine.Time.frameCount;
+            var cam = Camera.main;
+            Vector3 eye = cam != null ? cam.transform.position : Vector3.zero;
+            int n = all.Count;
+            if (rankKey.Length < n) { rankKey = new float[n * 2]; rankOf = new Cape[n * 2]; }
+            for (int i = 0; i < n; i++) { rankOf[i] = all[i]; rankKey[i] = all[i].chest != null ? (all[i].chest.position - eye).sqrMagnitude : 1e9f; }
+            System.Array.Sort(rankKey, rankOf, 0, n);
+            for (int i = 0; i < n; i++)
+            {
+                var c = rankOf[i]; float d = Mathf.Sqrt(rankKey[i]);
+                c.tier = c.rend != null && !c.rend.isVisible && d > 4f ? 3
+                       : i < FineCount && d < 20f ? 0 : i < FineCount + MidCount && d < 35f ? 1 : 2;
+                // only the nearest cast a shadow of their own (in a line of seventy the rest are lost in the others')
+                var cast = i < FineCount ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
+                if (c.rend != null && c.rend.shadowCastingMode != cast) c.rend.shadowCastingMode = cast;
+                rankOf[i] = null;
+            }
         }
 
         /// <summary>Hanging behind him, from the pins down to his ankles, a little wider below; with
@@ -149,19 +183,22 @@ namespace Gladiator.Character
         void LateUpdate()
         {
             if (rig == null || chest == null) { if (rig == null) { Drop(); Destroy(this); } return; }
+            if (holder == null || !P.IsCreated) return;
             watch.Restart();
-            float dt = Mathf.Min(Time.deltaTime, 0.1f);
-            if ((chest.position - lastTop).sqrMagnitude > 1.5f * 1.5f) { Lay(false); Load(); }   // put somewhere else: hang again at once
+            if (rankedFrame != UnityEngine.Time.frameCount) Rank();
+            float dt = Mathf.Min(UnityEngine.Time.deltaTime, 0.1f);
+            bool moved = (chest.position - lastTop).sqrMagnitude > 1.5f * 1.5f;
             lastTop = chest.position;
-            var cam = Camera.main;
-            float far = cam != null ? (cam.transform.position - chest.position).magnitude : 0f;
-            // near the camera in full (90 steps a second, 5 passes); further off coarser: nobody sees the difference
-            int tier = far < 12f ? 0 : far < 35f ? 1 : 2;
-            bool coarse = tier == 2;
+            if (tier == 3) { idle += dt; acc = 0f; Ticks += watch.ElapsedTicks; return; }   // nobody sees it: it rides on him as it is
+            if (moved || idle > 0.4f) { Lay(false); Load(); }   // put somewhere else, or not stepped for a while: hang again at once
+            idle = 0f;
+            // the nearest in full (90 steps a second, 5 passes), further ones coarser; never more steps for a slow frame
+            // than these (a slow frame would ask for more, and be slower)
             float st = Step * (tier == 0 ? 1f : tier == 1 ? 2f : 3f);
+            int most = tier == 0 ? 3 : tier == 1 ? 2 : 1;
             acc += dt;
-            int n = Mathf.Min(4, (int)(acc / st));
-            acc -= n * st; if (n == 4) acc = 0f;
+            int n = Mathf.Min(most, (int)(acc / st));
+            acc -= n * st; if (n == most) acc = Mathf.Min(acc, st);
             for (int i = 0; i < W; i++) { aFrom[i] = aTo[i]; aTo[i] = chest.TransformPoint(anchor[i]); }
             if (n > 0)
             {
@@ -181,23 +218,59 @@ namespace Gladiator.Character
                 float4 sc = float4.zero, sn = float4.zero;
                 if (Shield(out Vector3 dc, out Vector3 dn, out float dr)) { sc = new float4(dc, dr); sn = new float4(dn, 0.045f * s + c); }
                 // a breeze that comes and goes
-                float g1 = Mathf.Sin(Time.time * 0.37f + phase), g2 = Mathf.Sin(Time.time * 1.3f + phase * 2f);
+                float tm = UnityEngine.Time.time;
+                float g1 = Mathf.Sin(tm * 0.37f + phase), g2 = Mathf.Sin(tm * 1.3f + phase * 2f);
                 float3 wind = new float3(0.8f, 0f, 0.5f) * (0.6f + 0.5f * g1 + 0.3f * g2);
-                new ClothJob
+                origin = chest.position;
+                // on the worker threads, all the cloaks at once; the runner after us waits for them and hands the meshes over
+                job = new ClothJob
                 {
                     P = P, Prev = Prev, RA = RA, RD = RD, RS = RS, RB = RB, RX = RX, From = aFrom, To = aTo, Caps = caps,
                     Floor = floor, Down = down, ShieldC = sc, ShieldN = sn,
                     Drop = rowDrop, Fwd = Flat(body.forward), Top = B[SK.Chest].position, Low = B[SK.Hips].position, Margin = 0.04f * s,
-                    Gravity = Physics.gravity, Wind = wind, Time = Time.time + phase, H = st, Steps = n, Passes = tier == 0 ? 5 : tier == 1 ? 3 : 2,
-                }.Run();
-                for (int k = 0; k < p.Length; k++) p[k] = P[k];
+                    Gravity = Physics.gravity, Wind = wind, Time = tm + phase, H = st, Steps = n, Passes = tier == 0 ? 5 : tier == 1 ? 3 : 2,
+                    Origin = origin, Verts = mVerts, Norms = mNorms,
+                }.Schedule();
+                running = true;
+                Runner.Ensure();
+                pending.Add(this);
             }
             Steps += n;
-            Fill();
-            mesh.vertices = verts;
-            mesh.RecalculateNormals(); mesh.RecalculateBounds();
-            holder.SetPositionAndRotation(origin, Quaternion.identity);
             Ticks += watch.ElapsedTicks;
+        }
+
+        /// <summary>The job is done: its cloth into the mesh, the mesh about his chest.</summary>
+        void Finish()
+        {
+            if (!running) return;
+            job.Complete(); running = false;
+            if (mesh == null || holder == null) return;
+            mesh.SetVertices(mVerts);
+            mesh.SetNormals(mNorms);
+            holder.SetPositionAndRotation(origin, Quaternion.identity);
+        }
+
+        /// <summary>Waits for all the cloaks' jobs of this frame, after they have all been sent off.</summary>
+        [DefaultExecutionOrder(1001)]
+        class Runner : MonoBehaviour
+        {
+            static Runner one;
+            public static void Ensure()
+            {
+                if (one != null) return;
+                var go = new GameObject("CapeRunner") { hideFlags = HideFlags.HideAndDontSave };
+                DontDestroyOnLoad(go);
+                one = go.AddComponent<Runner>();
+            }
+            void LateUpdate()
+            {
+                if (pending.Count == 0) return;
+                watch.Restart();
+                JobHandle.ScheduleBatchedJobs();
+                for (int i = 0; i < pending.Count; i++) if (pending[i] != null) pending[i].Finish();
+                pending.Clear();
+                Ticks += watch.ElapsedTicks;
+            }
         }
 
         /// <summary>His shield as a disc (centre, facing, radius), worked out from its meshes the first time.</summary>
@@ -235,7 +308,7 @@ namespace Gladiator.Character
         }
 
         static float3 Flat(Vector3 v) { v.y = 0f; return v.sqrMagnitude > 1e-6f ? (float3)v.normalized : new float3(0f, 0f, 1f); }
-        NativeArray<float3> P, Prev, aFrom, aTo; NativeArray<float> RA, RD, RS, RB, RX; NativeArray<float4> caps;
+        NativeArray<float3> P, Prev, aFrom, aTo, mVerts, mNorms; NativeArray<float> RA, RD, RS, RB, RX; NativeArray<float4> caps;
 
         void Alloc()
         {
@@ -245,17 +318,20 @@ namespace Gladiator.Character
             RA = new NativeArray<float>(restAcross, Allocator.Persistent); RD = new NativeArray<float>(restDown, Allocator.Persistent);
             RS = new NativeArray<float>(restShear, Allocator.Persistent); RB = new NativeArray<float>(restBend, Allocator.Persistent); RX = new NativeArray<float>(restBendX, Allocator.Persistent);
             caps = new NativeArray<float4>(Caps * 2, Allocator.Persistent);
+            mVerts = new NativeArray<float3>(W * H * 2, Allocator.Persistent); mNorms = new NativeArray<float3>(W * H * 2, Allocator.Persistent);
             Load();
         }
         void Load()
         {
             if (!P.IsCreated) return;
+            if (running) { job.Complete(); running = false; }
             for (int k = 0; k < p.Length; k++) { P[k] = p[k]; Prev[k] = prev[k]; }
             for (int i = 0; i < W; i++) aFrom[i] = aTo[i] = p[i];
         }
         void Free()
         {
-            if (P.IsCreated) { P.Dispose(); Prev.Dispose(); aFrom.Dispose(); aTo.Dispose(); RA.Dispose(); RD.Dispose(); RS.Dispose(); RB.Dispose(); RX.Dispose(); caps.Dispose(); }
+            if (running) { job.Complete(); running = false; }
+            if (P.IsCreated) { mVerts.Dispose(); mNorms.Dispose(); P.Dispose(); Prev.Dispose(); aFrom.Dispose(); aTo.Dispose(); RA.Dispose(); RD.Dispose(); RS.Dispose(); RB.Dispose(); RX.Dispose(); caps.Dispose(); }
         }
 
         /// <summary>The cloth's steps (Burst). The pinned row goes from where the pins were last frame to where they are
@@ -272,6 +348,8 @@ namespace Gladiator.Character
             public float Drop;                                  // and not up past the level: each row at least this much under the one above
             public bool Down;                                   // fallen: neither of those
             public float4 ShieldC, ShieldN;                     // centre + radius, facing + half its thickness (radius 0: none)
+            public float3 Origin;                               // the mesh: about his chest, both sides
+            [WriteOnly] public NativeArray<float3> Verts, Norms;
 
             float3 Normal(int i, int j)
             {
@@ -334,6 +412,14 @@ namespace Gladiator.Character
                         }
                     }
                 }
+                int o = W * H_;
+                for (int j = 0; j < H_; j++)
+                    for (int i = 0; i < W; i++)
+                    {
+                        int k = j * W + i;
+                        float3 v = P[k] - Origin, nr = -Normal(i, j);   // (the front faces wind the other way round)
+                        Verts[k] = v; Verts[k + o] = v; Norms[k] = nr; Norms[k + o] = -nr;
+                    }
             }
 
             void Link(int a, int b, float rest, float k)

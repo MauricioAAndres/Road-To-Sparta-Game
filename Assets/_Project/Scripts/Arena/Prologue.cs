@@ -37,7 +37,7 @@ namespace Gladiator.Arena
         public static readonly int[] Waves = { 16 };
         public const int RowSize = 4, ReserveRows = 4, StreamTotal = 600;
         /// <summary>Persians fighting at the line at once: from the first to the last of the battle (times the co-op scale).</summary>
-        public const int AtLineFirst = 52, AtLineLast = 64;
+        public const int AtLineFirst = 36, AtLineLast = 44; // (more ran the battle at 30 fps)
         /// <summary>The Persians standing in the host's front, waiting to be sent against the line.</summary>
         public static readonly List<Fighter> Waiting = new List<Fighter>();
         /// <summary>The same men by rows, the front row (the next one sent) first.</summary>
@@ -393,6 +393,9 @@ namespace Gladiator.Arena
             Weapon.DeadDropLife = 5f; // the weapons of the fallen sink away (a battle of six hundred would bury the pass)
             player = p;
             hud = h;
+            // a prologue: he is hurt (he staggers, he bleeds) but never killed, and there is no health bar to watch
+            if (player != null) player.Health.Unkillable = true;
+            if (hud != null) hud.HideHealth = true;
             // Leonidas by his tent: a Spartan with a bigger crest who does not fight in the line
             var look = Prologue.SpartanLook("Leonidas", 480);
             look.Beard = 3; look.HairColor = 4; look.Muscle = 0.85f; look.Height = 0.62f;
@@ -543,6 +546,8 @@ namespace Gladiator.Arena
         void Update()
         {
             long t0 = FramePerf.Begin();
+            // (no bar to watch: his wounds close again in a few seconds, he never lies there at 1)
+            if (player != null && player.IsAlive && player.Health.Normalized < 1f) player.Health.Heal(player.Health.Max * 0.25f * Time.deltaTime);
             Direct();
             FramePerf.End(FramePerf.Slot.Director, t0);
         }
@@ -1121,7 +1126,9 @@ namespace Gladiator.Arena
         {
             UnityEngine.InputSystem.InputSystem.settings.backgroundBehavior = UnityEngine.InputSystem.InputSettings.BackgroundBehavior.IgnoreFocus;
             GameSettings.CameraMode = 0;
-            GameSettings.GraphicsPreset = 0;
+            GameSettings.Apply(false);
+            GameSettings.GraphicsPreset = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ps3") >= 0 ? 1 : 0; // (-ps3: as most play it)
+            GameSettings.Apply(false);
             yield return Wait(0.5f);
             Prologue.StartOffline();
             ArenaBootstrap boot = null;
@@ -1357,19 +1364,19 @@ namespace Gladiator.Arena
                         $"fps {diagFrames / Mathf.Max(0.001f, diagTime):0}; ms per frame: frame {diagTime * 1000f / fr:0.0} ai {FramePerf.Ms(FramePerf.Slot.EnemyAI) / fr:0.00} pose {FramePerf.Ms(FramePerf.Slot.Poser) / fr:0.00} " +
                         $"fighters {FramePerf.Ms(FramePerf.Slot.Fighter) / fr:0.00} director {FramePerf.Ms(FramePerf.Slot.Director) / fr:0.00} phalanx {FramePerf.Ms(FramePerf.Slot.Phalanx) / fr:0.00} | " +
                         $"pose: reset {FramePerf.Ms(FramePerf.Slot.PReset) / fr:0.00} clips {FramePerf.Ms(FramePerf.Slot.PClips) / fr:0.00} head {FramePerf.Ms(FramePerf.Slot.PHead) / fr:0.00} props {FramePerf.Ms(FramePerf.Slot.PProps) / fr:0.00} | " +
-                        $"fighter: move {FramePerf.Ms(FramePerf.Slot.FMove) / fr:0.00} hits {FramePerf.Ms(FramePerf.Slot.FHits) / fr:0.00}");
+                        $"fighter: move {FramePerf.Ms(FramePerf.Slot.FMove) / fr:0.00} hits {FramePerf.Ms(FramePerf.Slot.FHits) / fr:0.00} | capes {Cape.Ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency / fr:0.00} ({Object.FindObjectsByType<Cape>(FindObjectsSortMode.None).Length})");
                     Log($"LOOP {Time.time - t0:0}s ms per frame: physics {FramePerf.Ms(FramePerf.Slot.Fixed) / fr:0.0} update {FramePerf.Ms(FramePerf.Slot.Update) / fr:0.0} " +
-                        $"lateupdate {FramePerf.Ms(FramePerf.Slot.PreLate) / fr:0.0} render {FramePerf.Ms(FramePerf.Slot.PostLate) / fr:0.0}; batches {FramePerf.Batches} setpass {FramePerf.SetPass} tris {FramePerf.Tris / 1000}k gc {FramePerf.GcBytes / 1024}KB; " +
+                        $"lateupdate {FramePerf.Ms(FramePerf.Slot.PreLate) / fr:0.0} render {FramePerf.Ms(FramePerf.Slot.PostLate) / fr:0.0}; batches {FramePerf.Batches} setpass {FramePerf.SetPass} tris {FramePerf.Tris / 1000}k gc {FramePerf.GcBytes / 1024}KB; cap {Application.targetFrameRate} vsync {QualitySettings.vSyncCount} " +
                         $"sparks {Object.FindObjectsByType<SparkParticle>(FindObjectsSortMode.None).Length} blood {Object.FindObjectsByType<BloodPool>(FindObjectsSortMode.None).Length} " +
                         $"weapons {Object.FindObjectsByType<Weapon>(FindObjectsSortMode.None).Length} renderers {Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None).Length}");
-                    FramePerf.Reset(); diagFrames = 0; diagTime = 0f;
+                    FramePerf.Reset(); Cape.Ticks = 0; diagFrames = 0; diagTime = 0f;
                 }
                 yield return null;
             }
             pl.Move(Vector3.zero);
             Fighter.AnyAttackStarted -= onAttack;
             FramePerf.On = false;
-            Log($"CROWD most persians out of the host at once {maxAtLine} (expected >= 45), at the shields {maxAtShields} (expected ~ 40-50)");
+            Log($"CROWD most persians out of the host at once {maxAtLine} (expected >= 32), at the shields {maxAtShields} (expected ~ 28-38)");
             Log($"BATTLE over={man.MatchOver} won={man.PlayerWon} after {Time.time - t0:0} s, waves cleared {man.WavesCleared}/{Prologue.Waves.Length}, down {man.EnemiesDown}, " +
                 $"player kills {man.PlayerKills}, allies alive {boot.Allies.FindAll(a => a.IsAlive).Count}/{boot.Allies.Count}, stage={dir.Now} (expected CallToCamp)");
             yield return Wait(4f); // the line walks back to its places
