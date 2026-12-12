@@ -141,6 +141,33 @@ namespace Gladiator.Arena
                 yield return null;
             }
 
+            // in a fight: blows (light, heavy, a kick), guard, a dodge, struck aside, knocked down and up, killed
+            {
+                pf.Health.Unkillable = false;
+                IEnumerator Act(string name, System.Func<bool> act, float shotAt, float secs, float back, float side)
+                {
+                    bool ok = act();
+                    for (float t = 0f; t < secs; t += Time.deltaTime)
+                    {
+                        Frame(back, side, 0.5f);
+                        if (t >= shotAt && shotAt >= 0f) { shotAt = -1f; yield return Shot(name); }
+                        yield return null;
+                    }
+                    Log($"{name}: {(ok ? "done" : "not done")}, state {pf.State}");
+                }
+                yield return Act("k_ligero", () => pf.TryAttack(AttackType.Light), 0.25f, 1f, 2.6f, 1.6f);
+                yield return Act("l_fuerte", () => pf.TryAttack(AttackType.Heavy), 0.45f, 1.4f, 2.4f, -1.8f);
+                yield return Act("m_patada", () => pf.TryAttack(AttackType.Kick), 0.3f, 1.1f, 2.8f, 1.2f);
+                pf.SetBlock(true);
+                yield return Act("n_guardia", () => true, 0.6f, 0.8f, 2.6f, -1.6f);
+                pf.SetBlock(false);
+                yield return Act("o_esquiva", () => pf.TryDodge(-pf.transform.right), 0.2f, 1f, 3f, 0.5f);
+                yield return Act("p_empujon", () => { pf.Shove(-pf.transform.forward * 5f, 0.6f); return true; }, 0.25f, 1.2f, 3f, 1.5f);
+                yield return Act("q_derribado", () => pf.KnockDown(-pf.transform.forward, 2f), 0.8f, 4f, 3.2f, 2.2f);
+                yield return Act("r_muerto", () => { pf.Health.TakeDamage(99999f); return true; }, 2.5f, 3f, 3.2f, 2.2f);
+                Hem(mf, "dead");
+            }
+
             // the cost: the cloth's own time, many cloaks (a file of Spartans beside him)
             var sw = new System.Diagnostics.Stopwatch();
             int many = 0;
@@ -181,7 +208,7 @@ namespace Gladiator.Arena
             if (mf == null || rig == null) return;
             var v = mf.sharedMesh.vertices; for (int k = 0; k < v.Length; k++) v[k] += mf.transform.position;
             float low = float.MaxValue, hemY = 0f; int n = 0;
-            int W = 9, H = 16;
+            int W = 11, H = 20;
             for (int i = 0; i < W; i++) { float y = v[(H - 1) * W + i].y; hemY += y; n++; low = Mathf.Min(low, y); }
             hemY /= n;
             float ankle = (rig.Bones[SomaSkeleton.LeftFoot].position.y + rig.Bones[SomaSkeleton.RightFoot].position.y) * 0.5f;

@@ -9,19 +9,24 @@ using SK = Gladiator.Character.SomaSkeleton;
 namespace Gladiator.Character
 {
     /// <summary>
-    /// The Spartan's red cloak, down to the ankles: a small cloth (a grid of points pinned across the back of the
-    /// shoulders) that falls, swings and is pushed aside by the body and the legs. Verlet steps at a fixed rate,
-    /// a few passes over the links, then the points are put out of the body's capsules (back, hips, thighs, shins).
-    /// Two-sided, one material, its mesh kept around his chest (the distance fade goes by where the object is). Far from the
-    /// camera it steps less often and more coarsely.
+    /// The Spartan's red cloak, down to the ankles: a cloth of 11 x 20 points pinned across the back of the shoulders.
+    /// Verlet steps at 90 a second (Burst): gravity, the air against each bit of cloth as it faces it (it billows and
+    /// slows edge-on, not all alike), a breeze that gusts; then soft links (it folds, it does not stand like a board),
+    /// and the body's shapes keep it out: back, hips, thighs, shins, the arms (a swing of the sword pushes it), the
+    /// shield as a disc when slung on his back. It never comes round in front of him and does not rise much past the level; fallen (the
+    /// ragdoll) both give way and it lies on the ground. It hangs in soft pleats to begin with. Two-sided, one
+    /// material, its mesh kept around his chest (the distance fade goes by where the object is). Far from the camera
+    /// it steps less often and more coarsely (12 m and 35 m).
     /// </summary>
     [DefaultExecutionOrder(1000)] // after the poser has put the bones
     public class Cape : MonoBehaviour
     {
-        const int W = 9, H = 16, H_ = H;    // points across, points down
+        const int W = 11, H = 20, H_ = H;   // points across, points down
         const float Step = 1f / 90f;
+        const int Caps = 10;
 
         HumanoidRig rig;
+        Gladiator.Combat.Fighter fighter;
         Transform chest, body;
         Vector3[] anchor;                   // the top row, in the chest's space
         Vector3[] p, prev;
@@ -35,6 +40,8 @@ namespace Gladiator.Character
         public static long Ticks;
         static readonly System.Diagnostics.Stopwatch watch = new System.Diagnostics.Stopwatch();
         Vector3 origin;
+        // the shield, as a disc in its pivot's space (worked out once from its meshes)
+        Transform shieldPivot; Vector3 shieldC, shieldN; float shieldR;
 
         /// <summary>Puts a cloak on him (or takes it off) as the look says; called whenever his body is built.</summary>
         public static void Sync(GameObject fighter, CharacterAppearance look, HumanoidRig rig)
@@ -52,6 +59,7 @@ namespace Gladiator.Character
         {
             Drop();
             rig = r; tint = color; s = r.Scale; phase = UnityEngine.Random.value * 10f;
+            fighter = GetComponent<Gladiator.Combat.Fighter>();
             var B = r.Bones;
             chest = B[SK.Chest]; body = r.transform;
             // the top: across the back of the shoulders, a little over them at the ends (the cloak is pinned there)
@@ -67,8 +75,9 @@ namespace Gladiator.Character
                 anchor[i] = chest.InverseTransformPoint(a);
             }
             p = new Vector3[W * H]; prev = new Vector3[W * H];
-            Lay();
-            rowDrop = 0f; for (int i = 0; i < W; i++) rowDrop += (p[i].y - p[(H - 1) * W + i].y) / (H - 1f); rowDrop *= 0.7f / W;   // (it can rise to some forty-five degrees off the plumb, no more)
+            Lay(true);
+            // it can rise to some fifty-five degrees off the plumb, no more (a row at least this much under the one above)
+            rowDrop = 0f; for (int i = 0; i < W; i++) rowDrop += (p[i].y - p[(H - 1) * W + i].y) / (H - 1f); rowDrop *= 0.55f / W;
             restAcross = new float[W * H]; restDown = new float[W * H]; restShear = new float[W * H]; restBend = new float[W * H]; restBendX = new float[W * H];
             for (int j = 0; j < H; j++)
                 for (int i = 0; i < W; i++)
@@ -80,6 +89,7 @@ namespace Gladiator.Character
                     if (j < H - 2) restBend[k] = Vector3.Distance(p[k], p[k + 2 * W]);
                     if (i < W - 2) restBendX[k] = Vector3.Distance(p[k], p[k + 2]);
                 }
+            Lay(false);   // (the pleats are in the rest lengths: it hangs from the start as it will settle)
             Alloc();
             // the mesh: both sides
             mesh = new Mesh { name = "Cape" };
@@ -109,8 +119,9 @@ namespace Gladiator.Character
             lastTop = chest.position; acc = 0f;
         }
 
-        /// <summary>Hanging still behind him, from the pins down to his ankles, a little wider below.</summary>
-        void Lay()
+        /// <summary>Hanging behind him, from the pins down to his ankles, a little wider below; with
+        /// <paramref name="pleats"/> in soft folds (the rest shape: the cloth has more breadth than the straight line).</summary>
+        void Lay(bool pleats)
         {
             var B = rig.Bones;
             Vector3 fwd = body.forward, up = body.up;
@@ -127,6 +138,8 @@ namespace Gladiator.Character
                     Vector3 side = a - mid; side -= up * Vector3.Dot(side, up);
                     // past the shoulder blades it falls clear of the back and the seat, a hand's breadth behind
                     float back = 0.11f * s * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / 0.45f));
+                    // the folds: deeper as it goes down (pinned flat at the top)
+                    if (pleats) back += Mathf.Sin(i * 1.9f) * 0.035f * s * Mathf.Clamp01(t * 2f);
                     Vector3 q = a - up * (len * t) + side * (0.55f * t) - fwd * back;
                     p[j * W + i] = prev[j * W + i] = q;
                 }
@@ -138,12 +151,14 @@ namespace Gladiator.Character
             if (rig == null || chest == null) { if (rig == null) { Drop(); Destroy(this); } return; }
             watch.Restart();
             float dt = Mathf.Min(Time.deltaTime, 0.1f);
-            if ((chest.position - lastTop).sqrMagnitude > 1.5f * 1.5f) { Lay(); Load(); }   // put somewhere else: hang again at once
+            if ((chest.position - lastTop).sqrMagnitude > 1.5f * 1.5f) { Lay(false); Load(); }   // put somewhere else: hang again at once
             lastTop = chest.position;
             var cam = Camera.main;
             float far = cam != null ? (cam.transform.position - chest.position).magnitude : 0f;
-            bool coarse = far > 35f;
-            float st = coarse ? Step * 3f : Step;
+            // near the camera in full (90 steps a second, 5 passes); further off coarser: nobody sees the difference
+            int tier = far < 12f ? 0 : far < 35f ? 1 : 2;
+            bool coarse = tier == 2;
+            float st = Step * (tier == 0 ? 1f : tier == 1 ? 2f : 3f);
             acc += dt;
             int n = Mathf.Min(4, (int)(acc / st));
             acc -= n * st; if (n == 4) acc = 0f;
@@ -155,13 +170,25 @@ namespace Gladiator.Character
                 Cap(0, SK.Spine2, SK.Neck1, 0.13f); Cap(1, SK.Hips, SK.Spine2, 0.155f);
                 Cap(2, SK.LeftLeg, SK.LeftShin, 0.095f); Cap(3, SK.RightLeg, SK.RightShin, 0.095f);
                 Cap(4, SK.LeftShin, SK.LeftFoot, 0.065f); Cap(5, SK.RightShin, SK.RightFoot, 0.065f);
-                float wind = Mathf.Sin(Time.time * 0.7f + phase) * 0.4f + 0.2f;
+                Cap(6, SK.LeftArm, SK.LeftForeArm, 0.055f); Cap(7, SK.RightArm, SK.RightForeArm, 0.055f);
+                Cap(8, SK.LeftForeArm, SK.LeftHand, 0.045f); Cap(9, SK.RightForeArm, SK.RightHand, 0.045f);
+                bool down = fighter != null && fighter.Ragdolled;
+                // the ground under him (fallen, under the hips; standing, under his feet)
+                Vector3 from = (down ? B[SK.Hips].position : (B[SK.LeftFoot].position + B[SK.RightFoot].position) * 0.5f) + Vector3.up * 0.5f;
+                float floor = Physics.Raycast(from, Vector3.down, out var gh, 3f, ~0, QueryTriggerInteraction.Ignore) && (fighter == null || !gh.collider.transform.IsChildOf(fighter.transform))
+                    ? gh.point.y + 0.015f : Mathf.Min(B[SK.LeftToeBase].position.y, B[SK.RightToeBase].position.y) - 0.02f;
+                // the shield as a disc, slung on his back
+                float4 sc = float4.zero, sn = float4.zero;
+                if (Shield(out Vector3 dc, out Vector3 dn, out float dr)) { sc = new float4(dc, dr); sn = new float4(dn, 0.045f * s + c); }
+                // a breeze that comes and goes
+                float g1 = Mathf.Sin(Time.time * 0.37f + phase), g2 = Mathf.Sin(Time.time * 1.3f + phase * 2f);
+                float3 wind = new float3(0.8f, 0f, 0.5f) * (0.6f + 0.5f * g1 + 0.3f * g2);
                 new ClothJob
                 {
                     P = P, Prev = Prev, RA = RA, RD = RD, RS = RS, RB = RB, RX = RX, From = aFrom, To = aTo, Caps = caps,
-                    Floor = Mathf.Min(B[SK.LeftToeBase].position.y, B[SK.RightToeBase].position.y) - 0.02f,
+                    Floor = floor, Down = down, ShieldC = sc, ShieldN = sn,
                     Drop = rowDrop, Fwd = Flat(body.forward), Top = B[SK.Chest].position, Low = B[SK.Hips].position, Margin = 0.04f * s,
-                    Gravity = Physics.gravity, Wind = new float3(0.6f, 0f, 0.35f) * wind, H = st, Steps = n, Passes = coarse ? 2 : 5,
+                    Gravity = Physics.gravity, Wind = wind, Time = Time.time + phase, H = st, Steps = n, Passes = tier == 0 ? 5 : tier == 1 ? 3 : 2,
                 }.Run();
                 for (int k = 0; k < p.Length; k++) p[k] = P[k];
             }
@@ -171,6 +198,40 @@ namespace Gladiator.Character
             mesh.RecalculateNormals(); mesh.RecalculateBounds();
             holder.SetPositionAndRotation(origin, Quaternion.identity);
             Ticks += watch.ElapsedTicks;
+        }
+
+        /// <summary>His shield as a disc (centre, facing, radius), worked out from its meshes the first time.</summary>
+        bool Shield(out Vector3 c, out Vector3 n, out float r)
+        {
+            c = n = Vector3.zero; r = 0f;
+            var sh = fighter != null ? fighter.EquippedShield : null;
+            // (only slung on his back: on his arm it is beside him, and the cloak would catch on its rim and hang there)
+            if (sh == null || !sh.OnBack || sh.Pivot == null || !sh.Pivot.gameObject.activeInHierarchy) return false;
+            if (sh.Pivot != shieldPivot)
+            {
+                shieldPivot = sh.Pivot;
+                Bounds b = default; bool any = false;
+                foreach (var mf in shieldPivot.GetComponentsInChildren<MeshFilter>())
+                {
+                    if (mf.sharedMesh == null) continue;
+                    var m = mf.sharedMesh.bounds;
+                    for (int k = 0; k < 8; k++)
+                    {
+                        Vector3 corner = m.center + Vector3.Scale(m.extents, new Vector3((k & 1) == 0 ? -1 : 1, (k & 2) == 0 ? -1 : 1, (k & 4) == 0 ? -1 : 1));
+                        Vector3 lp = shieldPivot.InverseTransformPoint(mf.transform.TransformPoint(corner));
+                        if (!any) { b = new Bounds(lp, Vector3.zero); any = true; } else b.Encapsulate(lp);
+                    }
+                }
+                if (!any) { shieldPivot = null; return false; }
+                shieldC = b.center;
+                Vector3 e = b.extents;
+                // the thin axis is its facing; the radius the larger of the others
+                if (e.x <= e.y && e.x <= e.z) { shieldN = Vector3.right; shieldR = Mathf.Max(e.y, e.z); }
+                else if (e.y <= e.z) { shieldN = Vector3.up; shieldR = Mathf.Max(e.x, e.z); }
+                else { shieldN = Vector3.forward; shieldR = Mathf.Max(e.x, e.y); }
+            }
+            c = shieldPivot.TransformPoint(shieldC); n = shieldPivot.TransformDirection(shieldN).normalized; r = shieldR * shieldPivot.lossyScale.x;
+            return true;
         }
 
         static float3 Flat(Vector3 v) { v.y = 0f; return v.sqrMagnitude > 1e-6f ? (float3)v.normalized : new float3(0f, 0f, 1f); }
@@ -183,7 +244,7 @@ namespace Gladiator.Character
             aFrom = new NativeArray<float3>(W, Allocator.Persistent); aTo = new NativeArray<float3>(W, Allocator.Persistent);
             RA = new NativeArray<float>(restAcross, Allocator.Persistent); RD = new NativeArray<float>(restDown, Allocator.Persistent);
             RS = new NativeArray<float>(restShear, Allocator.Persistent); RB = new NativeArray<float>(restBend, Allocator.Persistent); RX = new NativeArray<float>(restBendX, Allocator.Persistent);
-            caps = new NativeArray<float4>(12, Allocator.Persistent);
+            caps = new NativeArray<float4>(Caps * 2, Allocator.Persistent);
             Load();
         }
         void Load()
@@ -197,8 +258,8 @@ namespace Gladiator.Character
             if (P.IsCreated) { P.Dispose(); Prev.Dispose(); aFrom.Dispose(); aTo.Dispose(); RA.Dispose(); RD.Dispose(); RS.Dispose(); RB.Dispose(); RX.Dispose(); caps.Dispose(); }
         }
 
-        /// <summary>The cloth's steps (Burst): Verlet, the links a few times over, out of the body's capsules, above the ground.
-        /// The pinned row goes from where the pins were last frame to where they are now, step by step.</summary>
+        /// <summary>The cloth's steps (Burst). The pinned row goes from where the pins were last frame to where they are
+        /// now, step by step.</summary>
         [BurstCompile]
         struct ClothJob : IJob
         {
@@ -206,23 +267,44 @@ namespace Gladiator.Character
             [ReadOnly] public NativeArray<float> RA, RD, RS, RB, RX;
             [ReadOnly] public NativeArray<float3> From, To;
             [ReadOnly] public NativeArray<float4> Caps;
-            public float Floor, H; public float3 Gravity, Wind; public int Steps, Passes;
+            public float Floor, H, Time; public float3 Gravity, Wind; public int Steps, Passes;
             public float3 Fwd, Top, Low; public float Margin;   // it stays behind him: never past his back's plane
-            public float Drop;                                  // and heavy: each row at least this much under the one above
+            public float Drop;                                  // and not up past the level: each row at least this much under the one above
+            public bool Down;                                   // fallen: neither of those
+            public float4 ShieldC, ShieldN;                     // centre + radius, facing + half its thickness (radius 0: none)
+
+            float3 Normal(int i, int j)
+            {
+                int l = j * W + math.max(0, i - 1), r = j * W + math.min(W - 1, i + 1);
+                int u = math.max(0, j - 1) * W + i, d = math.min(H_ - 1, j + 1) * W + i;
+                float3 n = math.cross(P[r] - P[l], P[d] - P[u]);
+                float m = math.length(n);
+                return m > 1e-6f ? n / m : float3.zero;
+            }
 
             public void Execute()
             {
-                float3 g = Gravity * (H * H), w = Wind * (H * H * 2f);
+                float3 g = Gravity * (H * H);
                 for (int st = 0; st < Steps; st++)
                 {
-                    float f = (st + 1f) / Steps;
-                    for (int k = W; k < P.Length; k++)
-                    {
-                        float3 v = (P[k] - Prev[k]) * 0.996f;   // (heavy wool: it keeps going with him, the air holds it back little)
-                        Prev[k] = P[k];
-                        P[k] = P[k] + v + g + w;
-                    }
+                    float f = (st + 1f) / Steps, tm = Time + st * H;
+                    for (int j = 1; j < H_; j++)
+                        for (int i = 0; i < W; i++)
+                        {
+                            int k = j * W + i;
+                            float3 v = (P[k] - Prev[k]) / H;
+                            // the air: against the cloth as it faces it (strong), along it (weak); the breeze gusts
+                            // differently over it
+                            float3 gust = Wind * (1f + 0.6f * math.sin(tm * 2.1f + i * 0.7f + j * 0.45f));
+                            float3 rel = v - gust;
+                            float3 n = Normal(i, j);
+                            float3 drag = -n * math.dot(rel, n) * 2.2f - rel * 0.08f;
+                            float3 nv = v * 0.999f + (drag) * H;
+                            Prev[k] = P[k];
+                            P[k] = P[k] + nv * H + g;
+                        }
                     for (int i = 0; i < W; i++) P[i] = Prev[i] = math.lerp(From[i], To[i], f);
+                    float topY = 0f; for (int i = 0; i < W; i++) topY += P[i].y; topY /= W;
                     for (int it = 0; it < Passes; it++)
                     {
                         for (int j = 0; j < H_; j++)
@@ -232,19 +314,22 @@ namespace Gladiator.Character
                                 if (i < W - 1) Link(k, k + 1, RA[k], 1f);
                                 if (j < H_ - 1) Link(k, k + W, RD[k], 1f);
                                 if (i < W - 1 && j < H_ - 1) { Link(k, k + W + 1, RS[k], 0.5f); Link(k + 1, k + W, RS[k], 0.5f); }
-                                if (j < H_ - 2) Link(k, k + 2 * W, RB[k], 0.3f);
-                                if (i < W - 2) Link(k, k + 2, RX[k], 0.35f);   // (it keeps its breadth: no twisting into a ribbon)
+                                if (j < H_ - 2) Link(k, k + 2 * W, RB[k], 0.1f);   // (a soft cloth: it folds down its length...)
+                                if (i < W - 2) Link(k, k + 2, RX[k], 0.3f);   // (...but keeps its breadth: it does not twist into a rope)
                             }
-                        for (int c = 0; c < 6; c++) Push(Caps[c * 2].xyz, Caps[c * 2 + 1].xyz, Caps[c * 2].w);
+                        for (int c = 0; c < Caps.Length / 2; c++) Push(Caps[c * 2].xyz, Caps[c * 2 + 1].xyz, Caps[c * 2].w);
+                        if (ShieldC.w > 0f) Disc();
                         for (int k = W; k < P.Length; k++)
                         {
                             var q = P[k];
                             if (q.y < Floor) q.y = Floor;
-                            float topY = 0f; for (int i = 0; i < W; i++) topY += P[i].y; topY /= W;
-                            float maxY = topY - (k / W) * Drop;
-                            if (q.y > maxY) q.y = maxY;
-                            float over = math.dot(q - (k < W * 5 ? Top : Low), Fwd) - Margin;
-                            if (over > 0f) q -= Fwd * over;
+                            if (!Down)
+                            {
+                                float maxY = topY - (k / W) * Drop;
+                                if (q.y > maxY) q.y = maxY;
+                                float over = math.dot(q - (k < W * 6 ? Top : Low), Fwd) - Margin;
+                                if (over > 0f) q -= Fwd * over;
+                            }
                             P[k] = q;
                         }
                     }
@@ -273,6 +358,22 @@ namespace Gladiator.Character
                     float m = math.lengthsq(d);
                     if (m >= r2 || m < 1e-8f) continue;
                     P[k] = P[k] + d * (r / math.sqrt(m) - 1f);
+                }
+            }
+
+            /// <summary>Out of the shield: off whichever face it was on before the step.</summary>
+            void Disc()
+            {
+                float3 c = ShieldC.xyz, n = ShieldN.xyz; float r = ShieldC.w, th = ShieldN.w;
+                for (int k = W; k < P.Length; k++)
+                {
+                    float3 d = P[k] - c;
+                    float h = math.dot(d, n);
+                    if (math.abs(h) >= th) continue;
+                    float3 radial = d - n * h;
+                    if (math.lengthsq(radial) > r * r) continue;
+                    float side = math.dot(Prev[k] - c, n) >= 0f ? 1f : -1f;
+                    P[k] = P[k] + n * (side * th - h);
                 }
             }
         }
