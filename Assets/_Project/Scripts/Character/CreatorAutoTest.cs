@@ -94,6 +94,33 @@ namespace Gladiator.Character
             yield return Wait(1.2f);
             Describe("HEAD_HAIR");
             yield return Shot("c07_head");
+            // The tunic's neckline from the front and from above, short and long tunic.
+            int shirt0 = look.Shirt, beard0 = look.Beard; look.Beard = 0;
+            foreach (int sh in new[] { 1, 3 })
+            {
+                look.Shirt = sh; boot.Rebuild(); boot.Yaw = 0f;
+                yield return Wait(0.5f);
+                yield return Shot("c07_tunica" + sh);
+            }
+            // The tunic's back and shoulders from the side and behind, whole body.
+            look.Shirt = 1; boot.Rebuild(); menu.SetTab(0);
+            foreach (float yaw in new[] { 90f, 180f })
+            {
+                boot.Yaw = yaw;
+                yield return Wait(1.0f);
+                yield return Shot("c07_espalda" + (int)yaw);
+            }
+            // ALTURA HOMBROS from the front: very low, the default, very high.
+            float shh0 = look.ShoulderHeight;
+            foreach (float v in new[] { 0f, 0.3f, 1f })
+            {
+                look.ShoulderHeight = v; boot.Rebuild(); boot.Yaw = 0f;
+                yield return Wait(1.0f);
+                yield return Shot("c07_hombros" + Mathf.RoundToInt(v * 100f));
+            }
+            look.ShoulderHeight = shh0; boot.Rebuild();
+            menu.SetTab(1);
+            look.Shirt = shirt0; look.Beard = beard0; boot.Rebuild(); boot.Yaw = 25f;
             boot.PreviewArmor = ArmorSet.FromIds(new[] { "yelmo" });
             look.HelmetCrest = 1; look.Metal = 0;
             boot.Rebuild();

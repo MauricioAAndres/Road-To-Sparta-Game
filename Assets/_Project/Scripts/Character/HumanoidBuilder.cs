@@ -220,8 +220,10 @@ namespace Gladiator.Character
                 else
                     T(Ty(0.70f), M.ChestHalf, M.ChestFront + fem * 0.015f * S, backDepth * 1.05f, SK.Chest);
                 T(Ty(0.84f), M.ChestHalf + mus * 0.01f * S, M.ChestFront * 0.85f, backDepth, SK.Chest);
-                T(Ty(0.93f), Mathf.Max(M.ChestHalf * 0.9f, M.ShoulderHalf * 0.86f), S * 0.068f, S * (0.075f + mus * 0.01f), SK.Chest);
-                T(Ty(0.99f), Mathf.Lerp(M.NeckR * 1.5f, M.ShoulderHalf, 0.42f + mus * 0.08f), M.NeckR * 1.3f, M.NeckR * 1.45f, SK.Chest);
+                // The shoulder line: ALTURA HOMBROS makes it slope down from the neck (low) or stay square (high).
+                float shLow = 1f - M.ShoulderHeight;
+                T(Ty(0.93f - shLow * 0.03f), Mathf.Max(M.ChestHalf * 0.9f, M.ShoulderHalf * (0.9f - shLow * 0.08f)), S * 0.068f, S * (0.075f + mus * 0.01f), SK.Chest);
+                T(Ty(0.99f), Mathf.Lerp(M.NeckR * 1.5f, M.ShoulderHalf, Mathf.Lerp(0.2f, 0.55f, M.ShoulderHeight) + mus * 0.08f), M.NeckR * 1.3f, M.NeckR * 1.45f, SK.Chest);
                 T(Ty(1.04f), M.NeckR * 1.2f, M.NeckR * 1.12f, M.NeckR * 1.2f, new BW(SK.Chest, SK.Neck1, 0.5f));
                 var tr = new List<Ring>();
                 foreach (var t in torso) tr.Add(t.r);
@@ -730,8 +732,45 @@ namespace Gladiator.Character
                     sk0.W = sk1.W = skm.W = sk2.W = SK.Hips;
                     SkirtLoft(new List<Ring> { sk0, sk1, skm, sk2 }, Cloth, true);
                 }
+                // A tunic's body up to a round neckline that hugs the neck. The top of the torso is a nearly flat shelf
+                // from the shoulders to the neck, and scaling it outwards does not lift it, so the skin there would show
+                // through; the shoulder ring is lifted a little and the last ring is a collar a little out from the neck.
+                List<Ring> TunicBody()
+                {
+                    // every body ring on the way up (sampling between them would cut the chest and let it show)
+                    float yFrom = M.LegTopY - 0.02f * S;
+                    var rs = new List<Ring> { TorsoAt(yFrom).Inflated(1.05f, add) };
+                    foreach (var t in torso)
+                        if (t.y > yFrom + 0.01f * S && t.y <= Ty(0.935f)) rs.Add(t.r.Inflated(1.05f, add));
+                    Ring shoulder = TorsoAt(Ty(0.99f)).Inflated(1.08f, add * 2f); shoulder.C.y += 0.015f * S;
+                    // The collar sits round the base of the neck, centred on the neck (which leans forward of the chest),
+                    // not raised: a collar higher than the shoulders reads as a hump from the side.
+                    Vector3 nk = M.Joints[SK.Neck1];
+                    Ring collar = TorsoAt(Ty(1.04f));
+                    collar.C = new Vector3(0f, Ty(1.04f) + 0.006f * S, Mathf.Lerp(collar.C.z, nk.z, 0.6f));
+                    collar.RU = Mathf.Max(collar.RU, M.NeckR * 1.2f) * 1.04f + add * 2f;
+                    collar.RVPos = Mathf.Max(collar.RVPos, M.NeckR * 1.15f) * 1.04f + add * 2f;
+                    collar.RVNeg = Mathf.Max(collar.RVNeg, M.NeckR * 1.2f) * 1.04f + add * 2f;
+                    rs.Add(shoulder); rs.Add(collar);
+                    return rs;
+                }
                 // the border at the neck and round a sleeve's end
-                void NeckTrim(float yTop) => B.Loft(TorsoBand(yTop - TrimHeight * 0.8f * S, yTop, 1, 1.05f, add * 2.2f), TorsoSeg, Trim, false, false);
+                void NeckTrim(List<Ring> body)
+                {
+                    Ring a = body[body.Count - 2], b = body[body.Count - 1];
+                    float k = Mathf.Clamp01(1f - TrimHeight * 1.2f * S / Mathf.Max(0.01f, Vector3.Distance(a.C, b.C) + (a.RU - b.RU)));
+                    B.Loft(new List<Ring> { Mid(a, b, k).Inflated(1.02f, add * 0.6f), b.Inflated(1.02f, add * 0.6f) }, TorsoSeg, Trim, false, false);
+                }
+                // A sleeve's top: the top of the upper arm stands above the body's sloping shoulder line, so the sleeve
+                // starts with a small ring tucked inside the tunic, towards the neck and down, then goes up and out over
+                // the shoulder a little above the arm. Its open end is hidden and it moves with the arm.
+                Ring SleeveTuck(Ring r)
+                {
+                    Ring t = r.Inflated(0.55f, 0f);
+                    t.C += new Vector3(-Mathf.Sign(r.C.x) * 0.05f * S, -M.DeltR * 0.75f, 0f);
+                    return t;
+                }
+                Ring SleeveTop(Ring r) { r = r.Inflated(1.12f, add); r.C.y += 0.012f * S; return r; }
                 void SleeveTrim(Ring end, Ring before, float mul)
                 {
                     float k = Mathf.Clamp01(1f - TrimHeight * 0.8f * S / Mathf.Max(0.01f, Vector3.Distance(end.C, before.C)));
@@ -740,16 +779,19 @@ namespace Gladiator.Character
                 switch (A.Shirt)
                 {
                     case 1: // short tunic: short sleeves, skirt to mid-thigh
-                        B.Loft(TorsoBand(M.LegTopY - 0.02f * S, Ty(1.03f), 8, 1.05f, add), TorsoSeg, Cloth, false, false);
+                    {
+                        var body = TunicBody();
+                        B.Loft(body, TorsoSeg, Cloth, false, false);
                         Skirt(M.KneeY + 0.16f * S, 1f);
-                        NeckTrim(Ty(1.03f));
+                        NeckTrim(body);
                         for (int side = -1; side <= 1; side += 2)
                         {
                             var ar = arms[side];
-                            B.Loft(new List<Ring> { ar[0].Inflated(1.05f, add), ar[1].Inflated(1.18f, add), ar[2].Inflated(1.2f, add) }, LimbSeg, Cloth, false, false);
+                            B.Loft(new List<Ring> { SleeveTuck(ar[0]), SleeveTop(ar[0]), ar[1].Inflated(1.18f, add), ar[2].Inflated(1.2f, add) }, LimbSeg, Cloth, false, false);
                             SleeveTrim(ar[2], ar[1], 1.23f);
                         }
                         break;
+                    }
                     case 2: // exomis: over the left shoulder only, right shoulder and arm bare
                     {
                         B.Loft(TorsoBand(M.LegTopY - 0.02f * S, Ty(0.8f), 6, 1.05f, add), TorsoSeg, Cloth, false, false);
@@ -769,18 +811,21 @@ namespace Gladiator.Character
                         break;
                     }
                     case 3: // long tunic: long sleeves to the wrist, skirt to the knee
-                        B.Loft(TorsoBand(M.LegTopY - 0.02f * S, Ty(1.03f), 8, 1.05f, add), TorsoSeg, Cloth, false, false);
+                    {
+                        var body = TunicBody();
+                        B.Loft(body, TorsoSeg, Cloth, false, false);
                         Skirt(M.KneeY - 0.02f * S, 1.05f);
-                        NeckTrim(Ty(1.03f));
+                        NeckTrim(body);
                         for (int side = -1; side <= 1; side += 2)
                         {
                             var ar = arms[side];
-                            var sl = new List<Ring>();
-                            for (int i = 0; i < ar.Count; i++) sl.Add(ar[i].Inflated(i == ar.Count - 1 ? 1.25f : 1.1f, add));
+                            var sl = new List<Ring> { SleeveTuck(ar[0]) };
+                            for (int i = 0; i < ar.Count; i++) sl.Add(i == 0 ? SleeveTop(ar[0]) : ar[i].Inflated(i == ar.Count - 1 ? 1.25f : 1.1f, add));
                             B.Loft(sl, LimbSeg, Cloth, false, false);
                             SleeveTrim(sl[sl.Count - 1], sl[sl.Count - 2], 1.03f);
                         }
                         break;
+                    }
                     case 4: // tank top: torso to the waist, thin straps, no sleeves
                     {
                         B.Loft(TorsoBand(M.HipsY - 0.02f * S, Ty(0.86f), 6, 1.05f, add), TorsoSeg, Cloth, false, false);

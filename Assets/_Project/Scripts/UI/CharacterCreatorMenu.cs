@@ -137,6 +137,8 @@ namespace Gladiator.UI
                     v => v < 0.2f ? "ENCORVADA" : v > 0.8f ? "MUY RECTA" : "RECTA " + Mathf.RoundToInt(v * 100f) + "%"),
                 Slider("POSTURA HOMBROS", () => Look.ShoulderBack, v => Look.ShoulderBack = v,
                     v => v < 0.25f ? "ADELANTE" : v > 0.8f ? "MUY ATRAS" : v < 0.45f ? "NORMAL" : "ATRAS " + Mathf.RoundToInt(v * 100f) + "%"),
+                Slider("ALTURA HOMBROS", () => Look.ShoulderHeight, v => Look.ShoulderHeight = v,
+                    v => v < 0.15f ? "MUY BAJOS" : v < 0.42f ? "BAJOS" : v < 0.58f ? "NORMAL" : v < 0.85f ? "ALTOS" : "MUY ALTOS"),
             };
             tabs[1] = new List<RowDef>
             {

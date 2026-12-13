@@ -19,6 +19,8 @@ namespace Gladiator.Character
         public float Posture = 0.65f;
         /// <summary>Shoulders: 0 = rolled forward (closed), 1 = pulled back (open chest). Default a little back.</summary>
         public float ShoulderBack = 0.65f;
+        /// <summary>Shoulders: 0 = dropped low, 1 = shrugged high (0.5 = as the animations). Default a little low.</summary>
+        public float ShoulderHeight = 0.3f;
         public float Height = 0.5f;
         public float Muscle = 0.5f;
         public float Fat = 0.25f;

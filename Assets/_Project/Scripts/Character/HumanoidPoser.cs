@@ -858,13 +858,27 @@ namespace Gladiator.Character
                 b[SK.LeftShoulder].rotation = Quaternion.AngleAxis(-sh, up) * b[SK.LeftShoulder].rotation;
                 b[SK.RightShoulder].rotation = Quaternion.AngleAxis(sh, up) * b[SK.RightShoulder].rotation;
             }
+            // and drop (or shrug): each collarbone turns its outer end down, up to 15 degrees
+            float drop = (0.5f - Rig.Metrics.ShoulderHeight) * 30f;
+            if (Mathf.Abs(drop) > 0.1f)
+                for (int k = 0; k < 2; k++)
+                {
+                    Transform s = b[k == 0 ? SK.LeftShoulder : SK.RightShoulder], arm = b[(k == 0 ? SK.LeftShoulder : SK.RightShoulder) + 1];
+                    Vector3 dropAxis = Vector3.Cross(arm.position - s.position, -body.up);
+                    if (dropAxis.sqrMagnitude > 1e-8f) s.rotation = Quaternion.AngleAxis(drop, dropAxis.normalized) * s.rotation;
+                }
             float a = Rig.Metrics.Posture * 24f;
             if (a < 0.1f) return;
             Vector3 axis = body.right;
             b[SK.Spine1].rotation = Quaternion.AngleAxis(-a * 0.35f, axis) * b[SK.Spine1].rotation;
             b[SK.Spine2].rotation = Quaternion.AngleAxis(-a * 0.35f, axis) * b[SK.Spine2].rotation;
             b[SK.Chest].rotation = Quaternion.AngleAxis(-a * 0.3f, axis) * b[SK.Chest].rotation;
-            b[SK.Neck1].rotation = Quaternion.AngleAxis(a * 0.7f, axis) * b[SK.Neck1].rotation;
+            // The gaze gets the 70% back, but from the head nodding forward on an upright neck, not from the neck
+            // leaning forward: that carried the head out in front of the chest (a vulture's neck). The neck is also
+            // pulled back a little past that (the clips carry the head forward), and the head nods that much more.
+            float tuck = Rig.Metrics.Posture * 24f;
+            b[SK.Neck1].rotation = Quaternion.AngleAxis(a * 0.3f - tuck, axis) * b[SK.Neck1].rotation;
+            b[SK.Head].rotation = Quaternion.AngleAxis(a * 0.4f + tuck, axis) * b[SK.Head].rotation;
         }
 
         bool CombatDriven => (Fighter != null && !Fighter.ExternalArmControl) || (Fighter == null && PreviewAction != null);
