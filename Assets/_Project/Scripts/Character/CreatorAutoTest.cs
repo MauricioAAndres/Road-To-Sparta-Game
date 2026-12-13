@@ -96,20 +96,38 @@ namespace Gladiator.Character
             yield return Shot("c07_head");
             // The tunic's neckline from the front and from above, short and long tunic.
             int shirt0 = look.Shirt, beard0 = look.Beard; look.Beard = 0;
-            foreach (int sh in new[] { 1, 3 })
+            foreach (int sh in new[] { 1, 2, 3, 4, 5 })
             {
                 look.Shirt = sh; boot.Rebuild(); boot.Yaw = 0f;
                 yield return Wait(0.5f);
                 yield return Shot("c07_tunica" + sh);
             }
             // The tunic's back and shoulders from the side and behind, whole body.
-            look.Shirt = 1; boot.Rebuild(); menu.SetTab(0);
-            foreach (float yaw in new[] { 90f, 180f })
+            menu.SetTab(0);
+            foreach (int sh in new[] { 1, 2, 3, 5 })
+            {
+                look.Shirt = sh; boot.Rebuild(); boot.Yaw = 0f;
+                yield return Wait(1.0f);
+                yield return Shot("c07_cuerpo" + sh);
+            }
+            look.Shirt = 2; boot.Rebuild();
+            foreach (float yaw in new[] { 90f, 180f, 270f })
             {
                 boot.Yaw = yaw;
                 yield return Wait(1.0f);
-                yield return Shot("c07_espalda" + (int)yaw);
+                yield return Shot("c07_exomis" + (int)yaw);
             }
+            foreach (int sh in new[] { 1, 4 })
+            {
+                look.Shirt = sh; boot.Rebuild();
+                foreach (float yaw in new[] { 90f, 180f })
+                {
+                    boot.Yaw = yaw;
+                    yield return Wait(1.0f);
+                    yield return Shot("c07_espalda" + (int)yaw + (sh == 1 ? "" : "_sin_mangas"));
+                }
+            }
+            look.Shirt = 1; boot.Rebuild();
             // ALTURA HOMBROS from the front: very low, the default, very high.
             float shh0 = look.ShoulderHeight;
             foreach (float v in new[] { 0f, 0.3f, 1f })

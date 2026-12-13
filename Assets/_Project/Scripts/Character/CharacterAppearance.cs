@@ -79,7 +79,7 @@ namespace Gladiator.Character
         };
 
         public static readonly string[] Outfits = { "SUBLIGACULUM", "TUNICA CORTA", "TUNICA LARGA" };
-        public static readonly string[] Shirts = { "SIN CAMISA", "TUNICA CORTA", "EXOMIS", "TUNICA LARGA", "MUSCULOSA" };
+        public static readonly string[] Shirts = { "SIN CAMISA", "TUNICA CORTA", "EXOMIS", "TUNICA LARGA", "MUSCULOSA", "TUNICA SIN MANGAS" };
         public static readonly string[] PantsNames = { "SUBLIGACULUM", "BRACAE CORTAS", "BRACAE LARGAS", "FALDA CORTA", "FALDA LARGA" };
         public static readonly string[] ShoesNames = { "SANDALIAS", "CALIGAE" };
         public static readonly string[] ClothColorNames = { "LINO", "ROJO", "AZUL", "VERDE", "NEGRO", "PURPURA", "OCRE", "BLANCO" };

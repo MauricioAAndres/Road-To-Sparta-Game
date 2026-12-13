@@ -44,9 +44,29 @@ namespace Gladiator.Character
         {
             public Vector3 C, U, V;
             public float RU, RVPos, RVNeg;
+            /// <summary>How far the front of the ring drops (a scoop neckline): most at the front, none at the sides and behind.</summary>
+            public float Dip;
+            /// <summary>How far the ring's sides drop (cloth lying over the round of a shoulder): most at the sides.</summary>
+            public float SideDrop;
+            /// <summary>One side of the ring (AltSide: +1 = +U, -1 = -U) moves to another ellipse (AltC/AltRU/AltRV*),
+            /// fully past the side's middle, none on the other side: a cloth cut on a diagonal (an exomis).</summary>
+            public float AltK, AltSide;
+            public Vector3 AltC;
+            public float AltRU, AltRVPos, AltRVNeg;
             public BW W;
             public Ring(Vector3 c, Vector3 u, Vector3 v, float ru, float rvPos, float rvNeg, BW w)
-            { C = c; U = u; V = v; RU = ru; RVPos = rvPos; RVNeg = rvNeg; W = w; }
+            {
+                C = c; U = u; V = v; RU = ru; RVPos = rvPos; RVNeg = rvNeg; W = w; Dip = 0f; SideDrop = 0f;
+                AltK = 0f; AltSide = 1f; AltC = c; AltRU = ru; AltRVPos = rvPos; AltRVNeg = rvNeg;
+            }
+
+            /// <summary>Sets the other side's ellipse to another ring's (see AltK).</summary>
+            public Ring WithAlt(Ring o, float side, float k = 1f)
+            {
+                var r = this;
+                r.AltK = k; r.AltSide = side; r.AltC = o.C; r.AltRU = o.RU; r.AltRVPos = o.RVPos; r.AltRVNeg = o.RVNeg;
+                return r;
+            }
 
             public Ring Inflated(float mul, float add)
             {
@@ -58,7 +78,16 @@ namespace Gladiator.Character
             public Vector3 Point(float a)
             {
                 float c = Mathf.Cos(a), s = Mathf.Sin(a);
-                return C + U * (c * RU) + V * (s * (s >= 0f ? RVPos : RVNeg));
+                var p = C + U * (c * RU) + V * (s * (s >= 0f ? RVPos : RVNeg));
+                if (Dip != 0f && s > 0f) p.y -= Dip * s;
+                if (SideDrop != 0f) p.y -= SideDrop * c * c;
+                if (AltK > 0f)
+                {
+                    float w = AltK * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.35f, 0.55f, c * AltSide));
+                    if (w > 0f)
+                        p = Vector3.Lerp(p, AltC + U * (c * AltRU) + V * (s * (s >= 0f ? AltRVPos : AltRVNeg)), w);
+                }
+                return p;
             }
         }
 
