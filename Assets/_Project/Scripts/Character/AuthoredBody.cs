@@ -183,6 +183,68 @@ namespace Gladiator.Character
         static Texture2D shade => (cur == model && mpfb != null ? mpfb : cur)?.shade;
         /// <summary>The player's own model's painted colours (its head), or null.</summary>
         public static Texture2D HeadShade { get { Load(); return model?.shade; } }
+        static readonly Dictionary<string, Texture2D> browed = new Dictionary<string, Texture2D>();
+        static List<(int at, float k)> browTexels;
+        /// <summary>The player's model's painted head with its brows in the hair's colour (they are painted in, black).
+        /// <paramref name="tone"/>: the skin's tone the whole is multiplied by, taken out of the brows' colour.</summary>
+        public static Texture2D HeadShadeBrows(string key, Color hair, Color tone)
+        {
+            var src = HeadShade;
+            if (src == null || !src.isReadable) return src;
+            if (browed.TryGetValue(key, out var got) && got != null) return got;
+            var px = src.GetPixels32(); int W = src.width, H = src.height;
+            if (browTexels == null) FindBrows(px, W, H);
+            Color to = new Color(Mathf.Clamp01(hair.r * 0.95f / tone.r), Mathf.Clamp01(hair.g * 0.95f / tone.g), Mathf.Clamp01(hair.b * 0.95f / tone.b));
+            foreach (var (at, k) in browTexels)
+            {
+                Color c = px[at];
+                // (the paint's share of black changed for the hair's colour, the skin between its hairs left)
+                px[at] = new Color(Mathf.Clamp01(c.r + (to.r - 0.06f) * k), Mathf.Clamp01(c.g + (to.g - 0.05f) * k), Mathf.Clamp01(c.b + (to.b - 0.04f) * k), 1f);
+            }
+            var t = new Texture2D(W, H, TextureFormat.RGBA32, src.mipmapCount > 1) { name = "hero_albedo_" + key, filterMode = src.filterMode, wrapMode = src.wrapMode, anisoLevel = src.anisoLevel };
+            t.SetPixels32(px); t.Apply(true, false); t.Compress(true); t.Apply(false, true);
+            browed[key] = t;
+            return t;
+        }
+
+        /// <summary>The texels the brows are painted on: over the upper lid, dark, from the face's own triangles there.</summary>
+        static void FindBrows(Color32[] px, int W, int H)
+        {
+            browTexels = new List<(int, float)>(); var most = new Dictionary<int, float>(); var d = model.data;
+            Vector3 brow = model.MK["LeftBrow"];
+            for (int i = 0; i < d.triangles.Length; i += 3)
+            {
+                int a = d.triangles[i], b = d.triangles[i + 1], c = d.triangles[i + 2];
+                Vector3 A = V3(d.positions, a), B = V3(d.positions, b), C = V3(d.positions, c);
+                if (Mathf.Max(A.z, B.z, C.z) < brow.z - 0.05f || Mathf.Max(A.y, B.y, C.y) < brow.y - 0.006f || Mathf.Min(A.y, B.y, C.y) > brow.y + 0.0125f) continue;
+                Vector2 ua = new Vector2(d.uvs[a * 2] * W, d.uvs[a * 2 + 1] * H), ub = new Vector2(d.uvs[b * 2] * W, d.uvs[b * 2 + 1] * H), uc = new Vector2(d.uvs[c * 2] * W, d.uvs[c * 2 + 1] * H);
+                float area = (ub.x - ua.x) * (uc.y - ua.y) - (uc.x - ua.x) * (ub.y - ua.y); if (Mathf.Abs(area) < 1e-6f) continue;
+                int x0 = Mathf.Max(0, (int)Mathf.Min(ua.x, ub.x, uc.x) - 7), x1 = Mathf.Min(W - 1, (int)Mathf.Max(ua.x, ub.x, uc.x) + 7);
+                int y0 = Mathf.Max(0, (int)Mathf.Min(ua.y, ub.y, uc.y) - 7), y1 = Mathf.Min(H - 1, (int)Mathf.Max(ua.y, ub.y, uc.y) + 7);
+                float hA = Mathf.Abs(area) / Mathf.Max(0.01f, (uc - ub).magnitude), hB = Mathf.Abs(area) / Mathf.Max(0.01f, (uc - ua).magnitude), hC = Mathf.Abs(area) / Mathf.Max(0.01f, (ub - ua).magnitude);
+                for (int y = y0; y <= y1; y++)
+                    for (int x = x0; x <= x1; x++)
+                    {
+                        float qx = x + 0.5f, qy = y + 0.5f;
+                        float wb = ((qx - ua.x) * (uc.y - ua.y) - (uc.x - ua.x) * (qy - ua.y)) / area, wc = ((ub.x - ua.x) * (qy - ua.y) - (qx - ua.x) * (ub.y - ua.y)) / area, wa = 1f - wb - wc;
+                        // (some texels past its edges too, as at the edge: what is painted round the piece shows along its
+                        // seam, and from afar all over a small one)
+                        if (wa * hA < -7f || wb * hB < -7f || wc * hC < -7f) continue;
+                        wa = Mathf.Max(0f, wa); wb = Mathf.Max(0f, wb); wc = Mathf.Max(0f, wc); float all = wa + wb + wc; wa /= all; wb /= all; wc /= all;
+                        Vector3 p = A * wa + B * wb + C * wc;
+                        float u = Mathf.Abs(p.x);
+                        // (its lower edge: level, down a little at the outer end, over the lid)
+                        float low = brow.y - 0.0020f - 0.0035f * Mathf.Clamp01((u - 0.029f) / 0.009f), high = brow.y + 0.0105f;
+                        if (u < 0.0075f || u > 0.0440f || p.y < low || p.y > high || p.z < brow.z - 0.05f) continue;
+                        int at = y * W + x;
+                        Color32 q = px[at]; float lum = (q.r * 0.3f + q.g * 0.59f + q.b * 0.11f) / 255f;
+                        float k = Mathf.Clamp01((0.52f - lum) / 0.34f) * Mathf.Clamp01((p.y - low) / 0.0012f);
+                        if (k > 0.01f && (!most.TryGetValue(at, out float was) || k > was)) most[at] = k;
+                    }
+            }
+            foreach (var kv in most) browTexels.Add((kv.Key, kv.Value));
+        }
+
         static Dictionary<string, Vector3> J => cur.J;
         static Dictionary<string, Vector3> MK => cur.MK;
 
@@ -310,7 +372,15 @@ namespace Gladiator.Character
             }
             for (int i = 0; i < tris.Length; i += 3) { var to = worn.Contains(i / 3) ? wear : bare; to.Add(tris[i]); to.Add(tris[i + 1]); to.Add(tris[i + 2]); }
             bodyStart = b.VertexCount;
-            b.AddRaw2(pos, uv, bw, bare.ToArray(), headSub, wear.ToArray(), wearSub);
+            // (the brows' ridge is full of tiny folds, dark specks in a light brow: those look out as the brow does)
+            var face = new Vector3[pos.Length]; float hs = s; Vector3 bl = cur.MK["LeftBrow"] * s, br = cur.MK["RightBrow"] * s;
+            for (int i = 0; i < pos.Length; i++)
+            {
+                Vector3 q = pos[i], m = q.x < 0f ? bl : br;
+                if (q.z > m.z - 0.04f * hs && q.y > m.y - 0.002f * hs && q.y < m.y + 0.009f * hs && Mathf.Abs(q.x) > 0.007f * hs && Mathf.Abs(q.x) < 0.043f * hs)
+                    face[i] = new Vector3(Mathf.Sign(q.x) * Mathf.Clamp01((m.z - q.z) / (0.03f * hs)), 0.1f, 0.8f).normalized;
+            }
+            b.AddRaw2(pos, uv, bw, bare.ToArray(), headSub, wear.ToArray(), wearSub, null, face);
             last = new Fit { Pos = pos, Rest = rest, W = bw, Tris = tris, ArmRootX = Mathf.Abs(M.Joints[SK.LeftArm].x) };
             Head = new HeadFit { chinB = d.headChinY, topB = d.headTopY, axisB = d.headAxisZ, jzB = J["Head"].z, rows = d.headRows, cols = d.headCols, env = d.headEnv,
                                  sx = s, sy = s, sz = s, chinG = M.ChinY, zG = M.Joints[SK.Head].z, marks = new Dictionary<string, Vector3>(MK) };
@@ -606,7 +676,7 @@ namespace Gladiator.Character
             return new BoneWeight { boneIndex0 = bi[0], weight0 = bw[0] / tot, boneIndex1 = bi[1], weight1 = bw[1] / tot, boneIndex2 = bi[2], weight2 = bw[2] / tot, boneIndex3 = bi[3], weight3 = bw[3] / tot };
         }
 
-        static SV Lerp(SV a, SV b, float t) => new SV { P = Vector3.Lerp(a.P, b.P, t), R = Vector3.Lerp(a.R, b.R, t), W = Blend(a.W, b.W, t) };
+        static SV Lerp(SV a, SV b, float t) => new SV { P = Vector3.Lerp(a.P, b.P, t), R = Vector3.Lerp(a.R, b.R, t), N = Vector3.Lerp(a.N, b.N, t).normalized, W = Blend(a.W, b.W, t) };
 
         /// <summary>Keeps the part of a polygon where f(rest position) is on the kept side of level.</summary>
         static List<SV> Clip(List<SV> poly, System.Func<Vector3, float> f, float level, bool keepBelow)
@@ -786,6 +856,7 @@ namespace Gladiator.Character
                 }
             }
             var cp = new List<Vector3>(); var cu = new List<Vector2>(); var cw = new List<BoneWeight>(); var ct = new List<int>();
+            var cn = new List<Vector3>();
             var bp = new List<Vector3>(); var bu = new List<Vector2>(); var bw = new List<BoneWeight>(); var bt = new List<int>();
             void Emit(List<SV> poly, bool isBorder)
             {
@@ -802,7 +873,7 @@ namespace Gladiator.Character
                 for (int i = 0; i < poly.Count; i++)
                 {
                     var v = poly[i];
-                    P.Add(v.P); W.Add(v.W);
+                    P.Add(v.P); W.Add(v.W); if (!isBorder) cn.Add(v.N);
                     if (isBorder) U.Add(new Vector2(us[i], Mathf.Clamp01((border(v.R) + borderW) / borderW) * borderV));
                     else
                     {
@@ -852,7 +923,7 @@ namespace Gladiator.Character
                 Emit(Clip(kept, border, -borderW, true), false);
                 Emit(Clip(kept, border, -borderW, false), true);
             }
-            if (ct.Count > 0) b.AddRaw(cp.ToArray(), cu.ToArray(), cw.ToArray(), ct.ToArray(), sub);
+            if (ct.Count > 0) b.AddRaw(cp.ToArray(), cu.ToArray(), cw.ToArray(), ct.ToArray(), sub, null, bindPose ? cn.ToArray() : null);
             if (bt.Count > 0) b.AddRaw(bp.ToArray(), bu.ToArray(), bw.ToArray(), bt.ToArray(), borderSub);
         }
     }

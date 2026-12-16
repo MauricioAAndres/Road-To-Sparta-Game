@@ -75,6 +75,19 @@ namespace Gladiator.Character
                 if (AuthoredBody.Head != null) Log($"MARKS mouth={AuthoredBody.Mark("Mouth"):F3} eye={AuthoredBody.Mark("LeftEye"):F3} brow={AuthoredBody.Mark("LeftBrow"):F3} center={AuthoredBody.Head.Center:F3} H={AuthoredBody.Head.H:F3}");
                 boot.Yaw = 35f; yield return Wait(0.4f); yield return Shot("c00_cara35");
                 boot.Menu.SetTab(0);
+                // "-hairtest": every hair and beard of the hero, close by, in a fair colour (what stays black shows), then out
+                if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-hairtest") >= 0)
+                {
+                    boot.Menu.SetTab(2); lk.HairColor = 3;
+                    for (int h = 0; h < CharacterAppearance.HairStyles.Length; h++)
+                    {
+                        lk.HairStyle = h; lk.Beard = h % 4; boot.Rebuild();
+                        foreach (int y in new[] { 0, 60, 180 }) { boot.Yaw = y; yield return Wait(0.9f); yield return Shot($"pelo{h}_{y}"); }
+                    }
+                    lk.HairStyle = 1; lk.HairColor = 1; lk.Beard = 3; boot.Rebuild();
+                    foreach (int y in new[] { 0, 60, 90 }) { boot.Yaw = y; yield return Wait(0.9f); yield return Shot($"barba3_{y}"); }
+                    Log("HAIRTEST DONE"); Application.Quit(0); yield break;
+                }
                 JsonUtility.FromJsonOverwrite(JsonUtility.ToJson(keep0), lk); boot.Rebuild(); boot.Yaw = 0f;
             }
 

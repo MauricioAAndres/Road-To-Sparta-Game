@@ -170,6 +170,13 @@ namespace Gladiator.Character
             armorForMaterials = armor;
             var all = Materials(a);
             if (ownTunic) all[Trim] = FineTrim(a.ClothTint);
+            if (own)
+            {
+                // its hair and beard: one colour, in strands; its painted brows in that colour too (black ones as they are)
+                all[BeardHair] = PS2Materials.Get("herohair_" + ColorUtility.ToHtmlStringRGB(a.HairTint), PS2Textures.Strands, a.HairTint * 1.2f + new Color(0.02f, 0.017f, 0.014f));
+                if (a.HairColor != 1)
+                    all[HeroHead] = PS2Materials.Get("herohead_" + ColorUtility.ToHtmlStringRGB(a.SkinColor) + ColorUtility.ToHtmlStringRGB(a.HairTint), AuthoredBody.HeadShadeBrows(ColorUtility.ToHtmlStringRGB(a.SkinColor) + ColorUtility.ToHtmlStringRGB(a.HairTint), a.HairTint, HeroTone(a)), HeroTone(a));
+            }
             var mats = new Material[used.Length];
             for (int i = 0; i < used.Length; i++) mats[i] = PS2Materials.Person(all[used[i]], used[i] == Metal ? 0.3f : used[i] == Leather ? 0.06f : used[i] == Hair || used[i] == White ? 0.08f : 0.025f, true); // (far off they thin out, not pop; only the bronze shines; no holes from inside)
             smr.sharedMaterials = mats;
@@ -785,6 +792,15 @@ namespace Gladiator.Character
                 float nose = m.y, lips = m.y - 0.023f * HS;
                 float eye = (AuthoredBody.Mark("LeftEye").y + AuthoredBody.Mark("RightEye").y) * 0.5f;
                 float u = FaceU(p), back = FaceBack(p);
+                if (OwnHead && goatee)
+                {
+                    // round the mouth and over the chin: an oval, its ends drawn in, the lips bare
+                    float gx = (p.x - m.x) / (0.0315f * HS), gy = (p.y - (lips - 0.02f * HS)) / ((p.y > lips - 0.02f * HS ? 0.039f : 0.05f) * HS);
+                    float g = (Mathf.Pow(Mathf.Pow(Mathf.Abs(gx), 2.6f) + Mathf.Pow(Mathf.Abs(gy), 2.6f), 1f / 2.6f) - 1f) * 0.03f * HS;
+                    g = Mathf.Max(g, (back - 0.02f) * HS);   // (under the chin only, not back to the throat)
+                    float lx = (p.x - m.x) / (0.023f * HS), ly = (p.y - (lips - 0.002f * HS)) / (0.0085f * HS), lo = Mathf.Sqrt(lx * lx + ly * ly) - 1f;
+                    return lo < 0f ? Mathf.Max(g, -lo * 0.01f * HS) : g;
+                }
                 if ((!OwnHead && back > 0.088f) || (goatee && u > 0.8f)) return 1f;
                 float top = goatee ? lips + 0.016f * HS
                                    : Steps(u, new[] { 0f, 0.35f, 0.7f, 1.05f, 1.45f, 1.75f }, new[] { nose - 0.004f * HS, nose - 0.006f * HS, lips + 0.008f * HS, nose - 0.006f * HS, nose + 0.002f * HS, eye - 0.01f * HS });
@@ -806,11 +822,141 @@ namespace Gladiator.Character
                 return v;
             }
 
+            // ---- the player's model's hair: a layer of its own head, thin at its edge, and locks of hair over it
+            static float Noise(int i) => Mathf.Repeat(Mathf.Sin(i * 12.9898f) * 43758.547f, 1f);
+            /// <summary>A layer of hair over the head where <paramref name="cut"/> is at or under 0, up to this thick inside.</summary>
+            void HairLayer(System.Func<Vector3, float> cut, float thick, int sub = BeardHair)
+            {
+                AuthoredBody.Shell(B, sub, sub, 0f, cut, null, 0f, null, 0f, sub == Stubble ? 2f : 15f, 0, true, p =>
+                {
+                    float k = Mathf.Clamp01(-cut(p) / (0.014f * HS));
+                    return Mathf.Lerp(0.0014f, thick, k * k * (3f - 2f * k)) * HS;
+                });
+            }
+            /// <summary>A lock of hair along these points: flat against the head, each point with its half width and half depth.</summary>
+            void Lock(Vector3[] p, float[] wide, float[] deep, int seg = 6)
+            {
+                Vector3 ax = HeadCenter; var rings = new List<Ring>();
+                for (int i = 0; i < p.Length; i++)
+                {
+                    Vector3 t = (p[Mathf.Min(i + 1, p.Length - 1)] - p[Mathf.Max(i - 1, 0)]).normalized;
+                    Vector3 o = p[i] - ax; if (o.y < 0f) o.y = 0f;
+                    o = Vector3.ProjectOnPlane(o, t); o = o.sqrMagnitude > 1e-8f ? o.normalized : Vector3.forward;
+                    rings.Add(new Ring(p[i], Vector3.Cross(t, o), o, wide[i] * HS, deep[i] * HS, deep[i] * HS, SK.Head));
+                }
+                B.Loft(rings, seg, BeardHair, true, true, 3f);
+            }
+            Vector3 At(float t, float a, float inflate = 1f) => HeadPoint(t, a, inflate);
+
+            void BuildOwnHair()
+            {
+                switch (A.HairStyle)
+                {
+                    case 1: HairLayer(HairCut, 0.0095f); break;
+                    case 2:      // short curls, close together, as the statues have them
+                    {
+                        HairLayer(HairCut, 0.009f);
+                        float[] ts = { 0.2f, 0.28f, 0.36f, 0.44f, 0.52f, 0.6f, 0.68f, 0.76f, 0.84f, 0.91f, 0.965f };
+                        Vector3 c = HeadCenter; int n = 0;
+                        for (int r = 0; r < ts.Length; r++)
+                        {
+                            float rad = Vector3.Distance(At(ts[r], 0f), At(ts[r], 180f)) * 0.5f;
+                            int count = Mathf.Max(5, Mathf.RoundToInt(2f * Mathf.PI * rad / (0.0215f * HS)));
+                            for (int i = 0; i < count; i++)
+                            {
+                                n++;
+                                Vector3 p = At(ts[r] + (Noise(n) - 0.5f) * 0.025f, (i + (r % 2) * 0.5f + (Noise(n + 500) - 0.5f) * 0.3f) / count * 360f);
+                                if (HairCut(p) > -0.006f * HS) continue;
+                                Vector3 o = (p - c).normalized, u = Vector3.Cross(o, Vector3.up); u = u.sqrMagnitude > 1e-4f ? u.normalized : Vector3.right;
+                                u = Quaternion.AngleAxis(Noise(n + 900) * 360f, o) * u; Vector3 v = Vector3.Cross(o, u);
+                                float q = Mathf.Lerp(0.0135f, 0.0175f, Noise(n + 200)) * HS;
+                                Ring R(float h, float k) => new Ring(p + o * h * q, u, v, q * k, q * k * 0.85f, q * k * 0.85f, SK.Head);
+                                B.Loft(new List<Ring> { R(0f, 1f), R(0.65f, 0.92f), R(1.1f, 0.5f) }, 6, BeardHair, false, true, 8f);
+                            }
+                        }
+                        break;
+                    }
+                    case 3:      // drawn back and tied
+                    {
+                        HairLayer(HairCut, 0.0075f);
+                        Vector3 q = At(0.6f, 270f) + Vector3.forward * 0.012f * HS;
+                        Vector3 T(float x, float y, float z) => q + new Vector3(x, y, z) * HS;
+                        B.Loft(new List<Ring>
+                        {
+                            new Ring(T(0f, 0.002f, -0.012f), Vector3.right, Vector3.up, 0.0165f * HS, 0.0165f * HS, 0.0165f * HS, SK.Head),
+                            new Ring(T(0f, 0.004f, -0.024f), Vector3.right, Vector3.up, 0.0165f * HS, 0.0165f * HS, 0.0165f * HS, SK.Head),
+                        }, 8, Leather, true, true);
+                        for (int k = -2; k <= 2; k++)
+                        {
+                            float x = k * 0.0085f, len = 1f - Mathf.Abs(k) * 0.13f - (k == 1 ? 0.06f : 0f), b = k % 2 == 0 ? 0f : 0.006f;
+                            Lock(new[] { T(x * 0.5f, 0f, 0.004f), T(x * 0.6f, 0.005f, -0.022f), T(x * 1.1f, -0.012f, -0.046f - b), T(x * 1.7f, -0.07f * len, -0.058f - b), T(x * 1.8f, -0.14f * len, -0.052f - b), T(x * 1.2f, -0.205f * len, -0.04f), T(x * 0.7f, -0.245f * len, -0.034f) },
+                                 new[] { 0.010f, 0.010f, 0.013f, 0.0155f, 0.0145f, 0.0095f, 0.002f }, new[] { 0.010f, 0.011f, 0.013f, 0.0135f, 0.012f, 0.008f, 0.002f });
+                        }
+                        break;
+                    }
+                    case 4:      // a crest from the brow to the nape, the sides shaved close
+                    {
+                        float w = 0.021f * HS;
+                        HairLayer(HairCut, 0.0016f, Stubble);
+                        float Strip(Vector3 p) => Mathf.Max(HairCut(p), Mathf.Abs(p.x - HeadCenter.x) - w);
+                        AuthoredBody.Shell(B, BeardHair, BeardHair, 0f, Strip, null, 0f, null, 0f, 15f, 0, true, p =>
+                        {
+                            float x = Mathf.Clamp01(Mathf.Abs(p.x - HeadCenter.x) / w), e = Mathf.Clamp01(-HairCut(p) / (0.045f * HS));
+                            return Mathf.Lerp(0.002f, 0.044f, Mathf.Pow(1f - x * x, 0.7f) * Mathf.Sqrt(e)) * HS;
+                        });
+                        break;
+                    }
+                    case 5:      // long, loose to the shoulders, behind the face
+                    {
+                        HairLayer(HairCut, 0.010f);
+                        for (int layer = 0; layer < 2; layer++)
+                        {
+                            int count = layer == 0 ? 13 : 12;
+                            for (int i = 0; i < count; i++)
+                            {
+                                // from over one ear round the back to over the other
+                                float s = (i + (layer == 0 ? 0f : 0.5f)) / 12f, a = Mathf.Lerp(174f, 366f, s);
+                                int id = layer * 40 + i;
+                                float back = Mathf.Clamp01(-Mathf.Sin(a * Mathf.Deg2Rad));
+                                float wave = (Noise(id) - 0.5f) * 7f, drift = Mathf.Lerp(9f, 0f, back) * (s < 0.5f ? 1f : -1f);   // (the front ones swept back over the ear)
+                                float inf = layer == 0 ? 1.03f : 1.075f;
+                                Vector3 p0 = At(0.955f, a - drift * 0.3f, 0.985f), p1 = At(0.8f, a, inf - 0.005f), p2 = At(0.55f, a + drift * 0.6f + wave * 0.3f, inf + 0.035f), p3 = At(0.34f, a + drift + wave, inf + 0.05f);
+                                Vector3 o = new Vector3(p3.x - HeadCenter.x, 0f, p3.z - HeadCenter.z).normalized;
+                                // (it falls to the shoulder at the sides, lower down the back)
+                                float end = M.ChinY - Mathf.Lerp(0.012f, 0.085f, back) * HS - Noise(id + 70) * 0.018f * HS + (layer == 1 ? 0.012f * HS : 0f);
+                                Vector3 p5 = new Vector3(p3.x, end, p3.z) + o * Mathf.Lerp(0.004f, 0.016f, back) * HS, p4 = Vector3.Lerp(p3, p5, 0.5f) + o * 0.007f * HS, p6 = p5 + Vector3.down * 0.02f * HS - o * 0.008f * HS;
+                                Lock(new[] { p0, p1, p2, p3, p4, p5, p6 }, new[] { 0.006f, 0.0155f, 0.019f, 0.020f, 0.019f, 0.0135f, 0.002f }, new[] { 0.003f, 0.0055f, 0.0075f, 0.0085f, 0.009f, 0.0065f, 0.0015f });
+                            }
+                        }
+                        break;
+                    }
+                }
+            }
+
+            /// <summary>The long beard: the short one, and locks of it hanging from the jaw and the chin, together to a blunt point.</summary>
+            void LongBeard()
+            {
+                float[] an = { 38f, 52f, 64f, 77f, 90f, 103f, 116f, 128f, 142f };
+                for (int layer = 0; layer < 2; layer++)
+                    for (int i = layer; i < an.Length - layer; i++)
+                    {
+                        float a = layer == 0 ? an[i] : an[i] + 6.5f; if (layer == 1 && i == an.Length - 2) break;
+                        float mid = Mathf.Clamp01(1f - Mathf.Abs(a - 90f) / 55f);
+                        float top = Mathf.Lerp(0.2f, layer == 0 ? 0.07f : 0.1f, Mathf.Sqrt(mid));
+                        Vector3 p0 = At(top + 0.06f, a, 0.975f), p1 = At(top, a, (layer == 0 ? 1.01f : 1.03f) + 0.02f * mid), chin = At(0.02f, 90f, 1f);
+                        float len = (Mathf.Lerp(0.045f, 0.105f, mid) + (Noise(i + layer * 20) - 0.5f) * 0.012f - layer * 0.014f) * HS;
+                        Vector3 p3 = new Vector3(Mathf.Lerp(p1.x, 0f, 0.5f), M.ChinY - len, Mathf.Lerp(p1.z, chin.z - 0.012f * HS, 0.65f));
+                        Vector3 p2 = Vector3.Lerp(p1, p3, 0.5f) + new Vector3(p1.x * 0.14f, 0f, 0.005f * HS), p4 = p3 + new Vector3(-p3.x * 0.25f, -0.016f * HS, -0.003f * HS);
+                        Lock(new[] { p0, p1, p2, p3, p4 }, new[] { 0.008f, 0.0145f, 0.0155f, 0.010f, 0.0018f }, new[] { 0.003f, 0.0075f, 0.0105f, 0.008f, 0.0015f });
+                    }
+            }
+
             void BuildHair(Vector3 ctr)
             {
                 // Hair (hidden under a helmet)
                 var helmet = Piece(ArmorSlot.Helmet);
-                if (helmet == null && !OwnHair)
+                if (helmet == null && OwnHead && !OwnHair) BuildOwnHair();
+                else if (helmet == null && !OwnHair)
                 {
                     if (AuthoredHead && A.HairStyle == 1) AuthoredBody.Shell(B, Hair, Hair, 0.009f * S, HairCut, null, 0f, null, 0f, 2f, 0, true);
                     else switch (A.HairStyle)
@@ -855,7 +1001,7 @@ namespace Gladiator.Character
 
                 // Beard (hidden inside the closed helm)
                 int beard = (helmet != null && helmet.Model == 2) || OwnHair ? 0 : A.Beard;
-                if (AuthoredHead && (beard == 1 || beard == 2))
+                if (AuthoredHead && (beard == 1 || beard == 2 || (OwnHead && beard == 3)))
                 {
                     // a layer of the face: thin at its edge (a band of stubble, the skin showing through), thicker inside and
                     // thickest on the chin and under the jaw, so it has a body and a soft rim instead of a flat cut-out
@@ -869,9 +1015,11 @@ namespace Gladiator.Character
                     {
                         float inside = AtMouth(p) ? 0.75f : Mathf.Clamp01(-BeardCut(p, goatee) / (0.014f * HS));
                         float chin = Mathf.Clamp01((lips - 0.012f * HS - p.y) / (0.03f * HS));
+                        if (beard == 3) chin = -0.5f;   // (its locks hang over the chin)
                         return (0.0012f + inside * inside * (3f - 2f * inside) * (0.0065f + 0.006f * chin)) * HS;
                     }
                     AuthoredBody.Shell(B, BeardHair, Stubble, 0f, p => BeardCut(p, goatee), OwnHead ? (System.Func<Vector3, float>)null : Rim, (OwnHead ? 0.0045f : 0.009f) * HS, p => 0f, 0f, 15f, 0, true, Thick);   // (uv 15: a strand ~1 mm)
+                    if (beard == 3) LongBeard();
                     beard = 0;
                 }
                 switch (beard)

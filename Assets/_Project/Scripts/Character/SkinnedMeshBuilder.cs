@@ -102,11 +102,14 @@ namespace Gladiator.Character
         /// <summary>While set, shapes still compute (their rings feed the clothes) but add no triangles.</summary>
         public bool Mute;
         readonly HashSet<int> rawGroups = new HashSet<int>();
+        readonly Dictionary<int, Vector3> rawNormal = new Dictionary<int, Vector3>();
 
         /// <summary>Adds a ready mesh (an authored part): its own weights, up to four bones, one normal group.</summary>
         /// <paramref name="shade"/>: how shut-in each point is, painted by whoever made it (null: open).
-        public void AddRaw(Vector3[] p, Vector2[] uv, BoneWeight[] w, int[] triangles, int sub, float[] shade = null)
+        /// <paramref name="normals"/>: which way each point faces, kept where its own triangles do not tell (slivers along a cut).
+        public void AddRaw(Vector3[] p, Vector2[] uv, BoneWeight[] w, int[] triangles, int sub, float[] shade = null, Vector3[] normals = null)
         {
+            if (normals != null) for (int i = 0; i < p.Length; i++) if (normals[i] != Vector3.zero) rawNormal[verts.Count + i] = normals[i];
             if (shade != null) for (int i = 0; i < p.Length; i++) rawShade[verts.Count + i] = shade[i];
             int b0 = verts.Count, group = nextGroup++;
             rawGroups.Add(group);   // its shading is painted in its texture: no occlusion on top
@@ -116,10 +119,10 @@ namespace Gladiator.Character
         }
 
         /// <summary>As AddRaw, with a second set of triangles in another material (a tunic and its border).</summary>
-        public void AddRaw2(Vector3[] p, Vector2[] uv, BoneWeight[] w, int[] triangles, int sub, int[] triangles2, int sub2, float[] shade = null)
+        public void AddRaw2(Vector3[] p, Vector2[] uv, BoneWeight[] w, int[] triangles, int sub, int[] triangles2, int sub2, float[] shade = null, Vector3[] normals = null)
         {
             int b0 = verts.Count;
-            AddRaw(p, uv, w, triangles, sub, shade);
+            AddRaw(p, uv, w, triangles, sub, shade, normals);
             foreach (int t in triangles2) tris[sub2].Add(b0 + t);
         }
 
@@ -298,7 +301,8 @@ namespace Gladiator.Character
             for (int i = 0; i < n; i++)
             {
                 Vector3 nn = sum[keys[i]];
-                nn = nn.sqrMagnitude > 1e-12f ? nn.normalized : Vector3.up;
+                nn = nn.sqrMagnitude > 1e-20f ? nn / nn.magnitude : Vector3.up;   // (not .normalized: it gives nothing under 1e-5, and small triangles came out black)
+                if (rawNormal.TryGetValue(i, out Vector3 own) && Vector3.Dot(own, nn) < 0.25f) nn = own;
                 normals[i] = nn;
                 colors[i] = Color.Lerp(ground, sky, nn.y * 0.5f + 0.5f);
                 if (Occlusion != null && !rawGroups.Contains(groups[i])) colors[i].a = Mathf.Clamp01(Occlusion(verts[i]));
