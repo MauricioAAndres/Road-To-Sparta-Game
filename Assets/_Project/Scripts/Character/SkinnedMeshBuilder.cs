@@ -21,13 +21,15 @@ namespace Gladiator.Character
     /// </summary>
     public class SkinnedMeshBuilder
     {
-        public const int SubCount = 12;
+        public const int SubCount = 19;
 
         readonly List<Vector3> verts = new List<Vector3>();
+        public int VertexCount => verts.Count;
         readonly List<Vector2> uvs = new List<Vector2>();
         readonly List<BoneWeight> weights = new List<BoneWeight>();
         readonly List<int> groups = new List<int>();
         readonly List<int>[] tris = new List<int>[SubCount];
+        readonly Dictionary<int, float> rawShade = new Dictionary<int, float>();
         int nextGroup;
 
         public SkinnedMeshBuilder()
@@ -48,6 +50,8 @@ namespace Gladiator.Character
             public float Dip;
             /// <summary>How far the ring's sides drop (cloth lying over the round of a shoulder): most at the sides.</summary>
             public float SideDrop;
+            /// <summary>How far the back of the ring drops (cloth lying on the upper back behind the neck): most at the back.</summary>
+            public float BackDip;
             /// <summary>One side of the ring (AltSide: +1 = +U, -1 = -U) moves to another ellipse (AltC/AltRU/AltRV*),
             /// fully past the side's middle, none on the other side: a cloth cut on a diagonal (an exomis).</summary>
             public float AltK, AltSide;
@@ -56,7 +60,7 @@ namespace Gladiator.Character
             public BW W;
             public Ring(Vector3 c, Vector3 u, Vector3 v, float ru, float rvPos, float rvNeg, BW w)
             {
-                C = c; U = u; V = v; RU = ru; RVPos = rvPos; RVNeg = rvNeg; W = w; Dip = 0f; SideDrop = 0f;
+                C = c; U = u; V = v; RU = ru; RVPos = rvPos; RVNeg = rvNeg; W = w; Dip = 0f; SideDrop = 0f; BackDip = 0f;
                 AltK = 0f; AltSide = 1f; AltC = c; AltRU = ru; AltRVPos = rvPos; AltRVNeg = rvNeg;
             }
 
@@ -80,6 +84,7 @@ namespace Gladiator.Character
                 float c = Mathf.Cos(a), s = Mathf.Sin(a);
                 var p = C + U * (c * RU) + V * (s * (s >= 0f ? RVPos : RVNeg));
                 if (Dip != 0f && s > 0f) p.y -= Dip * s;
+                if (BackDip != 0f && s < 0f) p.y += BackDip * s;
                 if (SideDrop != 0f) p.y -= SideDrop * c * c;
                 if (AltK > 0f)
                 {
@@ -91,8 +96,36 @@ namespace Gladiator.Character
             }
         }
 
+        /// <summary>Optional: every vertex's weights from its position and the weights it was built with. Applied to
+        /// everything (skin, clothes, armour), so pieces lying on each other at a point move alike there.</summary>
+        public System.Func<Vector3, BW, BW> WeightRemap;
+        /// <summary>While set, shapes still compute (their rings feed the clothes) but add no triangles.</summary>
+        public bool Mute;
+        readonly HashSet<int> rawGroups = new HashSet<int>();
+
+        /// <summary>Adds a ready mesh (an authored part): its own weights, up to four bones, one normal group.</summary>
+        /// <paramref name="shade"/>: how shut-in each point is, painted by whoever made it (null: open).
+        public void AddRaw(Vector3[] p, Vector2[] uv, BoneWeight[] w, int[] triangles, int sub, float[] shade = null)
+        {
+            if (shade != null) for (int i = 0; i < p.Length; i++) rawShade[verts.Count + i] = shade[i];
+            int b0 = verts.Count, group = nextGroup++;
+            rawGroups.Add(group);   // its shading is painted in its texture: no occlusion on top
+            verts.AddRange(p); uvs.AddRange(uv); weights.AddRange(w);
+            for (int i = 0; i < p.Length; i++) groups.Add(group);
+            foreach (int t in triangles) tris[sub].Add(b0 + t);
+        }
+
+        /// <summary>As AddRaw, with a second set of triangles in another material (a tunic and its border).</summary>
+        public void AddRaw2(Vector3[] p, Vector2[] uv, BoneWeight[] w, int[] triangles, int sub, int[] triangles2, int sub2, float[] shade = null)
+        {
+            int b0 = verts.Count;
+            AddRaw(p, uv, w, triangles, sub, shade);
+            foreach (int t in triangles2) tris[sub2].Add(b0 + t);
+        }
+
         int Add(Vector3 p, Vector2 uv, BW w, int group)
         {
+            if (WeightRemap != null) w = WeightRemap(p, w);
             verts.Add(p);
             uvs.Add(uv);
             groups.Add(group);
@@ -106,6 +139,7 @@ namespace Gladiator.Character
         void TriFacing(int sub, int a, int b, int c, Vector3 outward)
         {
             Vector3 n = Vector3.Cross(verts[b] - verts[a], verts[c] - verts[a]);
+            if (Mute) return;
             if (Vector3.Dot(n, outward) < 0f) { int t = b; b = c; c = t; }
             tris[sub].Add(a); tris[sub].Add(b); tris[sub].Add(c);
         }
@@ -162,13 +196,14 @@ namespace Gladiator.Character
 
         /// <summary>Parametric patch: point(u, v) for u in [0..cols], v in [0..rows]; front faces point away from <paramref name="inside"/>.</summary>
         public void Grid(int cols, int rows, System.Func<int, int, Vector3> point, System.Func<int, int, BW> weight,
-                         Vector3 inside, int sub)
+                         Vector3 inside, int sub, float vSpan = 1f)
         {
             int group = nextGroup++;
             int start = verts.Count;
+            // vSpan: how far v runs from the first row to the last (a border band: one row of its pattern)
             for (int r = 0; r <= rows; r++)
                 for (int c = 0; c <= cols; c++)
-                    Add(point(c, r), new Vector2(c / (float)cols, r / (float)rows), weight(c, r), group);
+                    Add(point(c, r), new Vector2(c / (float)cols, r / (float)rows * vSpan), weight(c, r), group);
             int stride = cols + 1;
             for (int r = 0; r < rows; r++)
                 for (int c = 0; c < cols; c++)
@@ -266,7 +301,8 @@ namespace Gladiator.Character
                 nn = nn.sqrMagnitude > 1e-12f ? nn.normalized : Vector3.up;
                 normals[i] = nn;
                 colors[i] = Color.Lerp(ground, sky, nn.y * 0.5f + 0.5f);
-                if (Occlusion != null) colors[i].a = Mathf.Clamp01(Occlusion(verts[i]));
+                if (Occlusion != null && !rawGroups.Contains(groups[i])) colors[i].a = Mathf.Clamp01(Occlusion(verts[i]));
+                if (rawShade.TryGetValue(i, out float sd)) colors[i].a = sd;
             }
 
             var m = new Mesh { name = name };

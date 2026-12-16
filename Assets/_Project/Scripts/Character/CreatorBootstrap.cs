@@ -146,6 +146,7 @@ namespace Gladiator.Character
         }
 
         public bool UsingClips => poser != null && poser.UsingClips;
+        public HumanoidPoser Poser => poser;
         public string ActionPlaying => poser != null ? poser.ActionPlaying : null;
 
         /// <summary>Locomotion previews set a velocity; combat previews put a gladius in the hand and play the clip.</summary>
@@ -231,9 +232,9 @@ namespace Gladiator.Character
         {
             // Frame the whole body, or the head on the CABEZA tab. The character sits right of centre (menu on the left).
             var m = Rig.Metrics;
-            bool head = focusTab == 1;
+            bool head = focusTab == 1 || focusTab == 2;   // (and closer on the CARA tab)
             Vector3 focus = head ? new Vector3(0, PlinthTop + m.ChinY + m.HeadH * 0.25f, 0) : new Vector3(0, PlinthTop + m.H * 0.53f, 0);
-            float dist = head ? 1.55f : 1.5f + m.H * 1.2f;
+            float dist = focusTab == 2 ? 1.0f : head ? 1.55f : 1.5f + m.H * 1.2f;
             float k = camSnapped ? 1f - Mathf.Exp(-6f * Time.unscaledDeltaTime) : 1f;
             camSnapped = true;
             camTarget = Vector3.Lerp(camTarget, focus, k);

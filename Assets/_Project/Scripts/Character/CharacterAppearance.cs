@@ -33,6 +33,18 @@ namespace Gladiator.Character
         public float Jaw = 0.5f;
         public float Nose = 0.5f;
         public float Neck = 0.5f;
+        // ---- Face (the head editor: the authored head's morphs; the old head uses Jaw and Nose only). Not drawn by
+        // Random either (the shared rng's sequence stays as it was)
+        public float FaceWidth = 0.5f;
+        public float FaceShape = 0.5f;
+        public float Cheeks = 0.5f;
+        public float Cheekbones = 0.5f;
+        public float Chin = 0.5f;
+        public float NoseWidth = 0.5f;
+        public float Lips = 0.5f;
+        public float Ears = 0.5f;
+        /// <summary>Neck length: longer lowers the shoulders (the total height stays). Not drawn by Random (the shared rng).</summary>
+        public float NeckLength = 0.5f;
         public int HairStyle = 1;
         public int Beard = 0;
         public int HairColor = 0;
@@ -195,7 +207,21 @@ namespace Gladiator.Character
                 try { var a = JsonUtility.FromJson<CharacterAppearance>(json); a.MigrateClothes(); return a; }
                 catch (Exception) { /* corrupt prefs: fall through to the default */ }
             }
-            return new CharacterAppearance();
+            return Default();
+        }
+
+        /// <summary>The hero a new game starts with: a red tunic with its Greek key, black shorts under it, laced caligae,
+        /// short black hair and a short beard. (new CharacterAppearance() stays as it was: the city's people start from it.)</summary>
+        public static CharacterAppearance Default()
+        {
+            var a = new CharacterAppearance();
+            a.Height = 1f; a.Muscle = 0.84f; a.Fat = 0.49f; a.Shoulders = 0.48f; a.LegLength = 0.45f; a.ArmLength = 0.56f; a.HeadSize = 1f;   // (1,98 m, strong, a heroic head)
+            a.ClothesVersion = 1;
+            a.Shirt = 1; a.ClothColor = 1;
+            a.Pants = 1; a.PantsColor = 4;
+            a.Shoes = 1;
+            a.HairStyle = 1; a.HairColor = 1; a.Beard = 2;
+            return a;
         }
     }
 }

@@ -58,6 +58,25 @@ namespace Gladiator.Character
             Describe("DEFAULT");
             Log($"CLIPS usingMotionBricks={boot.UsingClips} clips={MotionLibrary.Load().Count}");
             yield return Shot("c01_default");
+            // the new game's default hero (CharacterAppearance.Default), from the front, 3/4, the back and the side
+            {
+                var lk = boot.Look; var keep0 = lk.Clone();
+                JsonUtility.FromJsonOverwrite(JsonUtility.ToJson(CharacterAppearance.Default()), lk);
+                boot.Rebuild(); boot.Yaw = 0f; yield return Wait(0.6f); yield return Shot("c00_ref");
+                boot.Yaw = 30f; yield return Wait(0.4f); yield return Shot("c00_ref30");
+                boot.Yaw = 180f; yield return Wait(1.6f); yield return Shot("c00_ref180");
+                boot.Yaw = 80f; yield return Wait(0.4f); yield return Shot("c00_ref80");
+                foreach (int y in new[] { 90, -90 }) { boot.Yaw = y; yield return Wait(1.6f); yield return Shot("c00_lado" + y); }
+                // and bare-chested: the shoulders, the arms hanging
+                lk.Shirt = 0; boot.Rebuild();
+                foreach (int y in new[] { 0, 35, 80, 180 }) { boot.Yaw = y; yield return Wait(0.6f); yield return Shot("c00_torso" + y); }
+                lk.Shirt = CharacterAppearance.Default().Shirt; boot.Rebuild();
+                boot.Menu.SetTab(2); boot.Yaw = 0f; yield return Wait(0.6f); yield return Shot("c00_cara");
+                if (AuthoredBody.Head != null) Log($"MARKS mouth={AuthoredBody.Mark("Mouth"):F3} eye={AuthoredBody.Mark("LeftEye"):F3} brow={AuthoredBody.Mark("LeftBrow"):F3} center={AuthoredBody.Head.Center:F3} H={AuthoredBody.Head.H:F3}");
+                boot.Yaw = 35f; yield return Wait(0.4f); yield return Shot("c00_cara35");
+                boot.Menu.SetTab(0);
+                JsonUtility.FromJsonOverwrite(JsonUtility.ToJson(keep0), lk); boot.Rebuild(); boot.Yaw = 0f;
+            }
 
             // Drive the real menu: next tab, move rows, step values.
             var menu = boot.Menu;
@@ -94,6 +113,49 @@ namespace Gladiator.Character
             yield return Wait(1.2f);
             Describe("HEAD_HAIR");
             yield return Shot("c07_head");
+            // Head and body the same skin, every tone (the body's painted texture and the head's are tinted alike).
+            {
+                int tone0 = look.SkinTone, shirtT = look.Shirt;
+                look.Shirt = 4;
+                for (int k = 0; k < CharacterAppearance.SkinTones.Length; k += 2)
+                {
+                    look.SkinTone = k; boot.Rebuild();
+                    yield return Wait(0.3f);
+                    yield return Shot("c07_piel" + k);
+                }
+                look.SkinTone = tone0; look.Shirt = shirtT; boot.Rebuild();
+            }
+            // The face on its own (the CARA tab, its camera): bald and shaven from the front and the side, then each of the
+            // head editor's sliders at its ends, then hair and beard over a changed face.
+            {
+                var keep = look.Clone();
+                menu.SetTab(2);
+                look.HairStyle = 0; look.Beard = 0; look.Helmet = false;
+                void Mid(CharacterAppearance l) { l.FaceWidth = l.FaceShape = l.Cheeks = l.Cheekbones = l.Jaw = l.Chin = l.Nose = l.NoseWidth = l.Lips = l.Ears = 0.5f; }
+                var shots = new (string name, float yaw, System.Action<CharacterAppearance> set)[]
+                {
+                    ("frente", 0f, l => { }), ("lado", 80f, l => { }),
+                    ("ancho0", 0f, l => l.FaceWidth = 0f), ("ancho1", 0f, l => l.FaceWidth = 1f),
+                    ("forma0", 0f, l => l.FaceShape = 0f), ("forma1", 0f, l => l.FaceShape = 1f),
+                    ("mejillas0", 20f, l => l.Cheeks = 0f), ("mejillas1", 20f, l => l.Cheeks = 1f),
+                    ("pomulos1", 20f, l => l.Cheekbones = 1f), ("mandibula0", 20f, l => l.Jaw = 0f), ("mandibula1", 20f, l => l.Jaw = 1f),
+                    ("menton0", 70f, l => l.Chin = 0f), ("menton1", 70f, l => l.Chin = 1f),
+                    ("nariz0", 30f, l => l.Nose = 0f), ("nariz1", 30f, l => l.Nose = 1f), ("narizancha", 0f, l => l.NoseWidth = 1f),
+                    ("labios1", 20f, l => l.Lips = 1f), ("orejas1", 20f, l => l.Ears = 1f),
+                    ("pelo", 30f, l => { l.FaceWidth = 1f; l.Cheeks = 1f; l.HairStyle = 1; l.Beard = 2; }),
+                    ("melena", 150f, l => { l.FaceShape = 0f; l.HairStyle = 5; l.Beard = 3; }),
+                };
+                foreach (var s in shots)
+                {
+                    Mid(look); look.HairStyle = 0; look.Beard = 0;
+                    s.set(look);
+                    boot.Rebuild(); boot.Yaw = s.yaw;
+                    yield return Wait(0.6f);
+                    yield return Shot("c07_cara_" + s.name);
+                }
+                JsonUtility.FromJsonOverwrite(JsonUtility.ToJson(keep), look); boot.Rebuild();
+                menu.SetTab(1);
+            }
             // The tunic's neckline from the front and from above, short and long tunic.
             int shirt0 = look.Shirt, beard0 = look.Beard; look.Beard = 0;
             foreach (int sh in new[] { 1, 2, 3, 4, 5 })
@@ -109,6 +171,179 @@ namespace Gladiator.Character
                 look.Shirt = sh; boot.Rebuild(); boot.Yaw = 0f;
                 yield return Wait(1.0f);
                 yield return Shot("c07_cuerpo" + sh);
+            }
+            // The arms and hands at rest, short tunic over the loincloth (nothing hiding the hands), front and side.
+            {
+                int pants0 = look.Pants;
+                look.Shirt = 1; look.Pants = 0; boot.Rebuild();
+                foreach (float yaw in new[] { 0f, 90f })
+                {
+                    boot.Yaw = yaw;
+                    yield return Wait(1.0f);
+                    yield return Shot("c07_manos" + (int)yaw);
+                }
+                look.Pants = pants0;
+            }
+            // Phase 1 of the tunic's silhouette: a slim test body (low weight, medium muscle, natural shoulders),
+            // the tunic as it was and as it is now, front/side/back and walking, running, a light attack.
+            {
+                float fat0 = look.Fat, mus0 = look.Muscle, shw0 = look.Shoulders, shh0b = look.ShoulderHeight; int pants0 = look.Pants;
+                look.Fat = 0.1f; look.Muscle = 0.5f; look.Shoulders = 0.45f; look.ShoulderHeight = 0.3f; look.Shirt = 1; look.Pants = 0;
+                // "antes" / "nuevo": the thighs under the skirt in skin / in the skirt's cloth
+                // the still views of both first: some clips (a roll) leave the preview off its spot afterwards
+                foreach (bool ss in new[] { false, true })
+                {
+                    HumanoidBuilder.ThighUnderSkirt = ss;
+                    string tag = ss ? "nuevo" : "antes";
+                    boot.Rebuild();
+                    foreach (float yaw in new[] { 0f, 90f, 180f })
+                    {
+                        boot.Yaw = yaw;
+                        yield return Wait(1.0f);
+                        yield return Shot("f1_" + tag + "_" + (int)yaw);
+                    }
+                }
+                foreach (bool ss in new[] { false, true })
+                {
+                    HumanoidBuilder.ThighUnderSkirt = ss;
+                    string tag = ss ? "nuevo" : "antes";
+                    boot.Rebuild();
+                    foreach (int i in new[] { 1, 2, 6, 7, 13, 16, 20, 11, 5 })
+                    {
+                        boot.SetPreviewAnim(i); boot.Yaw = 70f;
+                        yield return Wait(1.2f);
+                        yield return Shot("f1_" + tag + "_anim" + i);
+                    }
+                    boot.SetPreviewAnim(0);
+                }
+                // every attack clip held at the end of its wind-up, mid-strike and the end of the strike (choosing combo blows)
+                if (System.Environment.GetCommandLineArgs().Length > 0)
+                {
+                    boot.SetPreviewAnim(6);
+                    boot.Yaw = 40f;
+                    foreach (var name in new[] { "sword_light", "attack_light", "sword_heavy", "attack_heavy", "h2_light", "h2_heavy", "dual_left", "dual_heavy", "spear_light", "spear_heavy", "spear2_light", "spear2_heavy", "trident2_light", "trident2_heavy", "trident_heavy" })
+                    {
+                        var c = MotionLibrary.Get(name);
+                        if (c == null) { Log("CLIP missing " + name); continue; }
+                        float m0 = c.Marker(0, 0.33f), m1 = c.Marker(1, 0.55f);
+                        Log($"CLIP {name} dur={c.Duration:F2} m0={m0:F2} m1={m1:F2}");
+                        boot.Poser.PreviewAction = name;
+                        int k = 0;
+                        foreach (float ft in new[] { m0, (m0 + m1) * 0.5f, m1 })
+                        {
+                            boot.Poser.PreviewFreeze = ft;
+                            yield return Wait(k == 0 ? 0.7f : 0.3f);
+                            yield return Shot("clip_" + name + "_" + k++);
+                        }
+                    }
+                    boot.Poser.PreviewFreeze = null;
+                    boot.SetPreviewAnim(0);
+                }
+                // the player's own look ("Espartaco": head well forward, shoulders rolled forward), the neck in profile
+                {
+                    var keep = JsonUtility.ToJson(look);
+                    JsonUtility.FromJsonOverwrite("{\"Posture\":0.556,\"ShoulderBack\":0.2,\"ShoulderHeight\":0.3,\"Muscle\":0.5,\"Fat\":0.25,\"Shoulders\":0.5,\"Beard\":2,\"HairColor\":1,\"SkinTone\":2,\"Shirt\":1,\"Pants\":1,\"Shoes\":1,\"ClothColor\":1,\"Height\":0.5,\"Femininity\":0,\"HairStyle\":1,\"Neck\":0.5,\"NeckLength\":0.5}", look);
+                    boot.Rebuild();
+                    foreach (float yaw in new[] { 90f, 270f, 180f, 0f })
+                    {
+                        boot.Yaw = yaw;
+                        yield return Wait(1.0f);
+                        yield return Shot("f5_jugador_" + (int)yaw);
+                    }
+                    // the same man leaner and stronger (GRASA 0, MUSCULO 0.85, HOMBROS 0.8), from the front
+                    {
+                        float f0 = look.Fat, m0 = look.Muscle, s0 = look.Shoulders;
+                        look.Fat = 0f; look.Muscle = 0.85f; look.Shoulders = 0.8f; boot.Rebuild(); boot.Yaw = 0f;
+                        yield return Wait(1.0f);
+                        yield return Shot("f8_guerrero_magro");
+                        look.Fat = f0; look.Muscle = m0; look.Shoulders = s0; boot.Rebuild();
+                    }
+                    // the sleeveless tunic close up (the shoulders showed skin through it), and the legs at MUSCULO 0 / 1
+                    {
+                        int sh0 = look.Shirt; float m0 = look.Muscle;
+                        look.Shirt = 4; boot.Rebuild();
+                        foreach (float yaw in new[] { 0f, 35f, 145f, 180f })
+                        {
+                            boot.Yaw = yaw; yield return Wait(0.8f);
+                            yield return Shot("f9_musculosa_" + (int)yaw);
+                        }
+                        boot.Yaw = 0f;
+                        foreach (float m in new[] { 0f, 1f })
+                        {
+                            look.Muscle = m; boot.Rebuild(); yield return Wait(0.8f);
+                            Log($"LEGS muscle {m}: thigh {boot.Rig.Metrics.ThighR:0.000} calf {boot.Rig.Metrics.CalfR:0.000}");
+                            yield return Shot("f9_piernas_" + (int)m);
+                        }
+                        look.Shirt = sh0; look.Muscle = m0; boot.Rebuild();
+                    }
+                    HumanoidBuilder.DebugTunicParts = true; boot.Rebuild();
+                    foreach (float yaw in new[] { 90f, 270f })
+                    {
+                        boot.Yaw = yaw;
+                        yield return Wait(1.0f);
+                        yield return Shot("f5_partes_" + (int)yaw);
+                    }
+                    HumanoidBuilder.DebugTunicParts = false;
+                    // standing at ease (StandTall) or in the clip's ready stance, in profile and from the front
+                    boot.Rebuild();   // (the coloured pieces above are off now)
+                    foreach (bool st in new[] { false, true })
+                    {
+                        HumanoidPoser.StandTall = st;
+                        foreach (float yaw in new[] { 90f, 0f })
+                        {
+                            boot.Yaw = yaw;
+                            yield return Wait(1.0f);
+                            Log($"POSE standTall={st} knee {boot.Poser.KneeBend:0} deg lean {boot.Poser.Lean:0} deg");
+                            yield return Shot("f7_pose_" + (st ? "nuevo_" : "antes_") + (int)yaw);
+                        }
+                    }
+                    HumanoidBuilder.CrewNeck = true;
+                    // the neck sliders at their ends: thin / thick, short / long
+                    menu.SetTab(1);
+                    boot.Yaw = 90f;
+                    foreach (var (tag, thick, len) in new[] { ("fino", 0f, 0.5f), ("grueso", 1f, 0.5f), ("corto", 0.5f, 0f), ("largo", 0.5f, 1f) })
+                    {
+                        look.Neck = thick; look.NeckLength = len; boot.Rebuild();
+                        yield return Wait(0.8f);
+                        Log($"NECK {tag}: radius {boot.Rig.Metrics.NeckR:0.000} neck1 {boot.Rig.Metrics.Neck1Y:0.000} height {look.HeightMeters:0.00}");
+                        yield return Shot("f6_cuello_" + tag);
+                    }
+                    menu.SetTab(0);
+                    JsonUtility.FromJsonOverwrite(keep, look);
+                    boot.Rebuild();
+                }
+                HumanoidBuilder.TunicV2 = true;
+                HumanoidBuilder.DebugTunicParts = true; boot.Rebuild();
+                foreach (float yaw in new[] { 0f, 90f, 180f, 30f })
+                {
+                    boot.Yaw = yaw;
+                    yield return Wait(1.0f);
+                    yield return Shot("f2_partes_" + (int)yaw);
+                }
+                HumanoidBuilder.DebugTunicParts = false;
+                // the bare body the tunic is built on, from behind and from the side
+                look.Shirt = 0; boot.Rebuild();
+                float sb0 = look.ShoulderBack;
+                foreach (bool ss in new[] { false, true })
+                {
+                    float sb = sb0;
+                    HumanoidBuilder.ShoulderSkin = ss; boot.Rebuild();
+                    foreach (float yaw in new[] { 180f, 90f })
+                    {
+                        boot.Yaw = yaw;
+                        yield return Wait(1.0f);
+                        yield return Shot("f2_cuerpo_" + (int)yaw + (ss ? "_nuevo" : "_antes"));
+                    }
+                    // where the arm's root is in the chest's space, posed vs built
+                    var rg = boot.Rig; var ch = rg.Bones[SomaSkeleton.Chest];
+                    Vector3 posed = ch.InverseTransformPoint(rg.Bones[SomaSkeleton.LeftArm].position);
+                    Vector3 bind = rg.Metrics.Joints[SomaSkeleton.LeftArm] - rg.Metrics.Joints[SomaSkeleton.Chest];
+                    Log($"ARMROOT sb={sb:0.00} posed={posed.x:0.000},{posed.y:0.000},{posed.z:0.000} bind={bind.x:0.000},{bind.y:0.000},{bind.z:0.000}");
+                }
+                look.ShoulderBack = sb0; HumanoidBuilder.ShoulderSkin = true;
+                look.Shirt = 1;
+                look.Fat = fat0; look.Muscle = mus0; look.Shoulders = shw0; look.ShoulderHeight = shh0b; look.Pants = pants0;
+                boot.Rebuild();
             }
             look.Shirt = 2; boot.Rebuild();
             foreach (float yaw in new[] { 90f, 180f, 270f })
@@ -153,14 +388,14 @@ namespace Gladiator.Character
             }
 
             // Clothes: the three shirts, three pants and both sandals in a few combinations.
-            menu.SetTab(2);
+            menu.SetTab(3);
             boot.PreviewArmor = null;
             look.HairStyle = 1; look.Beard = 2;
-            int[,] combos = { { 1, 0, 0 }, { 2, 1, 1 }, { 3, 2, 0 }, { 0, 2, 1 }, { 4, 3, 1 }, { 4, 4, 0 } };
+            int[,] combos = { { 1, 0, 0 }, { 2, 1, 1 }, { 3, 2, 0 }, { 0, 2, 1 }, { 1, 3, 1 }, { 3, 4, 0 }, { 2, 3, 0 }, { 5, 4, 1 } };
             for (int k = 0; k < combos.GetLength(0); k++)
             {
                 look.Shirt = combos[k, 0]; look.Pants = combos[k, 1]; look.Shoes = combos[k, 2];
-                look.ClothColor = 1 + k; look.PantsColor = 4 + k % 3;
+                look.ClothColor = 1 + k % 7; look.PantsColor = 4 + k % 3;
                 boot.Rebuild();
                 boot.Yaw = 25f + k * 30f;
                 yield return Wait(0.4f);
@@ -279,7 +514,7 @@ namespace Gladiator.Character
             boot.SetPreviewAnim(0);
 
             // Typing a name of your own.
-            menu.SetTab(2);
+            menu.SetTab(3);
             menu.SelectRow(0);
             menu.BeginNameEdit();
             menu.ClearName();
@@ -290,7 +525,7 @@ namespace Gladiator.Character
             Log($"NAME typed='{boot.Look.Name}' editing={menu.EditingName}");
 
             // The gladiator that goes on to the ludus.
-            menu.SetTab(2);
+            menu.SetTab(3);
             var final = new CharacterAppearance
             {
                 Name = "Flamma", Femininity = 0.05f, Height = 0.75f, Muscle = 0.9f, Fat = 0.15f, Shoulders = 0.75f,

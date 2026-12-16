@@ -219,6 +219,12 @@ namespace Gladiator.Combat
         public const float PowerChargeTime = 2f;
         int lightChain;
         float lastLightTime = -10f;
+        /// <summary>Sword and spear: light blows chained (each within 1.2 s of the last) go through three different
+        /// blows, 0, 1, 2, then back to 0. The third lands harder and steps in further. Other weapons: always 0.</summary>
+        public int ComboStep { get; private set; }
+        /// <summary>The weapon in hand has the three-blow combo (a sword or a spear, not two weapons, not the trident).</summary>
+        public bool ComboWeapon => !DualWielding && CurrentWeapon != null && (ActiveStats.Shape == WeaponShape.Sword || ActiveStats.Shape == WeaponShape.Spear);
+        public const float ComboFinisherDamage = 1.4f, ComboSecondDamage = 1.1f;
         bool throwing, threwThisSwing;
         public static event Action<Fighter, Weapon> AnyWeaponThrown;
         /// <summary>Movement multiplier from what is carried (two-handers, heavy shields).</summary>
@@ -1353,7 +1359,7 @@ namespace Gladiator.Combat
                 if (AirAttack == AirAttackKind.DiveKick) { verticalVelocity = -DiveKickDrop; AnyMove?.Invoke(this, "dive"); return; }
                 // Small lunge; the kick steps in as far as it needs to reach the target (see StartAttack). The thrust over
                 // the shield keeps the place in the line: only a short lean.
-                knockback += transform.forward * (ShieldThrust ? 0.8f : attackType == AttackType.Light ? 2.5f : attackType == AttackType.Kick ? kickLunge : 4f);
+                knockback += transform.forward * (ShieldThrust ? 0.8f : attackType == AttackType.Light ? (ComboStep == 2 ? 3.6f : 2.5f) : attackType == AttackType.Kick ? kickLunge : 4f);
             }
         }
 
@@ -1501,6 +1507,8 @@ namespace Gladiator.Combat
                     timing.Windup = 1.5f; // Windup lasts until the feet touch the ground
                     break;
             }
+            ComboStep = type == AttackType.Light && air == AirAttackKind.None && !throwing && ComboWeapon && lightChain > 1 ? (lightChain - 1) % 3 : 0;
+            if (ComboStep == 2) { timing.Windup *= 1.2f; timing.Recovery *= 1.3f; }   // the finisher: a bigger wind-up, a longer recovery
             if (ShieldThrust)
             {
                 // a short drawn-back and a straight jab: quicker than a swing, no combo
@@ -1508,6 +1516,7 @@ namespace Gladiator.Combat
                 timing = new Timing { Windup = 0.2f / sp, Active = 0.12f / sp, Recovery = 0.26f / sp };
                 PowerStrike = false;
                 lightChain = 0;
+                ComboStep = 0;
             }
             timing.Recovery *= 1f + 0.35f * ArmorLoad;
             SetState(FighterState.Windup, timing.Windup);
@@ -1640,6 +1649,7 @@ namespace Gladiator.Combat
                 if (ShieldThrust) dmg *= 1.15f; // the weight of the body behind it, aimed over the rim at neck and face
                 if (AttackHand == 2 && OffWeapon != null) dmg += OffWeapon.Stats.LightDamage * 0.6f; // both weapons
                 if (PowerStrike) dmg *= PowerCharged ? 1.5f : 1.2f;
+                if (attackType == AttackType.Light) dmg *= ComboStep == 2 ? ComboFinisherDamage : ComboStep == 1 ? ComboSecondDamage : 1f;
                 if (AirAttack == AirAttackKind.DiveKick) dmg *= DiveKickDamageMul;
                 else if (AirAttack == AirAttackKind.Slam) dmg *= SlamDamageMul;
                 dmg *= DamageMultiplier;

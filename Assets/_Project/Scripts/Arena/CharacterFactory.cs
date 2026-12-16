@@ -61,6 +61,7 @@ namespace Gladiator.Arena
             HumanoidRig rig = HumanoidBuilder.Build(body, look, AmbientSky, AmbientGround, armor ?? ArmorSet.Empty, f.HeroDetail);
             var poser = f.GetComponent<HumanoidPoser>();
             if (poser != null) poser.Init(rig);
+            if (rig.Metrics.Own && f.ArmPivot != null) f.ArmPivot.localPosition = rig.Metrics.Joints[SomaSkeleton.RightArm];   // (its shoulder is elsewhere)
             Cape.Sync(f.gameObject, look, rig);
             var rs = new System.Collections.Generic.List<Renderer> { rig.Renderer };
             if (f.FlashRenderers != null)

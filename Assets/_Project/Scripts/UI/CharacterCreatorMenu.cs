@@ -14,7 +14,7 @@ namespace Gladiator.UI
     /// </summary>
     public class CharacterCreatorMenu : MonoBehaviour
     {
-        public static readonly string[] TabNames = { "CUERPO", "CABEZA", "ESTILO" };
+        public static readonly string[] TabNames = { "CUERPO", "CABEZA", "CARA", "ESTILO" };
 
         public event Action Changed;
         public event Action<int> TabChanged;
@@ -50,10 +50,10 @@ namespace Gladiator.UI
             public Text Label, Value;
         }
 
-        readonly List<RowDef>[] tabs = new List<RowDef>[3];
+        readonly List<RowDef>[] tabs = new List<RowDef>[4];
         readonly List<RowUI> rowUI = new List<RowUI>();
-        readonly Text[] tabTexts = new Text[3];
-        readonly Image[] tabBgs = new Image[3];
+        readonly Text[] tabTexts = new Text[4];
+        readonly Image[] tabBgs = new Image[4];
         Text hintText, infoText, confirmText;
         RectTransform confirmPanel;
         float holdTime;
@@ -70,14 +70,14 @@ namespace Gladiator.UI
             var m = bg.gameObject.AddComponent<CharacterCreatorMenu>();
             m.Look = look;
             m.DefineRows();
-            PS2UI.Text(bg, "CREA TU GLADIADOR", 18, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(12, -9), new Vector2(270, 22), PS2UI.Gold);
+            PS2UI.Text(bg, "CREA TU ESPARTANO", 18, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(12, -9), new Vector2(270, 22), PS2UI.Gold);
 
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < TabNames.Length; i++)
             {
                 var t = PS2UI.Rect(bg, "Tab" + i, new Color(0, 0, 0, 0));
-                PS2UI.Anchored(t, new Vector2(0, 1), new Vector2(10 + i * 92, -36), new Vector2(88, 20));
+                PS2UI.Anchored(t, new Vector2(0, 1), new Vector2(8 + i * 69, -36), new Vector2(66, 20));
                 m.tabBgs[i] = t.GetComponent<Image>();
-                m.tabTexts[i] = PS2UI.Text(t, TabNames[i], 13, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(88, 20), Color.white);
+                m.tabTexts[i] = PS2UI.Text(t, TabNames[i], 12, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(66, 20), Color.white);
             }
 
             for (int i = 0; i < MaxRows; i++)
@@ -143,15 +143,29 @@ namespace Gladiator.UI
             tabs[1] = new List<RowDef>
             {
                 Slider("CABEZA", () => Look.HeadSize, v => Look.HeadSize = v),
-                Slider("MANDIBULA", () => Look.Jaw, v => Look.Jaw = v),
-                Slider("NARIZ", () => Look.Nose, v => Look.Nose = v),
-                Slider("CUELLO", () => Look.Neck, v => Look.Neck = v),
+                Slider("GROSOR CUELLO", () => Look.Neck, v => Look.Neck = v),
+                Slider("LARGO CUELLO", () => Look.NeckLength, v => Look.NeckLength = v),
                 Option("PEINADO", CharacterAppearance.HairStyles.Length, () => Look.HairStyle, i => Look.HairStyle = i, i => CharacterAppearance.HairStyles[i]),
                 Option("BARBA", CharacterAppearance.Beards.Length, () => Look.Beard, i => Look.Beard = i, i => CharacterAppearance.Beards[i]),
                 Option("COLOR PELO", CharacterAppearance.HairColors.Length, () => Look.HairColor, i => Look.HairColor = i,
                     i => CharacterAppearance.HairColorNames[i], i => CharacterAppearance.HairColors[i]),
             };
+            // the head editor (the face's shape; the authored head's MPFB morphs, each slider between its two ends)
+            string Ends(float v, string lo, string hi) => v < 0.4f ? lo + " " + Mathf.RoundToInt((0.5f - v) * 200f) + "%" : v > 0.6f ? hi + " " + Mathf.RoundToInt((v - 0.5f) * 200f) + "%" : "NORMAL";
             tabs[2] = new List<RowDef>
+            {
+                Slider("ANCHO", () => Look.FaceWidth, v => Look.FaceWidth = v, v => Ends(v, "ANGOSTA", "ANCHA")),
+                Slider("FORMA", () => Look.FaceShape, v => Look.FaceShape = v, v => Ends(v, "OVALADA", "CUADRADA")),
+                Slider("MEJILLAS", () => Look.Cheeks, v => Look.Cheeks = v, v => Ends(v, "FLACAS", "LLENAS")),
+                Slider("POMULOS", () => Look.Cheekbones, v => Look.Cheekbones = v, v => Ends(v, "SUAVES", "MARCADOS")),
+                Slider("MANDIBULA", () => Look.Jaw, v => Look.Jaw = v, v => Ends(v, "FINA", "ANCHA")),
+                Slider("MENTON", () => Look.Chin, v => Look.Chin = v, v => Ends(v, "HUIDIZO", "SALIENTE")),
+                Slider("NARIZ", () => Look.Nose, v => Look.Nose = v, v => Ends(v, "CHICA", "GRANDE")),
+                Slider("ANCHO NARIZ", () => Look.NoseWidth, v => Look.NoseWidth = v, v => Ends(v, "FINA", "ANCHA")),
+                Slider("LABIOS", () => Look.Lips, v => Look.Lips = v, v => Ends(v, "FINOS", "GRUESOS")),
+                Slider("OREJAS", () => Look.Ears, v => Look.Ears = v, v => Ends(v, "CHICAS", "GRANDES")),
+            };
+            tabs[3] = new List<RowDef>
             {
                 Option("NOMBRE", CharacterAppearance.Names.Length, () => Mathf.Max(0, Array.IndexOf(CharacterAppearance.Names, Look.Name)),
                     i => Look.Name = CharacterAppearance.Names[i],
@@ -196,7 +210,7 @@ namespace Gladiator.UI
             Refresh();
         }
 
-        bool OnNameRow => Tab == 2 && Row == 0;
+        bool OnNameRow => Tab == 3 && Row == 0;
 
         /// <summary>Starts typing the name (E / Enter on the NOMBRE row). Enter or Esc finishes.</summary>
         public void BeginNameEdit()
@@ -258,7 +272,7 @@ namespace Gladiator.UI
 
         public void Refresh()
         {
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < TabNames.Length; i++)
             {
                 bool on = i == Tab;
                 tabBgs[i].color = on ? new Color(0.45f, 0.3f, 0.12f, 0.95f) : new Color(0.12f, 0.09f, 0.06f, 0.8f);

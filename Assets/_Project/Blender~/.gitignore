@@ -1,0 +1,7 @@
+# Kept on disk only: earlier versions of the model, and what the scripts make again from the sources
+__pycache__/
+hero_v1/
+incoming/*
+!incoming/PLAYER1.glb
+out/*.png
+*.blend1

@@ -17,10 +17,25 @@ namespace Gladiator.PS2Style
         public static Texture2D Stone => Get("stone", 128, GenStone);
         public static Texture2D Cloth => Get("cloth", 64, GenCloth);
         public static Texture2D Skin => Get("skin", 64, GenSkin);
+        /// <summary>The skin texture's own colour (the skin tone tints it): the authored body's painted texture is near
+        /// white, so its material takes this too, to come out the same as the head.</summary>
+        public static readonly Color SkinBase = new Color(0.86f, 0.64f, 0.48f);
         public static Texture2D Metal => Get("metal", 64, GenMetal);
         public static Texture2D Wood => Get("wood", 64, GenWood);
         public static Texture2D Leather => Get("leather", 64, GenLeather);
         public static Texture2D White => Get("white", 8, (x, y, s) => Color.white);
+        /// <summary>Hair lying one way (along v): strands of a few shades side by side, each a little lighter and darker
+        /// along its length (the short beard).</summary>
+        public static Texture2D Strands => Get("strands", 64, GenStrands);
+        static float Hash(int i) { uint h = (uint)i * 2654435761u; h ^= h >> 15; h *= 2246822519u; h ^= h >> 13; return (h & 0xffff) / 65535f; }
+        static Color GenStrands(int x, int y, int s)
+        {
+            // each column a strand; it lightens and darkens along its length on its own phase
+            float b = 0.5f + 0.5f * Hash(x * 7 + 3);
+            float along = 0.5f + 0.5f * Mathf.Sin((y / (float)s * 2f + Hash(x * 13 + 1)) * Mathf.PI * 2f);
+            float v = Mathf.Lerp(0.66f, 1f, b * (0.75f + 0.25f * along));
+            return new Color(v, v, v);
+        }
         /// <summary>A Greek key for a tunic's border: light on the band's dark, two keys across, a line above and below.</summary>
         public static Texture2D Meander => Get("meander", 64, GenMeander);
         static readonly string[] Key =
@@ -35,6 +50,35 @@ namespace Gladiator.PS2Style
             ".######..######.",
             "................",
             "################",
+        };
+        /// <summary>The same for the player's own tunic, finer: one key joined to the next, its lines thin on a dark band.</summary>
+        public static Texture2D MeanderFine
+        {
+            get
+            {
+                if (cache.TryGetValue("meander_fine", out var t) && t != null) return t;
+                const int W = 128, H = 80;
+                t = new Texture2D(W, H, TextureFormat.RGBA32, true) { name = "PS2_meander_fine", filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Repeat, anisoLevel = 8 };
+                for (int y = 0; y < H; y++)
+                    for (int x = 0; x < W; x++)
+                        t.SetPixel(x, y, KeyFine[(H - 1 - y) * KeyFine.Length / H][x * 16 / W] == '#' ? Color.white : new Color(0.36f, 0.2f, 0.2f));
+                t.Apply(true, true);
+                cache["meander_fine"] = t;
+                return t;
+            }
+        }
+        static readonly string[] KeyFine =
+        {
+            "################",
+            "................",
+            "#######.#######.",
+            "#.....#.#.....#.",
+            "#.###.#.#.###.#.",
+            "#.#...#.#.#...#.",
+            "#.#####.#.#####.",
+            "#.......#.......",
+            "################",
+            "................",
         };
         static Color GenMeander(int x, int y, int s)
         {
@@ -149,7 +193,7 @@ namespace Gladiator.PS2Style
         static Color GenSkin(int x, int y, int s)
         {
             float n = Fbm(x / (float)s, y / (float)s, 4, 3, 5);
-            return new Color(0.86f, 0.64f, 0.48f) * (0.9f + 0.18f * n);
+            return SkinBase * (0.9f + 0.18f * n);
         }
 
         static Color GenMetal(int x, int y, int s)
