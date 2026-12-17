@@ -119,6 +119,15 @@ namespace Gladiator.UI
             texts[i].text = s + "\n<size=10>" + (i + 1) + "</size>";
         }
 
+        /// <summary>Where on the screen the wheel sits (0..1): the middle of the screen, or of a player's half (split screen).</summary>
+        public RectTransform Root => (RectTransform)root.transform;
+
+        public void CenterOn(Vector2 viewportPoint)
+        {
+            var rrt = (RectTransform)root.transform;
+            rrt.anchorMin = rrt.anchorMax = viewportPoint;
+        }
+
         public void Open()
         {
             IsOpen = true;

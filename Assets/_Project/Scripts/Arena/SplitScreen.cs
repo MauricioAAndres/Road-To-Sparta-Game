@@ -123,6 +123,10 @@ namespace Gladiator.Arena
         public static void SetFirstHud(GameHUD hud)
         {
             FirstHud = hud; // (its first line comes from ArenaManager.Begin)
+            // half the width each: the status line (the waves) to the top right, clear of the names; the second
+            // player sees the same one
+            hud.FitHalf();
+            if (SecondHud != null) { SecondHud.FitHalf(); hud.Mirror = SecondHud; }
             string title = Coop ? "OLEADAS  -  OLEADA 1" : "DUELO  -  ¡LUCHA!";
             if (SecondHud != null)
                 SecondHud.ShowMessage(GameInput.PadOfSeat != null ? title : "CONECTA UN MANDO PARA EL JUGADOR 2", 4f);
@@ -232,6 +236,12 @@ namespace Gladiator.Arena
                 bool kb = false, pad = false;
                 foreach (var pc in pcs) { kb |= pc.Seat == GameInput.Seat.KeyboardMouse; pad |= pc.Seat == GameInput.Seat.Pad; }
                 Check(kb && pad, $"{mode}: one on keyboard+mouse, one on the gamepad");
+                {
+                    // no experience here: levels are only for the campaign
+                    int lv = Experience.Level, xp = Experience.Xp;
+                    Experience.Gain(500, "prueba");
+                    Check(!Experience.Earning && Experience.Level == lv && Experience.Xp == xp, $"{mode}: no experience outside the campaign");
+                }
                 var p1 = ArenaCamera.Instance != null ? ArenaCamera.Instance.Player : null;
                 Check(p1 != null && p1 != SplitScreen.Second, $"{mode}: the main camera follows player 1");
                 foreach (var c in cams)
@@ -254,6 +264,26 @@ namespace Gladiator.Arena
                 {
                     Check(SplitScreen.Second != null && p1 != null && SplitScreen.Second.TeamId == p1.TeamId, "coop: same side");
                     Check(m != null && m.Enemies.Count > 0, $"coop: rivals in the sand ({(m != null ? m.Enemies.Count : 0)})");
+                    // the wave counter: top right on both halves (clear of the names), the same on both
+                    var h1 = SplitScreen.FirstHud; var h2 = SplitScreen.SecondHud;
+                    Check(h1 != null && h2 != null && h1.StatusRect.anchorMin.x == 1f && h2.StatusRect.anchorMin.x == 1f, "coop: the status line at the top right of each half");
+                    Check(h1 != null && h2 != null && h1.Status.Length > 0 && h1.Status == h2.Status, $"coop: both see the waves ('{(h1 != null ? h1.Status : "")}' / '{(h2 != null ? h2.Status : "")}')");
+                    // player 2's wheel: in the middle of his half (the right one)
+                    PlayerController pc2 = null;
+                    foreach (var pc in pcs) if (pc.Seat == GameInput.Seat.Pad) pc2 = pc;
+                    var view2 = pc2 != null && pc2.AimCamera != null ? pc2.AimCamera.GetComponent<PS2RenderSetup>() : null;
+                    var wheel = Gladiator.UI.TauntWheel.Create();
+                    wheel.CenterOn(view2 != null ? view2.ScreenRect.center : new Vector2(0.5f, 0.5f));
+                    wheel.Open();
+                    yield return null;
+                    float wx = wheel.Root.position.x / Screen.width;
+                    Check(view2 != null && Mathf.Abs(wx - view2.ScreenRect.center.x) < 0.02f && wx > 0.6f, $"coop: player 2's wheel in his half (x={wx:0.00} of the screen)");
+                    yield return Shot("coop_rueda_p2");
+                    Destroy(wheel.gameObject);
+                    // the key hints: each seat speaks of its own device
+                    var prev = GameInput.Enter(GameInput.Seat.Pad); bool padSays = GameInput.UsingGamepad; GameInput.Leave(prev);
+                    prev = GameInput.Enter(GameInput.Seat.KeyboardMouse); bool kbSays = GameInput.UsingGamepad; GameInput.Leave(prev);
+                    Check(padSays && !kbSays, "coop: hints by seat (player 2 the pad's buttons, player 1 the keys)");
                 }
                 yield return Wait(1.5f);
                 yield return Shot(mode);

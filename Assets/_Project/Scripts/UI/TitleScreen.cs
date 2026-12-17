@@ -474,6 +474,14 @@ namespace Gladiator.UI
             Log($"back: page={ts.Page} selected={ts.Entries[ts.Selected].Label}");
             yield return Open("SOLITARIO", "02d_solitario");
             yield return Open("CAPITULOS", "02e_capitulos");
+            // loading cards with a saying and a tip
+            foreach (var sc in new[] { "Town", "Training" })
+            {
+                ScreenCard.TestCard(sc);
+                yield return Wait(0.4f);
+                yield return Shot("02f_carga_" + sc.ToLowerInvariant());
+            }
+            ScreenCard.TestCard(null);
             ts.Select(Pick("PROLOGO"));
             ts.Accept();
             // the prologue's card (in the tests it does not wait for Enter)

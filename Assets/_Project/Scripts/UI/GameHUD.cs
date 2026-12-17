@@ -219,7 +219,23 @@ namespace Gladiator.UI
         }
 
         /// <summary>A line at the top centre (wave counter).</summary>
-        public void SetStatus(string s) { if (statusText != null) statusText.text = s; }
+        public string Status => statusText != null ? statusText.text : "";
+        public RectTransform StatusRect => statusText != null ? statusText.rectTransform : null;
+        public void SetStatus(string s) { if (statusText != null) statusText.text = s; if (Mirror != null && Mirror != this) Mirror.SetStatus(s); }
+
+        /// <summary>Split screen: the other player's HUD, which shows the same status line (the waves, the score).</summary>
+        [System.NonSerialized] public GameHUD Mirror;
+
+        /// <summary>Split screen: the HUD has half the width; the status line goes to the top right, clear of the name and bars.</summary>
+        public void FitHalf()
+        {
+            if (statusText == null) return;
+            var rt = statusText.rectTransform;
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1f, 1f);
+            rt.anchoredPosition = new Vector2(-10f, -8f);
+            rt.sizeDelta = new Vector2(440f, 18f);
+            statusText.alignment = TextAnchor.UpperRight;
+        }
 
         /// <summary>The talking box with the portrait (the lines "NAME: text" of the characters go there).</summary>
         public DialogueBox Dialogue { get; private set; }
@@ -295,6 +311,14 @@ namespace Gladiator.UI
 
         void Update()
         {
+            // the split screen: each HUD speaks of its own player's keys or buttons
+            var prevSeat = GameInput.Enter(controller != null ? controller.Seat : GameInput.Seat.All);
+            try { Tick(); }
+            finally { GameInput.Leave(prevSeat); }
+        }
+
+        void Tick()
+        {
             if (hintText != null && (hintShoulder != GameSettings.ShoulderCamera || hintVersion != InputBindings.Version))
             {
                 hintShoulder = GameSettings.ShoulderCamera;
@@ -336,8 +360,8 @@ namespace Gladiator.UI
             if (Inventory != null) Inventory.Show(info && !MapOpen);
             if (infoHint != null)
             {
-                string key = InputBindings.Short(GameAction.Info);
-                string mk = InputBindings.Short(GameAction.Map);
+                string key = InputBindings.ShortNow(GameAction.Info);
+                string mk = InputBindings.ShortNow(GameAction.Map);
                 infoHint.text = info || MapOpen || key == "-" ? "" : "(" + key + ") INVENTARIO" + (MapAvailable && mk != "-" ? "   (" + mk + ") MAPA" : "");
             }
             if (player != null)

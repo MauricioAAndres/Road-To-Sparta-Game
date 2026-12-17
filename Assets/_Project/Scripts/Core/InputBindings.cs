@@ -249,6 +249,13 @@ namespace Gladiator.Core
             return string.Join(" / ", parts);
         }
 
+        /// <summary>The first key or button of an action on the device in use (the seat's, split screen), for the hints.</summary>
+        public static string ShortNow(GameAction a)
+        {
+            var list = Get(a, GameInput.UsingGamepad);
+            return list.Count > 0 ? Name(list[0]) : "-";
+        }
+
         /// <summary>First keyboard / mouse key of an action, for the on-screen hints.</summary>
         public static string Short(GameAction a)
         {

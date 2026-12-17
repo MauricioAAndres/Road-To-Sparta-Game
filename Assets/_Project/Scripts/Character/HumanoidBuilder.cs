@@ -521,6 +521,25 @@ namespace Gladiator.Character
                 return new Vector3(c * M.HeadHalfW * wf * shrink * inflate, y, zc + s * M.HeadHalfD * df * shrink * inflate);
             }
 
+            /// <summary>A braid along the points: a loft pinched every other ring, tapering; below the chin it follows the chest.</summary>
+            void Braid(Vector3[] pts, float r0, float r1)
+            {
+                var rs = new List<Ring>();
+                int steps = (pts.Length - 1) * 3;
+                for (int i = 0; i <= steps; i++)
+                {
+                    float f = i / (float)steps * (pts.Length - 1);
+                    int s = Mathf.Min((int)f, pts.Length - 2);
+                    Vector3 c = Vector3.Lerp(pts[s], pts[s + 1], f - s);
+                    Vector3 d = (pts[s + 1] - pts[s]).normalized;
+                    Vector3 u = Vector3.Cross(Vector3.forward, d).normalized, v = Vector3.Cross(d, u);
+                    float r = Mathf.Lerp(r0, r1, i / (float)steps) * (i % 2 == 0 ? 1f : 0.72f) * HS;
+                    float k = Mathf.Clamp01(Mathf.InverseLerp(M.ChinY, M.ChinY - 0.12f * S, c.y));
+                    rs.Add(new Ring(c, u, v, r, r, r, new BW(SK.Head, SK.Chest, k)));
+                }
+                B.Loft(rs, 6, Hair, true, true);
+            }
+
             /// <summary>Patch over the skull from tLow(angle) up to the crown (hair caps, helmet).</summary>
             void Cap(float frontT, float backT, float inflate, int sub, float jitter = 0f)
             {
@@ -627,6 +646,39 @@ namespace Gladiator.Character
                             break;
                         }
                         case 4: Chain(0.74f, 0.32f, 1.0f, new Vector3(0.022f, 0.06f, 0.05f) * HS, 7, Hair); break;
+                        case 6: // two braids from behind the ears, forward over the shoulders
+                        {
+                            Cap(0.72f, 0.3f, 1.07f, Hair);
+                            for (int side = -1; side <= 1; side += 2)
+                            {
+                                Vector3 e = HeadPoint(0.42f, side > 0 ? -22f : 202f, 1.05f);
+                                Braid(new[] { e, e + new Vector3(side * 0.016f, -0.09f, 0.06f) * HS, e + new Vector3(side * 0.03f, -0.18f, 0.13f) * HS,
+                                    e + new Vector3(side * 0.035f, -0.29f, 0.17f) * HS }, 0.028f, 0.018f);
+                            }
+                            break;
+                        }
+                        case 7: // a bun high at the back
+                        {
+                            Cap(0.74f, 0.32f, 1.07f, Hair);
+                            Vector3 bc = HeadPoint(0.68f, 270f, 1.07f) + new Vector3(0f, 0f, -0.03f) * HS;
+                            float br = 0.05f * HS;
+                            var bun = new List<Ring>();
+                            for (int j = 0; j <= 6; j++)
+                            {
+                                float a = j / 6f * Mathf.PI, rr = Mathf.Max(Mathf.Sin(a) * br, 0.004f * HS);
+                                bun.Add(new Ring(bc + Vector3.up * Mathf.Cos(a) * br, Vector3.right, Vector3.forward, rr, rr, rr * 1.1f, SK.Head));
+                            }
+                            B.Loft(bun, 8, Hair, true, true);
+                            break;
+                        }
+                        case 8: // one long braid down the back
+                        {
+                            Cap(0.72f, 0.3f, 1.07f, Hair);
+                            Vector3 p0 = HeadPoint(0.45f, 270f, 1.05f);
+                            Braid(new[] { p0, p0 + new Vector3(0f, -0.1f, -0.02f) * HS, p0 + new Vector3(0f, -0.22f, -0.035f) * HS,
+                                p0 + new Vector3(0f, -0.36f, -0.04f) * HS, p0 + new Vector3(0f, -0.46f, -0.035f) * HS }, 0.034f, 0.019f);
+                            break;
+                        }
                         case 5:
                         {
                             Cap(0.72f, 0.2f, 1.08f, Hair);
@@ -935,6 +987,7 @@ namespace Gladiator.Character
                     case 1: return M.KneeY + (ClothSkirt ? 0.12f : 0.16f) * S;   // (cloth: to just over the knee, the shorts under it out of sight)
                     case 2: return M.KneeY + 0.2f * S;
                     case 3: case 5: return M.KneeY - 0.02f * S;
+                    case 6: return M.AnkleY + 0.1f * S;   // the long chiton: to just over the ankles
                     default: return 0f;
                 }
             }
@@ -1000,7 +1053,7 @@ namespace Gladiator.Character
 
                 // Boxers: every body has them, whatever it wears. Under a tunic's skirt in the tunic's cloth (a thigh
                 // through the skirt shows nothing), otherwise in the pants' cloth, a third of the way down the thigh.
-                bool skirted = A.Shirt == 1 || A.Shirt == 2 || A.Shirt == 3 || A.Shirt == 5;
+                bool skirted = A.Shirt == 1 || A.Shirt == 2 || A.Shirt == 3 || A.Shirt == 5 || A.Shirt == 6;
                 // the loose skirts (FALDA CORTA / LARGA) are off for now: those wear the subligaculum
                 int pants = !LooseSkirts && A.Pants >= 3 ? 0 : A.Pants;
                 if (Boxers)
@@ -1030,7 +1083,7 @@ namespace Gladiator.Character
                     {
                         // Bracae: shorts to above the knee, or trousers to the ankle. Under a tunic's skirt only the legs
                         // are drawn, from the upper thigh down, so no band of them shows through the cloth at the hips.
-                        bool underSkirt = A.Shirt == 1 || A.Shirt == 2 || A.Shirt == 3 || A.Shirt == 5;
+                        bool underSkirt = A.Shirt == 1 || A.Shirt == 2 || A.Shirt == 3 || A.Shirt == 5 || A.Shirt == 6;
                         if (underSkirt && pants == 1 && (Boxers || Briefs)) { if (!Boxers) TightBriefs(); break; }
                         if (!underSkirt) B.Loft(TorsoBand(crotch, M.LegTopY + 0.06f * S, 2, 1.05f, add), TorsoSeg, Cloth2, true, false);
                         for (int side = -1; side <= 1; side += 2)
@@ -1444,11 +1497,12 @@ namespace Gladiator.Character
                         break;
                     }
                     case 5: // sleeveless long tunic (chiton): the sleeveless tunic's top, skirt to the knee
+                    case 6: // long chiton: the same top, the skirt down to the ankles, wider at the foot to walk in
                     {
                         var body = TunicBody(M.LegTopY - 0.02f * S, 1f);
                         B.Loft(body, TorsoSeg, Cloth, false, false);
                         ClothUnder(body[body.Count - 1]);
-                        Skirt(TunicHem(), 1.05f);
+                        Skirt(TunicHem(), A.Shirt == 6 ? 1.3f : 1.05f);
                         ScoopTrim(body[body.Count - 1], ScoopTrimW * S);
                         break;
                     }

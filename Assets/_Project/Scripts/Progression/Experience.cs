@@ -60,10 +60,24 @@ namespace Gladiator.Progression
         /// <summary>The points spent on <paramref name="stat"/> with the levels.</summary>
         public static int Bonus(StatType stat) => stat == StatType.Strength ? S.Str : stat == StatType.Agility ? S.Agi : S.Res;
 
-        /// <summary>Adds experience; every level reached gives its points.</summary>
+        /// <summary>Experience is earned only in the campaign (its missions and the foes brought down there): never in
+        /// the waves or a versus, on one screen split in two or online.</summary>
+        public static bool Earning
+        {
+            get
+            {
+                if (Gladiator.Arena.SplitScreen.Active) return false;
+                var ns = Gladiator.Net.NetSession.Instance;
+                if (ns != null && ns.InGame && ns.ArenaMode < Gladiator.Net.NetSession.ModePrologue) return false; // versus, duel, waves...
+                return true;
+            }
+        }
+
+        /// <summary>Adds experience; every level reached gives its points. Nothing outside the campaign (<see cref="Earning"/>).</summary>
         public static void Gain(int amount, string why)
         {
             if (amount <= 0) return;
+            if (!Earning) { Debug.Log($"[XP] no experience outside the campaign ({why})"); return; }
             amount = Mathf.RoundToInt(amount * Blessings.XpMul); // Apollo's favour
             var save = S;
             int levels = 0;

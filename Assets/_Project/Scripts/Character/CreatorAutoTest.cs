@@ -386,6 +386,32 @@ namespace Gladiator.Character
                 look.Shoes = shoes0; look.BootColor = bc0;
             }
             look.Shirt = 1; boot.Rebuild();
+            // A woman's hair (braids, bun, long braid) and the long chiton, standing and walking
+            {
+                var keep = look.Clone();
+                look.SetWoman(true); look.Femininity = 1f; look.Shirt = 6; look.HairColor = 0;
+                foreach (int hs in new[] { 6, 7, 8 })
+                    foreach (float yaw in new[] { 0f, 90f, 200f })
+                    {
+                        look.HairStyle = hs; boot.Rebuild(); boot.Yaw = yaw;
+                        yield return Wait(1.0f);
+                        yield return Shot("c21_pelo_" + hs + "_" + (int)yaw);
+                    }
+                Log($"CHITON tris={boot.Rig.Triangles}");
+                for (int i = 0; i < CreatorBootstrap.PreviewNames.Length; i++)
+                {
+                    string n = CreatorBootstrap.PreviewNames[i].ToLowerInvariant();
+                    if (n != "andar" && n != "correr") continue;
+                    boot.SetPreviewAnim(i); boot.Yaw = 90f;
+                    yield return Wait(0.8f);
+                    yield return Shot("c21_quiton_" + n);
+                    boot.Yaw = 20f;
+                    yield return Wait(0.5f);
+                    yield return Shot("c21_quiton_" + n + "_f");
+                }
+                boot.SetPreviewAnim(0);
+                CreatorBootstrap.CopyInto(keep, look); boot.Rebuild();
+            }
             // ALTURA HOMBROS from the front: very low, the default, very high.
             float shh0 = look.ShoulderHeight;
             foreach (float v in new[] { 0f, 0.3f, 1f })

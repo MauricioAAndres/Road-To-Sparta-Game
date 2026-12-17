@@ -49,7 +49,7 @@ namespace Gladiator.UI
         AspectRatioFitter fitter;
         RectTransform pictureRt;
         Image shade;
-        Text title, subtitle, hint, tip;
+        Text title, subtitle, hint, tip, quote, quoteBy;
         string artName;
         float zoomT;
         bool still;
@@ -62,11 +62,52 @@ namespace Gladiator.UI
             "LOS LOBOS SE LLEVAN LAS OVEJAS DEL PASTOR: AYUDALE Y TE LO AGRADECERA.",
             "UN MERCADER CON EL CARRO VOLCADO PAGA BIEN A QUIEN LE AYUDA.",
             "SI CAES HERIDO, LA ESCOLTA TE CUBRE MIENTRAS TE LEVANTAS.",
-            "MANTEN PULSADO TAB PARA VER TU ESTADO Y LO QUE LLEVAS.",
+            "ABRE EL ESTADO E INVENTARIO PARA VER COMO ESTAS Y LO QUE LLEVAS.",
             "AL CAER LA NOCHE, ACAMPAD: EL FUEGO DEVUELVE LAS FUERZAS.",
-            "UN GOLPE FUERTE ROMPE LA GUARDIA DEL QUE SOLO SE CUBRE.",
+            "UN GOLPE FUERTE ROMPE LA GUARDIA DEL QUE SOLO SE CUBRE Y LO DEJA TAMBALEANDO.",
             "LOS PERSAS DISPARAN NUBES DE FLECHAS: LEVANTA EL ESCUDO A TIEMPO.",
+            "BLOQUEAR DETIENE LOS GOLPES LIGEROS, NO LOS FUERTES: CONTRA UN GOLPE FUERTE, ESQUIVA.",
+            "UNA PATADA CONTRA UN ESCUDO LEVANTADO ROMPE LA GUARDIA Y DEJA AL ENEMIGO ATURDIDO: GOLPEA ENTONCES.",
+            "AL ESQUIVAR ERES INTOCABLE UN INSTANTE, PERO CANSA: SIN AGUANTE NO PODRAS RODAR.",
+            "CUBRIRTE CON EL ESCUDO GASTA AGUANTE. EN LA FALANGE, LA LINEA LO SOPORTA POR TI.",
+            "LAS MAZAS DEJAN TAMBALEANDO MAS TIEMPO AL QUE SE CUBRE.",
+            "CADA GOLPE BUSCA SU SITIO: LOS DE ARRIBA VAN A LA CABEZA, LAS PATADAS A LAS PIERNAS. LA ARMADURA DE ESA ZONA LOS FRENA.",
+            "FIJA A UN ENEMIGO PARA NO PERDERLO DE VISTA CUANDO TE RODEAN VARIOS.",
+            "PUEDES LANZAR TU ARMA Y RECOGER LAS QUE QUEDAN EN EL SUELO.",
+            "LA ARMADURA PESADA PROTEGE MAS, PERO TE HACE MAS LENTO AL RODAR.",
         };
+
+        /// <summary>Sayings of the Spartans and of Thermopylae (Herodotus, Plutarch, Simonides), shown on every loading card.</summary>
+        static readonly (string text, string by)[] Quotes =
+        {
+            ("VUELVE CON TU ESCUDO, O SOBRE EL.", "UNA MADRE ESPARTANA A SU HIJO, SEGUN PLUTARCO"),
+            ("VEN A TOMARLAS.", "LEONIDAS, CUANDO JERJES LE MANDO ENTREGAR LAS ARMAS"),
+            ("TANTO MEJOR: ASI LUCHAREMOS A LA SOMBRA.", "DIENECES, AL OIR QUE LAS FLECHAS PERSAS TAPARIAN EL SOL  (HERODOTO)"),
+            ("LOS ESPARTANOS NO PREGUNTAN CUANTOS SON LOS ENEMIGOS, SINO DONDE ESTAN.", "AGIS II, REY DE ESPARTA, SEGUN PLUTARCO"),
+            ("CAMINANTE, VE A DECIR A ESPARTA QUE AQUI YACEMOS POR OBEDECER SUS LEYES.", "SIMONIDES, EPITAFIO DE LAS TERMOPILAS"),
+            ("SI.", "RESPUESTA DE ESPARTA A FILIPO DE MACEDONIA, QUE AMENAZO: SI ENTRO EN LACONIA, OS ARRASARE"),
+            ("SU AMO ES LA LEY, Y LA TEMEN MAS DE LO QUE TUS SUBDITOS TE TEMEN A TI.", "DEMARATO AL REY JERJES  (HERODOTO)"),
+            ("SU LEY LES MANDA NO HUIR DEL COMBATE, POR MUCHOS QUE SEAN LOS ENEMIGOS, SINO VENCER O MORIR EN SU PUESTO.", "DEMARATO AL REY JERJES  (HERODOTO)"),
+            ("NO ESTA SIN MURALLAS LA CIUDAD RODEADA DE HOMBRES Y NO DE LADRILLOS.", "LICURGO, SEGUN PLUTARCO"),
+            ("PORQUE SOMOS LAS UNICAS QUE DAMOS A LUZ HOMBRES.", "GORGO, ESPOSA DE LEONIDAS, CUANDO LE PREGUNTARON POR QUE SOLO LAS ESPARTANAS MANDAN EN SUS HOMBRES"),
+            ("DESAYUNAD BIEN, QUE ESTA NOCHE CENAREMOS EN EL HADES.", "LEONIDAS A LOS TRESCIENTOS, SEGUN LA TRADICION"),
+            ("ME ALEGRA QUE ESPARTA TENGA TRESCIENTOS HOMBRES MEJORES QUE YO.", "PEDARETO, AL NO SER ELEGIDO ENTRE LOS TRESCIENTOS  (PLUTARCO)"),
+            ("DA UN PASO MAS.", "UNA MADRE ESPARTANA, A SU HIJO QUE SE QUEJABA DE QUE SU ESPADA ERA CORTA  (PLUTARCO)"),
+            ("LAS MURALLAS DE ESPARTA SON SUS JOVENES, Y SUS FRONTERAS, LA PUNTA DE SUS LANZAS.", "AGESILAO, REY DE ESPARTA, SEGUN PLUTARCO"),
+        };
+        static readonly List<int> quoteBag = new List<int>();
+        /// <summary>The next saying: every one once, in a shuffled order, before any comes again.</summary>
+        static (string text, string by) NextQuote()
+        {
+            if (quoteBag.Count == 0)
+            {
+                for (int i = 0; i < Quotes.Length; i++) quoteBag.Add(i);
+                for (int i = quoteBag.Count - 1; i > 0; i--) { int j = Random.Range(0, i + 1); (quoteBag[i], quoteBag[j]) = (quoteBag[j], quoteBag[i]); }
+            }
+            int k = quoteBag[quoteBag.Count - 1];
+            quoteBag.RemoveAt(quoteBag.Count - 1);
+            return Quotes[k];
+        }
 
         /// <summary>A painting from Resources/Art (cover, title, load_road, ch_one...), or null.</summary>
         public static Texture2D Art(string name)
@@ -116,13 +157,22 @@ namespace Gladiator.UI
             shade = PS2UI.Rect(root, "Shade", Color.white).GetComponent<Image>();
             var srt = (RectTransform)shade.transform;
             srt.anchorMin = new Vector2(0f, 0f); srt.anchorMax = new Vector2(1f, 0f); srt.pivot = new Vector2(0.5f, 0f);
-            srt.sizeDelta = new Vector2(0f, 330f); srt.anchoredPosition = Vector2.zero;
+            srt.sizeDelta = new Vector2(0f, 500f); srt.anchoredPosition = Vector2.zero;
             shade.sprite = Gradient();
             shade.color = new Color(0f, 0f, 0f, 0.88f);
 
-            title = Words(root, 64, new Vector2(0, 205), new Color(1f, 0.82f, 0.36f), FontStyle.Bold);
-            subtitle = Words(root, 30, new Vector2(0, 140), new Color(0.96f, 0.91f, 0.8f), FontStyle.Normal);
-            tip = Words(root, 24, new Vector2(0, 70), new Color(0.85f, 0.8f, 0.7f), FontStyle.Italic);
+            // from the top: the place, its line, a saying and who said it, a tip
+            title = Words(root, 64, new Vector2(0, 318), new Color(1f, 0.82f, 0.36f), FontStyle.Bold);
+            subtitle = Words(root, 30, new Vector2(0, 262), new Color(0.96f, 0.91f, 0.8f), FontStyle.Normal);
+            quote = Words(root, 34, new Vector2(0, 150), new Color(0.98f, 0.94f, 0.84f), FontStyle.Italic);
+            ((RectTransform)quote.transform).sizeDelta = new Vector2(1400, 100);
+            var qline = PS2UI.Rect(root, "QuoteLine", new Color(1f, 0.82f, 0.36f, 0.6f));
+            PS2UI.Anchored(qline, new Vector2(0.5f, 0f), new Vector2(0, 240), new Vector2(160, 2));
+            quoteLine = qline.gameObject;
+            quoteBy = Words(root, 21, new Vector2(0, 112), new Color(1f, 0.82f, 0.36f, 0.9f), FontStyle.Normal);
+            ((RectTransform)quoteBy.transform).sizeDelta = new Vector2(1400, 40);
+            tip = Words(root, 22, new Vector2(0, 40), new Color(0.85f, 0.8f, 0.7f), FontStyle.Normal);
+            ((RectTransform)tip.transform).sizeDelta = new Vector2(1300, 60);
             hint = Words(root, 24, new Vector2(0, 26), new Color(1f, 0.82f, 0.36f), FontStyle.Bold);
             hint.alignment = TextAnchor.LowerRight;
             var hrt = (RectTransform)hint.transform;
@@ -152,8 +202,15 @@ namespace Gladiator.UI
             return gradient;
         }
 
-        void Set(string artKey, string head, string sub, string tipLine, string hintLine)
+        GameObject quoteLine;
+
+        void Set(string artKey, string head, string sub, string tipLine, string hintLine, bool withQuote = false)
         {
+            var q = withQuote ? NextQuote() : (null, null);
+            quote.text = q.text != null ? "\u00AB" + q.text + "\u00BB" : "";
+            quoteBy.text = q.by != null ? "\u2014  " + q.by : "";
+            quoteLine.SetActive(q.text != null);
+            if (q.text != null) Debug.Log($"[ART] saying: {q.text} / {q.by}");
             artName = artKey;
             var t = Art(artKey);
             picture.texture = t;
@@ -161,7 +218,7 @@ namespace Gladiator.UI
             if (t != null) fitter.aspectRatio = t.width / (float)t.height;
             title.text = head ?? "";
             subtitle.text = sub ?? "";
-            tip.text = tipLine ?? "";
+            tip.text = string.IsNullOrEmpty(tipLine) ? "" : "CONSEJO:  " + tipLine;
             hint.text = hintLine ?? "";
             zoomT = 0f;
             Shown++;
@@ -256,7 +313,7 @@ namespace Gladiator.UI
             if (p.chapter != null) chaptersSeen.Add(p.chapter);
             bool retry = buildIndex >= 0;
             if (retry && p.chapter != null) { p.head = p.head.Contains(":") ? p.head.Substring(p.head.IndexOf(':') + 1).Trim() : p.head; }
-            Set(p.art, p.head, p.sub, p.chapter != null ? "" : Tips[Random.Range(0, Tips.Length)], "CARGANDO"); // a chapter tells its story; a loading screen gives a tip
+            Set(p.art, p.head, p.sub, p.chapter != null ? "" : Tips[Random.Range(0, Tips.Length)], "CARGANDO", true); // a saying on every one; a chapter tells its story, a loading screen gives a tip
             if (group.alpha < 0.99f) yield return Fade(1f, Quick ? 0.05f : 0.35f);
             yield return null; // drawn once before the loading starts
 
@@ -330,6 +387,17 @@ namespace Gladiator.UI
             c.Set(artKey, head, sub, "", hintLine);
             c.still = true;
             c.StartCoroutine(c.Fade(1f, 1.2f));
+        }
+
+        /// <summary>Tests only: a loading card for <paramref name="scene"/> put up at once (no scene loads); null takes it down.</summary>
+        public static void TestCard(string scene)
+        {
+            var c = Ensure();
+            c.StopAllCoroutines();
+            if (scene == null) { c.group.alpha = 0f; return; }
+            var p = Pick(scene);
+            c.Set(p.art, p.head, p.sub, Tips[Random.Range(0, Tips.Length)], "CARGANDO...", true);
+            c.group.alpha = 1f;
         }
 
         void OnEnable() { SceneManager.sceneLoaded += OnLoaded; }

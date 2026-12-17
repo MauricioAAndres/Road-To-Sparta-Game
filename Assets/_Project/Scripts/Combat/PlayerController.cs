@@ -103,6 +103,8 @@ namespace Gladiator.Combat
                     if (h.Wheel == null) h.Wheel = Gladiator.UI.TauntWheel.Create(title, labels);
                     if (h == tauntWheel) h.Wheel.SetLabel(Gladiator.UI.TauntWheel.HorseSlot, HorseLabel());
                     if (h == kitWheel) { h.Wheel.SetLabel(0, Supplies.PotionLabel); h.Wheel.SetLabel(2, Supplies.BandageLabel); }
+                    var view = AimCamera != null ? AimCamera.GetComponent<PS2RenderSetup>() : null;
+                    h.Wheel.CenterOn(view != null ? view.ScreenRect.center : new Vector2(0.5f, 0.5f)); // split screen: in this player's half
                     h.Mouse = Vector2.zero;
                     h.Wheel.Open();
                     GameInput.WheelOpen = true;

@@ -73,7 +73,7 @@ namespace Gladiator.Character
             new Color(0.42f, 0.28f, 0.19f), new Color(0.32f, 0.21f, 0.15f)
         };
 
-        public static readonly string[] HairStyles = { "RAPADO", "CORTO", "RIZOS", "COLETA", "CRESTA", "MELENA" };
+        public static readonly string[] HairStyles = { "RAPADO", "CORTO", "RIZOS", "COLETA", "CRESTA", "MELENA", "TRENZAS", "MOÑO", "TRENZA LARGA" };
         public static readonly string[] Beards = { "NINGUNA", "PERILLA", "CORTA", "LARGA" };
         public static readonly string[] HairColorNames = { "CASTAÑO", "NEGRO", "RUBIO", "PELIRROJO", "CANOSO", "BLANCO" };
         public static readonly Color[] HairColors =
@@ -83,7 +83,7 @@ namespace Gladiator.Character
         };
 
         public static readonly string[] Outfits = { "SUBLIGACULUM", "TUNICA CORTA", "TUNICA LARGA" };
-        public static readonly string[] Shirts = { "SIN CAMISA", "TUNICA CORTA", "EXOMIS", "TUNICA LARGA", "MUSCULOSA", "TUNICA SIN MANGAS" };
+        public static readonly string[] Shirts = { "SIN CAMISA", "TUNICA CORTA", "EXOMIS", "TUNICA LARGA", "MUSCULOSA", "TUNICA SIN MANGAS", "QUITON LARGO" };
         public static readonly string[] PantsNames = { "SUBLIGACULUM", "BRACAE CORTAS", "BRACAE LARGAS", "FALDA CORTA", "FALDA LARGA" };
         /// <summary>How many of them can be chosen (the loose skirts are off for now, see HumanoidBuilder.LooseSkirts).</summary>
         public static int PantsChoices => HumanoidBuilder.LooseSkirts ? PantsNames.Length : 3;
@@ -185,13 +185,13 @@ namespace Gladiator.Character
             a.Jaw = Mid(1f);
             a.Nose = Mid(1f);
             a.Neck = Mid(0.8f);
-            a.HairStyle = fem ? new[] { 1, 2, 3, 5 }[rng.Next(4)] : rng.Next(HairStyles.Length);
+            a.HairStyle = fem ? new[] { 1, 2, 3, 5, 6, 7, 8 }[rng.Next(7)] : rng.Next(6);   // (the men's draw stays among the first six)
             a.Beard = fem ? 0 : rng.Next(Beards.Length);
             a.HairColor = rng.Next(HairColors.Length - 1);
             a.SkinTone = rng.Next(SkinTones.Length);
             a.Outfit = rng.Next(Outfits.Length);
             a.ClothesVersion = 1;
-            a.Shirt = rng.Next(Shirts.Length);
+            a.Shirt = rng.Next(6);   // (the long chiton came later: the same draw keeps every NPC as he was)
             a.Pants = rng.Next(PantsNames.Length);
             a.Shoes = rng.Next(2);   // sandals or caligae (the boots came later: the same draw keeps every NPC as he was)
             a.PantsColor = rng.Next(ClothColors.Length);
