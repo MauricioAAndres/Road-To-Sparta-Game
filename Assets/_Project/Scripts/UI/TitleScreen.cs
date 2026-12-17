@@ -130,16 +130,18 @@ namespace Gladiator.UI
             Debug.Log($"[TITLE] cover up ({entries.Count} choices, save={hasSave})");
         }
 
-        /// <summary>The menu's pages: the main one (JUGAR SOLO, MULTIJUGADOR, PERSONAJES, OPCIONES, SALIR) and those under it:
-        /// JUGAR SOLO > CONTINUAR, CAPITULOS (> PROLOGO, CAPITULO I, CAPITULO II); MULTIJUGADOR > ONLINE, PANTALLA DIVIDIDA
-        /// (> VERSUS, OLEADAS).</summary>
-        public enum MenuPage { Main, Solo, Chapters, Multi, Split, Characters }
+        /// <summary>The menu's pages: the main one (CAMPAÑA, MULTIJUGADOR, PERSONAJES, OPCIONES, SALIR) and those under it:
+        /// CAMPAÑA > SOLITARIO or PANTALLA DIVIDIDA > CONTINUAR, CAPITULOS (> PROLOGO, CAPITULO I, CAPITULO II), TUTORIAL;
+        /// MULTIJUGADOR > ONLINE, PANTALLA DIVIDIDA (> VERSUS, OLEADAS).</summary>
+        public enum MenuPage { Main, Campaign, Solo, SplitCampaign, Chapters, Multi, Split, Characters }
         public MenuPage Page { get; private set; }
         RectTransform panel;
 
         /// <summary>Each page's parent, and the choice on it that opens the page (VOLVER / ESC / (B) goes there).</summary>
         static (MenuPage page, int choice) Parent(MenuPage p) =>
             p == MenuPage.Chapters ? (MenuPage.Solo, 1) :
+            p == MenuPage.Solo ? (MenuPage.Campaign, 0) :
+            p == MenuPage.SplitCampaign ? (MenuPage.Campaign, 1) :
             p == MenuPage.Split ? (MenuPage.Multi, 1) :
             p == MenuPage.Multi ? (MenuPage.Main, 1) :
             p == MenuPage.Characters ? (MenuPage.Main, 2) : (MenuPage.Main, 0);
@@ -154,11 +156,21 @@ namespace Gladiator.UI
             switch (p)
             {
                 case MenuPage.Main:
-                    entries.Add(new Entry { Label = "JUGAR SOLO", Act = () => ShowPage(MenuPage.Solo) });
+                    entries.Add(new Entry { Label = "CAMPAÑA", Act = () => ShowPage(MenuPage.Campaign) });
                     entries.Add(new Entry { Label = "MULTIJUGADOR", Act = () => ShowPage(MenuPage.Multi) });
                     entries.Add(new Entry { Label = "PERSONAJES", Act = () => ShowPage(MenuPage.Characters, Gladiator.Character.CharacterSlots.Active) });
                     if (onOptions != null) entries.Add(new Entry { Label = "OPCIONES", Act = () => Leave(onOptions) });
                     entries.Add(new Entry { Label = "SALIR", Act = () => { Debug.Log("[TITLE] quit"); Application.Quit(); } });
+                    break;
+                case MenuPage.Campaign:
+                    // the story alone, or two on one screen
+                    entries.Add(new Entry { Label = "SOLITARIO", Act = () => ShowPage(MenuPage.Solo) });
+                    entries.Add(new Entry { Label = "PANTALLA DIVIDIDA", Act = () => ShowPage(MenuPage.SplitCampaign) });
+                    break;
+                case MenuPage.SplitCampaign:
+                    // the campaign for two on one screen is still to come: the same choices, each one says so
+                    foreach (var label in new[] { "CONTINUAR", "CAPITULOS", "TUTORIAL" })
+                        entries.Add(new Entry { Label = label, Act = () => help.text = label == "TUTORIAL" ? "EL TUTORIAL LLEGA PRONTO" : "LA CAMPAÑA EN PANTALLA DIVIDIDA LLEGA PRONTO" });
                     break;
                 case MenuPage.Solo:
                     entries.Add(new Entry { Label = "CONTINUAR", Act = () =>
@@ -168,6 +180,7 @@ namespace Gladiator.UI
                         else help.text = "TODAVIA NO HAY PARTIDA GUARDADA: EMPIEZA EL CAPITULO I";
                     } });
                     entries.Add(new Entry { Label = "CAPITULOS", Act = () => ShowPage(MenuPage.Chapters) });
+                    entries.Add(new Entry { Label = "TUTORIAL", Act = () => help.text = "EL TUTORIAL LLEGA PRONTO" });
                     break;
                 case MenuPage.Chapters:
                     AddChapters();
@@ -453,8 +466,13 @@ namespace Gladiator.UI
             ts.Back();
             yield return null;
             Log($"back: page={ts.Page} selected={ts.Entries[ts.Selected].Label}");
-            // JUGAR SOLO > CAPITULOS > PROLOGO
-            yield return Open("JUGAR SOLO", "02d_jugar_solo");
+            // CAMPAÑA > SOLITARIO > CAPITULOS > PROLOGO
+            yield return Open("CAMPAÑA", "02d_campana");
+            yield return Open("PANTALLA DIVIDIDA", "02d_campana_dividida");
+            ts.Back();
+            yield return null;
+            Log($"back: page={ts.Page} selected={ts.Entries[ts.Selected].Label}");
+            yield return Open("SOLITARIO", "02d_solitario");
             yield return Open("CAPITULOS", "02e_capitulos");
             ts.Select(Pick("PROLOGO"));
             ts.Accept();
