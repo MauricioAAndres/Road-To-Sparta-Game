@@ -163,7 +163,7 @@ namespace Gladiator.UI
         public void Say(string speaker, string text, float duration, bool inConversation = false)
         {
             Speaker = speaker;
-            full = text ?? "";
+            full = Gladiator.Character.PlayerVoice.Adapt(text ?? "");
             shown = 0f;
             age = 0f;
             timer = Mathf.Max(duration, full.Length / CharsPerSecond + 0.8f);

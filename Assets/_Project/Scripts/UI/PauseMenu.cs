@@ -86,8 +86,28 @@ namespace Gladiator.UI
             scaler.matchWidthOrHeight = 1f;
             root = canvasGo;
 
+            // from the title: the title's own painting behind the options, instead of the creator's room
+            var bdGo = new GameObject("TitleBackdrop", typeof(RectTransform));
+            bdGo.transform.SetParent(canvasGo.transform, false);
+            PS2UI.Stretch((RectTransform)bdGo.transform);
+            var bdHolder = new GameObject("Picture", typeof(RectTransform));
+            bdHolder.transform.SetParent(bdGo.transform, false);
+            var bdRt = (RectTransform)bdHolder.transform;
+            bdRt.anchorMin = bdRt.anchorMax = bdRt.pivot = new Vector2(0.5f, 0.5f);
+            var bdPic = bdHolder.AddComponent<RawImage>();
+            bdPic.raycastTarget = false;
+            var bdTex = ScreenCard.Art("title");
+            bdPic.texture = bdTex;
+            bdPic.color = bdTex != null ? Color.white : Color.black;
+            var bdFit = bdHolder.AddComponent<AspectRatioFitter>();
+            bdFit.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+            bdFit.aspectRatio = bdTex != null ? bdTex.width / (float)bdTex.height : 1.5f;
+            backdrop = bdGo;
+            backdrop.SetActive(false);
+
             var dim = PS2UI.Rect(canvasGo.transform, "Dim", new Color(0f, 0f, 0f, 0.6f));
             PS2UI.Stretch(dim);
+            dimImage = dim.GetComponent<Image>();
             panel = PS2UI.Anchored(PS2UI.Rect(canvasGo.transform, "Panel", PS2UI.PanelBg), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(560, 520));
             var border = PS2UI.Rect(panel, "Border", PS2UI.Gold);
             PS2UI.Anchored(border, new Vector2(0.5f, 1f), new Vector2(0, -78), new Vector2(480, 2));
@@ -616,6 +636,7 @@ namespace Gladiator.UI
             if (!IsOpen) return;
             IsOpen = false;
             fromTitle = false;
+            TitleLook(false);
             EndIpEdit();
             if (NetSession.Instance != null) NetSession.Instance.StopBrowsing();
             root.SetActive(false);
@@ -631,6 +652,7 @@ namespace Gladiator.UI
         {
             Open();
             fromTitle = true;
+            TitleLook(true);
             Show(Page.Multi);
         }
 
@@ -639,6 +661,7 @@ namespace Gladiator.UI
         {
             Open();
             fromTitle = true;
+            TitleLook(true);
             Show(Page.Options);
         }
 
@@ -646,6 +669,15 @@ namespace Gladiator.UI
         Page Home => fromTitle ? Page.Options : Page.Main;
         /// <summary>Opened from the title: going back closes it (the title comes up again), there is no game to pause.</summary>
         bool fromTitle;
+        GameObject backdrop;
+        Image dimImage;
+
+        /// <summary>The title's painting behind the menu (opened from the title) or the game, dimmed (a pause).</summary>
+        void TitleLook(bool on)
+        {
+            if (backdrop != null) backdrop.SetActive(on);
+            if (dimImage != null) dimImage.color = new Color(0f, 0f, 0f, on ? 0.3f : 0.6f);
+        }
 
         void NewGame()
         {

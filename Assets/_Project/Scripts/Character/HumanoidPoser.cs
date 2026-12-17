@@ -110,9 +110,6 @@ namespace Gladiator.Character
                 int c = System.Array.IndexOf(idle.joints, SK.Names[i]);
                 Vector3 bind = c >= 0 ? idle.BindDir[c] : rest;
                 retarget[i] = Quaternion.FromToRotation(rest, bind);
-                // (a body on its own skeleton stands straight as it is, like the clips' in its bind pose: bent onto that
-                // one's spine, bone by bone, its back caved in, its belly came out and its head went forward. Its limbs only)
-                if (Rig.Metrics.Own && !IsLimb(i)) retarget[i] = Quaternion.identity;
             }
             hipsScale = J[SK.Hips].y / Mathf.Max(0.1f, idle.bindHipsHeight);
             guardClip = MotionLibrary.Get("guard"); attackLight = MotionLibrary.Get("attack_light");
@@ -137,9 +134,6 @@ namespace Gladiator.Character
             vaultClip = MotionLibrary.Get("vault"); climbClip = MotionLibrary.Get("climb");
             UsingClips = true;
         }
-
-        static bool IsLimb(int i) => i == SK.LeftArm || i == SK.LeftForeArm || i == SK.RightArm || i == SK.RightForeArm
-                                  || i == SK.LeftLeg || i == SK.LeftShin || i == SK.RightLeg || i == SK.RightShin;
 
         static Vector3 RestDir(Vector3[] j, int i)
         {
@@ -468,26 +462,6 @@ namespace Gladiator.Character
 
         void StandUp(Transform[] b, Vector3 up, Vector3 right, Vector3 fwd)
         {
-            if (Rig.Metrics.Own)
-            {
-                // the hips level (the clip tips them forward: the belt sloped, the belly out, the seat up), the feet where they were
-                Vector3 hu = b[SK.Hips].rotation * Vector3.up, pos = b[SK.Hips].position;
-                float tip = Mathf.Atan2(Vector3.Dot(hu, fwd), Vector3.Dot(hu, up)) * Mathf.Rad2Deg;
-                Quaternion legL = b[SK.LeftLeg].rotation, legR = b[SK.RightLeg].rotation, back = b[SK.Spine1].rotation;
-                b[SK.Hips].rotation = Quaternion.AngleAxis(-tip, right) * b[SK.Hips].rotation;
-                b[SK.LeftLeg].rotation = legL; b[SK.RightLeg].rotation = legR; b[SK.Spine1].rotation = back;
-                // and the back, the neck and the head as the model was made, standing straight; the back's slider bends it from there
-                float bend = (Rig.Metrics.Posture - 0.65f) * 24f - 2f;
-                for (int i = SK.Spine1; i <= SK.Head; i++)
-                {
-                    Vector3 u = b[i].rotation * Vector3.up; float l = Mathf.Atan2(Vector3.Dot(u, fwd), Vector3.Dot(u, up)) * Mathf.Rad2Deg;
-                    float to = i == SK.Spine1 ? -bend * 0.35f : i == SK.Spine2 ? -bend * 0.7f : i <= SK.Neck2 ? -bend : 0f;
-                    b[i].rotation = Quaternion.AngleAxis(to - l, right) * b[i].rotation;
-                }
-                // the shoulders as made too (the clip has them drawn further back)
-                b[SK.LeftShoulder].rotation = Quaternion.AngleAxis(3f, up) * b[SK.LeftShoulder].rotation;
-                b[SK.RightShoulder].rotation = Quaternion.AngleAxis(-3f, up) * b[SK.RightShoulder].rotation;
-            }
             // legs: the knee nearly straight, the leg turned so the ankle stays over the same spot; the hips rise so the
             // feet stay on the ground, the feet keep their angle to it
             float rise = 0f;
@@ -508,7 +482,6 @@ namespace Gladiator.Character
             }
             b[SK.Hips].position += up * rise;
             for (int k = 0; k < 2; k++) b[k == 0 ? SK.LeftFoot : SK.RightFoot].rotation = footR[k];
-            if (Rig.Metrics.Own) return;
             // the trunk upright over the hips (most of the clip's lean taken out)
             Vector3 tv = b[SK.Neck1].position - b[SK.Hips].position;
             float lean = Mathf.Atan2(Vector3.Dot(tv, fwd), Vector3.Dot(tv, up)) * Mathf.Rad2Deg;
@@ -529,9 +502,12 @@ namespace Gladiator.Character
             Lean = Mathf.Atan2(Vector3.Dot(tv, fwd), Vector3.Dot(tv, up)) * Mathf.Rad2Deg;
         }
 
-        /// <summary>Standing upright, breathing, the arms at his sides. Returns the breath, -1 to 1.</summary>
-        float AtRest(Transform[] b, Vector3 up, Vector3 right, Vector3 fwd)
+        void ShowcaseIdle()
         {
+            if (!Showcase || PreviewAction != null || (PreviewVelocity.HasValue && PreviewVelocity.Value.sqrMagnitude > 1e-4f)) return;
+            var b = Rig.Bones;
+            Transform body = Rig.transform.parent != null ? Rig.transform.parent : Rig.transform;
+            Vector3 up = body.up, right = body.right, fwd = body.forward;
             if (StandTall) StandUp(b, up, right, fwd);
             float br = Mathf.Sin(time * 1.6f);                       // a slow breath, about every four seconds
             float inhale = br * 0.5f + 0.5f;
@@ -545,53 +521,12 @@ namespace Gladiator.Character
                 if (outDir.sqrMagnitude > 1e-6f) b[sh].rotation = Quaternion.AngleAxis(inhale * 3f, Vector3.Cross(outDir.normalized, up)) * b[sh].rotation;
                 // the arm in to his side (not held out), the elbow a touch bent
                 Vector3 a = (b[fore].position - b[arm].position).normalized;
-                bool own = Rig.Metrics.Own;
-                Vector3 want = Vector3.Lerp(a, -up + outDir.normalized * 0.1f + fwd * (own ? 0.05f : 0f), own ? 0.95f : 0.6f).normalized;
+                Vector3 want = Vector3.Lerp(a, -up + outDir.normalized * 0.1f, 0.6f).normalized;
                 b[arm].rotation = Quaternion.FromToRotation(a, want) * b[arm].rotation;
                 Vector3 f2 = (b[hand].position - b[fore].position).normalized;
-                Vector3 hang = (Vector3.Lerp(f2, -up, own ? 0.85f : 0.55f) + fwd * (own ? 0.13f : 0.22f)).normalized;   // (the hands by his thighs, not held off them)
+                Vector3 hang = (Vector3.Lerp(f2, -up, 0.55f) + fwd * 0.22f).normalized;   // (the hands by his thighs, not held off them)
                 b[fore].rotation = Quaternion.FromToRotation(f2, hang) * b[fore].rotation;
             }
-            return br;
-        }
-
-        float easeWeight;
-        Vector3 easeHips;
-        readonly Quaternion[] easeRot = new Quaternion[SK.Count];
-        /// <summary>The player's own model, in the game: standing about with nothing in his hands he stands as in the creator,
-        /// not in the clips' ready crouch. It comes in over a third of a second and goes as he moves or draws.</summary>
-        void StandAtEase(Transform body, float dt, bool dead, bool riding, bool onLadder)
-        {
-            if (!Rig.Metrics.Own || Fighter == null || Showcase) return;
-            bool ease = !dead && !riding && !onLadder && Fighter.State == FighterState.Idle && Fighter.IsGrounded && !Fighter.WeaponInHand
-                        && !Fighter.Crouching && !Fighter.HandsFull && PreviewAction == null && PreviewVelocity == null;
-            easeWeight = Mathf.MoveTowards(easeWeight, ease ? 1f : 0f, dt * (ease ? 3f : 6f));
-            float w = Mathf.SmoothStep(0f, 1f, easeWeight) * (1f - Mathf.SmoothStep(0f, 1f, moveBlend)) * (1f - Mathf.Clamp01(actionWeight)) * (1f - Mathf.Clamp01(guardWeight));
-            if (w < 1e-3f) return;
-            var b = Rig.Bones;
-            easeHips = b[SK.Hips].position;
-            for (int i = 0; i < SK.Count; i++) easeRot[i] = b[i].rotation;
-            AtRest(b, body.up, body.right, body.forward);
-            for (int k = 0; k < 2; k++)      // the palms to his thighs, the hands on along the forearms
-            {
-                int arm = k == 0 ? SK.LeftArm : SK.RightArm; float sx = Mathf.Sign(Rig.Metrics.Joints[arm].x);
-                Vector3 axis = k == 0 ? Vector3.left : Vector3.right, fore = b[arm + 2].position - b[arm + 1].position, inward = -sx * body.right;
-                Aim(b[arm + 1], axis, fore, inward, Vector3.down);
-                Aim(b[arm + 2], axis, Quaternion.AngleAxis(-6f * sx, body.forward) * fore, inward, Vector3.down);
-            }
-            if (w > 0.999f) return;
-            b[SK.Hips].position = Vector3.Lerp(easeHips, b[SK.Hips].position, w);
-            for (int i = 0; i < SK.Count; i++) easeRot[i] = Quaternion.Slerp(easeRot[i], b[i].rotation, w);
-            for (int i = 0; i < SK.Count; i++) b[i].rotation = easeRot[i];   // (parents first)
-        }
-
-        void ShowcaseIdle()
-        {
-            if (!Showcase || PreviewAction != null || (PreviewVelocity.HasValue && PreviewVelocity.Value.sqrMagnitude > 1e-4f)) return;
-            var b = Rig.Bones;
-            Transform body = Rig.transform.parent != null ? Rig.transform.parent : Rig.transform;
-            Vector3 up = body.up, right = body.right, fwd = body.forward;
-            float br = AtRest(b, up, right, fwd);
             // he looks about: holds a while, turns his head slowly to a new side
             if (time >= lookNext)
             {
@@ -695,7 +630,6 @@ namespace Gladiator.Character
                 long tc0 = Gladiator.Core.FramePerf.Begin();
                 PoseFromClips(dead ? Vector3.zero : local, dt, body);
                 if (!dead) StraightenBack(body);
-                StandAtEase(body, dt, dead, riding, onLadder);
                 if (riding) PoseRider(body);
                 else if (!dead && Fighter != null && Fighter.DismountAnim < 1f) PoseGettingOff(body);
                 if (onLadder) PoseClimber(body);
@@ -1015,10 +949,7 @@ namespace Gladiator.Character
         {
             var b = Rig.Bones;
             // shoulders: the collarbones swing back (open chest) or forward (closed), the arms go with them
-            // (a body on its own skeleton needs no help to stand straight: as the creator starts it, it is as the clips
-            // have it, and the sliders go either way from there)
-            bool own = Rig.Metrics.Own;
-            float sh = (Rig.Metrics.ShoulderBack - (own ? 0.65f : 0.35f)) * 40f;
+            float sh = (Rig.Metrics.ShoulderBack - 0.35f) * 40f;
             if (Mathf.Abs(sh) > 0.1f)
             {
                 Vector3 up = body.up;
@@ -1026,7 +957,7 @@ namespace Gladiator.Character
                 b[SK.RightShoulder].rotation = Quaternion.AngleAxis(sh, up) * b[SK.RightShoulder].rotation;
             }
             // and drop (or shrug): each collarbone turns its outer end down, up to 15 degrees
-            float drop = ((own ? 0.55f : 0.5f) - Rig.Metrics.ShoulderHeight) * 30f;   // (the clips carry them higher than the player's model was made: shrugged)
+            float drop = (0.5f - Rig.Metrics.ShoulderHeight) * 30f;
             if (Mathf.Abs(drop) > 0.1f)
                 for (int k = 0; k < 2; k++)
                 {
@@ -1034,8 +965,8 @@ namespace Gladiator.Character
                     Vector3 dropAxis = Vector3.Cross(arm.position - s.position, -body.up);
                     if (dropAxis.sqrMagnitude > 1e-8f) s.rotation = Quaternion.AngleAxis(drop, dropAxis.normalized) * s.rotation;
                 }
-            float a = (Rig.Metrics.Posture - (own ? 0.65f : 0f)) * 24f;
-            if (Mathf.Abs(a) < 0.1f) return;
+            float a = Rig.Metrics.Posture * 24f;
+            if (a < 0.1f) return;
             Vector3 axis = body.right;
             b[SK.Spine1].rotation = Quaternion.AngleAxis(-a * 0.35f, axis) * b[SK.Spine1].rotation;
             b[SK.Spine2].rotation = Quaternion.AngleAxis(-a * 0.35f, axis) * b[SK.Spine2].rotation;
@@ -1043,7 +974,7 @@ namespace Gladiator.Character
             // The gaze gets the 70% back, but from the head nodding forward on an upright neck, not from the neck
             // leaning forward: that carried the head out in front of the chest (a vulture's neck). The neck is also
             // pulled back a little past that (the clips carry the head forward), and the head nods that much more.
-            float tuck = a;
+            float tuck = Rig.Metrics.Posture * 24f;
             b[SK.Neck1].rotation = Quaternion.AngleAxis(a * 0.3f - tuck, axis) * b[SK.Neck1].rotation;
             b[SK.Head].rotation = Quaternion.AngleAxis(a * 0.4f + tuck, axis) * b[SK.Head].rotation;
         }
@@ -1380,15 +1311,7 @@ namespace Gladiator.Character
             blend[i] = Quaternion.Slerp(blend[i], q, w);
         }
 
-        /// <summary>The wrist turned so that the closed hand lies along what it holds (as far as a wrist turns).</summary>
-        void TurnHand(int hand, Vector3 along)
-        {
-            Transform h = Rig.Bones[hand]; Vector3 z = h.rotation * Vector3.forward;
-            if (Vector3.Dot(z, along) < 0f) along = -along;
-            h.rotation = Quaternion.RotateTowards(Quaternion.identity, Quaternion.FromToRotation(z, along), 45f) * h.rotation;
-        }
-
-        Vector3 GripPoint(int hand, int fingers) => Rig.GripOut != Vector3.zero ? Rig.GripPoint(hand == SK.LeftHand) : Vector3.Lerp(Rig.Bones[hand].position, Rig.Bones[fingers].position, 0.45f);
+        Vector3 GripPoint(int hand, int fingers) => Vector3.Lerp(Rig.Bones[hand].position, Rig.Bones[fingers].position, 0.45f);
 
         /// <summary>
         /// After the body is posed: weapons into the hands, shield on the forearm or the back, bow and arrow.
@@ -1528,7 +1451,6 @@ namespace Gladiator.Character
                     Vector3 up = Vector3.ProjectOnPlane(b[SK.RightHand].rotation * Vector3.up, dir);
                     if (up.sqrMagnitude < 1e-4f) up = Vector3.ProjectOnPlane(Vector3.up, dir);
                     if (up.sqrMagnitude < 1e-4f) up = body.right;
-                    if (Rig.GripOut != Vector3.zero) { TurnHand(SK.RightHand, dir); TurnHand(SK.LeftHand, dir); rGrip = Rig.GripPoint(false); }
                     WeaponSocket.SetPositionAndRotation(rGrip, Quaternion.LookRotation(dir, up.normalized));
                 }
             }
@@ -1554,8 +1476,7 @@ namespace Gladiator.Character
                     grip = Quaternion.Slerp(grip, up, guardBlend);
                 }
                 if (overOn) grip = Quaternion.Slerp(grip, Quaternion.LookRotation(overDir, body.up), overBlend);
-                if (Rig.GripOut != Vector3.zero) { TurnHand(SK.RightHand, grip * Vector3.forward); WeaponSocket.SetPositionAndRotation(Rig.GripPoint(false), grip); }
-                else WeaponSocket.SetPositionAndRotation(hand.position + hand.rotation * new Vector3(0.07f * S, -0.01f * S, 0f), grip);
+                WeaponSocket.SetPositionAndRotation(hand.position + hand.rotation * new Vector3(0.07f * S, -0.01f * S, 0f), grip);
             }
 
             // Left hand: bow, or a second weapon.
@@ -1601,18 +1522,8 @@ namespace Gladiator.Character
                         Vector3 fore = (hand.position - b[SK.LeftForeArm].position).normalized;
                         grip = Quaternion.FromToRotation(thumb, Vector3.Slerp(thumb, fore, leftBladeAlign)) * grip;
                     }
-                    if (Rig.GripOut != Vector3.zero) { TurnHand(SK.LeftHand, grip * Vector3.forward); lGrip = Rig.GripPoint(true); }
                     LeftSocket.SetPositionAndRotation(lGrip, grip);
                 }
-            }
-
-            // the hands close on what they hold; empty, the fingers hang a little bent
-            if (Rig.Closes)
-            {
-                bool shieldHeld = shield != null && Fighter != null && Fighter.EquippedShield != null && !Fighter.EquippedShield.OnBack;
-                bool right = Fighter == null ? WeaponSocket != null : main != null && (!bow || drawing);
-                bool left = shieldHeld || twoHandGrip || bow || torchBlend > 0.5f || (Fighter != null && Fighter.OffWeapon != null && Fighter.WeaponInHand);
-                Rig.Close(left ? 1f : 0.18f, right ? 1f : 0.18f, poseDt * 8f);
             }
 
             if (shield != null && Fighter != null && Fighter.EquippedShield != null && Fighter.EquippedShield.OnBack)

@@ -76,7 +76,7 @@ namespace Gladiator.UI
             onCancel = cancel;
             title.text = heading;
             Said = said ?? "";
-            saidText.text = string.IsNullOrEmpty(said) ? "" : "«" + said + "»";
+            saidText.text = string.IsNullOrEmpty(said) ? "" : "«" + Gladiator.Character.PlayerVoice.Adapt(said) + "»";
             // the answer's height: about 58 letters a line
             float saidH = string.IsNullOrEmpty(said) ? 0f : Mathf.Ceil((said.Length + 2) / 58f) * 21f + 14f;
             saidText.rectTransform.sizeDelta = new Vector2(560, saidH);
@@ -86,7 +86,7 @@ namespace Gladiator.UI
             {
                 var row = PS2UI.Anchored(PS2UI.Rect(panel, "Row" + i, new Color(0.16f, 0.11f, 0.07f, 0.85f)), new Vector2(0.5f, 1f),
                     new Vector2(0, -70 - saidH - i * step), new Vector2(520, rowH));
-                PS2UI.Text(row, options[i].Label, many ? 17 : 20, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(500, 28), PS2UI.Parchment);
+                PS2UI.Text(row, Gladiator.Character.PlayerVoice.Adapt(options[i].Label), many ? 17 : 20, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(500, 28), PS2UI.Parchment);
                 rows.Add(row);
             }
             panel.sizeDelta = new Vector2(600, (many ? 150f : 190f) + saidH + options.Count * step);
@@ -127,7 +127,7 @@ namespace Gladiator.UI
                 var t = rows[i].GetComponentInChildren<Text>();
                 t.color = !on ? new Color(0.5f, 0.47f, 0.42f) : sel ? Color.white : PS2UI.Parchment;
             }
-            descText.text = options.Count > 0 ? options[Selected].Blurb : "";
+            descText.text = options.Count > 0 ? Gladiator.Character.PlayerVoice.Adapt(options[Selected].Blurb) : "";
         }
 
         void Update()

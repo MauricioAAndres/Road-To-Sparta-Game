@@ -75,40 +75,6 @@ namespace Gladiator.Character
         public float HeadScale, HeadH, ChinY, HeadHalfW, HeadHalfD;
         public readonly Vector3[] Joints = new Vector3[SomaSkeleton.Count];
 
-        /// <summary>The skeleton is the body's own (<see cref="FitTo"/>): it already stands as its maker posed it, so the
-        /// clips turn its trunk as it is, not after bending it onto their own spine (see HumanoidPoser.InitClips).</summary>
-        public bool Own;
-
-        /// <summary>Takes the joints of a modelled body (arms straight out, as ours), scaled evenly to this height, and
-        /// the lengths that go with them.</summary>
-        public void FitTo(System.Collections.Generic.Dictionary<string, Vector3> J, float height, float chinY)
-        {
-            Own = true;
-            float k = H / height;
-            for (int i = 0; i < SomaSkeleton.Count; i++)
-                if (J.TryGetValue(SomaSkeleton.Names[i], out var v)) Joints[i] = v * k;
-            var j = Joints;
-            LegTopY = j[SomaSkeleton.LeftLeg].y; KneeY = j[SomaSkeleton.LeftShin].y; AnkleY = j[SomaSkeleton.LeftFoot].y;
-            HipsY = j[SomaSkeleton.Hips].y; Neck1Y = j[SomaSkeleton.Neck1].y; ArmY = j[SomaSkeleton.LeftArm].y;
-            LegX = Mathf.Abs(j[SomaSkeleton.LeftLeg].x); KneeX = Mathf.Abs(j[SomaSkeleton.LeftShin].x);
-            ShoulderHalf = Mathf.Abs(j[SomaSkeleton.LeftArm].x);
-            UpperArm = Vector3.Distance(j[SomaSkeleton.LeftArm], j[SomaSkeleton.LeftForeArm]);
-            ForeArm = Vector3.Distance(j[SomaSkeleton.LeftForeArm], j[SomaSkeleton.LeftHand]);
-            HandLen = Vector3.Distance(j[SomaSkeleton.LeftHand], j[SomaSkeleton.LeftHandMiddleEnd]);
-            ChinY = chinY * k; HeadH = H - ChinY; HeadScale = HeadH / 0.245f;
-            HeadHalfW = 0.08f * HeadScale; HeadHalfD = 0.1f * HeadScale;
-            ThighR = 0.062f * k; KneeR = 0.045f * k; CalfR = 0.047f * k;   // (measured on it: what keeps its skirt off its legs)
-            Vector3 hd = j[SomaSkeleton.Head];
-            j[SomaSkeleton.Jaw] = hd + new Vector3(0, -0.01f, 0.03f) * HeadScale;
-            j[SomaSkeleton.LeftEye] = new Vector3(-0.032f * HeadScale, ChinY + HeadH * 0.55f, hd.z + HeadHalfD * 0.8f);
-            j[SomaSkeleton.RightEye] = new Vector3(0.032f * HeadScale, ChinY + HeadH * 0.55f, hd.z + HeadHalfD * 0.8f);
-            for (int side = -1; side <= 1; side += 2)
-            {
-                int hand = side < 0 ? SomaSkeleton.LeftHand : SomaSkeleton.RightHand;
-                j[hand + 1] = j[hand] + new Vector3(side * 0.06f, -0.01f, 0.06f) * S;
-            }
-        }
-
         public BodyMetrics(CharacterAppearance a)
         {
             float fem = Fem = Mathf.Clamp01(a.Femininity);

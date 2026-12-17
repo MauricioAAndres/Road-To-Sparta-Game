@@ -9,7 +9,9 @@ using SK = Gladiator.Character.SomaSkeleton;
 namespace Gladiator.Character
 {
     /// <summary>
-    /// The Spartan's red cloak, down to the ankles: a cloth of 11 x 20 points pinned across the back of the shoulders.
+    /// The Spartan's red cloak, down to the ankles: a cloth 11 points across. Its top lies on him: rows of
+    /// points fixed on the surface of his body (tunic, breastplate, whatever he wears), from round the base of the neck out over
+    /// the shoulders, and moved with it; the cloth hangs free from the last of them, 19 rows down.
     /// Verlet steps at 90 a second (Burst): gravity, the air against each bit of cloth as it faces it (it billows and
     /// slows edge-on, not all alike), a breeze that gusts; then soft links (it folds, it does not stand like a board),
     /// and the body's shapes keep it out: back, hips, thighs, shins, the arms (a swing of the sword pushes it), the
@@ -21,14 +23,16 @@ namespace Gladiator.Character
     [DefaultExecutionOrder(1000)] // after the poser has put the bones
     public class Cape : MonoBehaviour
     {
-        const int W = 11, H = 20, H_ = H;   // points across, points down
+        const int W = 11, Y = 4, H = Y + 19, H_ = H;   // points across; rows lying on the shoulders, rows in all
         const float Step = 1f / 90f;
         const int Caps = 10;
 
         HumanoidRig rig;
         Gladiator.Combat.Fighter fighter;
         Transform chest, body;
-        Vector3[] anchor;                   // the top row, in the chest's space
+        // the rows on the shoulders: where each point is on the body as built, and the bones it goes with
+        Vector3[] pinAt; BoneWeight[] pinBw; Matrix4x4[] bind; int[] pinBones; readonly Matrix4x4[] pinM = new Matrix4x4[SK.Count];
+        readonly Vector3[] pins = new Vector3[W * Y];
         Vector3[] p, prev;
         float[] restAcross, restDown, restShear, restBend, restBendX;
         Mesh mesh; Transform holder;
@@ -69,24 +73,12 @@ namespace Gladiator.Character
             Drop();
             rig = r; tint = color; s = r.Scale; phase = UnityEngine.Random.value * 10f;
             fighter = GetComponent<Gladiator.Combat.Fighter>();
-            var B = r.Bones;
-            chest = B[SK.Chest]; body = r.transform;
-            // the top: across the back of the shoulders, a little over them at the ends (the cloak is pinned there)
-            Vector3 fwd = body.forward, up = body.up;
-            Vector3 L = B[SK.LeftArm].position, R = B[SK.RightArm].position;
-            anchor = new Vector3[W];
-            for (int i = 0; i < W; i++)
-            {
-                float u = i / (W - 1f), m = Mathf.Abs(u - 0.5f) * 2f;   // 0 in the middle, 1 at a shoulder
-                Vector3 a = Vector3.LerpUnclamped(L, R, Mathf.Lerp(-0.1f, 1.1f, u))
-                          - fwd * (0.1f * s * (1f - m * m * 0.75f))          // round the back, over the shoulder caps
-                          + up * (0.05f * s * (0.4f + m * 0.6f));          // up over the shoulders at the ends
-                anchor[i] = chest.InverseTransformPoint(a);
-            }
+            chest = r.Bones[SK.Chest]; body = r.transform;
+            Pin();
             p = new Vector3[W * H]; prev = new Vector3[W * H];
             Lay(true);
             // it can rise to some fifty-five degrees off the plumb, no more (a row at least this much under the one above)
-            rowDrop = 0f; for (int i = 0; i < W; i++) rowDrop += (p[i].y - p[(H - 1) * W + i].y) / (H - 1f); rowDrop *= 0.55f / W;
+            rowDrop = 0f; for (int i = 0; i < W; i++) rowDrop += (p[(Y - 1) * W + i].y - p[(H - 1) * W + i].y) / (H - Y); rowDrop *= 0.55f / W;
             restAcross = new float[W * H]; restDown = new float[W * H]; restShear = new float[W * H]; restBend = new float[W * H]; restBendX = new float[W * H];
             for (int j = 0; j < H; j++)
                 for (int i = 0; i < W; i++)
@@ -153,22 +145,107 @@ namespace Gladiator.Character
             }
         }
 
+        /// <summary>Finds where the cloak's top lies: each point set down on the body's own surface, from outside, as it
+        /// is dressed, and bound to the bones that move it there.</summary>
+        void Pin()
+        {
+            var m = rig.Renderer.sharedMesh; bind = m.bindposes;
+            var v = m.vertices; var bw = m.boneWeights; var tri = m.triangles;
+            var M = rig.Metrics; Vector3 neck = M.Joints[SK.Neck1], arm = M.Joints[SK.LeftArm];
+            float left = Mathf.Sign(arm.x), half = Mathf.Abs(arm.x), low = M.ArmY - 0.2f * s;
+            // only what is round the shoulders (and never the head: a helmet hangs over them)
+            var near = new System.Collections.Generic.List<int>(2048);
+            for (int t = 0; t < tri.Length; t += 3)
+            {
+                Vector3 a = v[tri[t]];
+                if (a.y < low || Mathf.Abs(a.x) > half * 1.4f) continue;
+                int b = bw[tri[t]].boneIndex0;
+                if (b == SK.Head || b == SK.Jaw || b == SK.Neck2) continue;
+                near.Add(t);
+            }
+            pinAt = new Vector3[W * Y]; pinBw = new BoneWeight[W * Y];
+            var used = new bool[SK.Count]; var sum = new float[SK.Count];
+            for (int j = 0; j < Y; j++)
+                for (int i = 0; i < W; i++)
+                {
+                    float u = i / (W - 1f) * 2f - 1f, e = Mathf.Abs(u), k = j / (Y - 1f), ee = e * e * (3f - 2f * e);   // -1 its left shoulder, 0 the spine, 1 the right
+                    float th = u * 100f * Mathf.Deg2Rad, r = M.NeckR + 0.02f * s;
+                    // from round the base of the neck ...
+                    var n0 = new Vector3(-left * Mathf.Sin(th) * r, neck.y + 0.01f * s, neck.z - Mathf.Cos(th) * r);
+                    var d0 = new Vector3(-left * Mathf.Sin(th) * 0.4f, 1f, -0.7f * Mathf.Cos(th));
+                    // ... out to the caps of the shoulders, and at the spine a little way down the back
+                    var n1 = new Vector3(-left * u * half * 0.98f, M.ArmY + Mathf.Lerp(-0.04f, 0.05f, ee) * s, arm.z + Mathf.Lerp(-0.1f, -0.03f, ee) * s);
+                    var d1 = new Vector3(0f, Mathf.Lerp(0.2f, 1f, ee), Mathf.Lerp(-1f, -0.6f, ee));
+                    Vector3 q = Vector3.Lerp(n0, n1, k), dir = Vector3.Lerp(d0.normalized, d1.normalized, k).normalized;
+                    float from = Mathf.Lerp(0.07f, 0.16f, k) * s, best = from + 0.14f * s; int hit = -1; float hu = 0f, hv = 0f;
+                    Vector3 o = q + dir * from;
+                    foreach (int t in near)
+                    {
+                        Vector3 a = v[tri[t]], ab = v[tri[t + 1]] - a, ac = v[tri[t + 2]] - a;
+                        Vector3 pv = Vector3.Cross(-dir, ac); float det = Vector3.Dot(ab, pv);
+                        if (Mathf.Abs(det) < 1e-12f) continue;
+                        Vector3 tv = o - a; float bu = Vector3.Dot(tv, pv) / det; if (bu < 0f || bu > 1f) continue;
+                        Vector3 qv = Vector3.Cross(tv, ab); float bv = Vector3.Dot(-dir, qv) / det; if (bv < 0f || bu + bv > 1f) continue;
+                        float at = Vector3.Dot(ac, qv) / det;
+                        if (at >= 0f && at < best) { best = at; hit = t; hu = bu; hv = bv; }
+                    }
+                    int p_ = j * W + i;
+                    pinAt[p_] = (hit >= 0 ? o - dir * best : q) + dir * ((0.014f + 0.022f * Mathf.Sin(Mathf.PI * Mathf.Clamp01((e - 0.15f) / 0.95f)) * Mathf.Clamp01(k * 1.5f)) * s);   // (more over the roots of the arms: drawn back, they stand up under it)
+                    System.Array.Clear(sum, 0, sum.Length);
+                    if (hit < 0) sum[SK.Chest] = 1f;
+                    else for (int c = 0; c < 3; c++)
+                    {
+                        var w = bw[tri[hit + c]]; float f = c == 0 ? 1f - hu - hv : c == 1 ? hu : hv;
+                        sum[w.boneIndex0] += w.weight0 * f; sum[w.boneIndex1] += w.weight1 * f; sum[w.boneIndex2] += w.weight2 * f; sum[w.boneIndex3] += w.weight3 * f;
+                    }
+                    var res = new BoneWeight(); float tot = 0f;
+                    for (int c = 0; c < 4; c++)
+                    {
+                        int b = 0; for (int x = 1; x < sum.Length; x++) if (sum[x] > sum[b]) b = x;
+                        float w = sum[b]; sum[b] = 0f; tot += w; if (w > 0f) used[b] = true;
+                        if (c == 0) { res.boneIndex0 = b; res.weight0 = w; } else if (c == 1) { res.boneIndex1 = b; res.weight1 = w; }
+                        else if (c == 2) { res.boneIndex2 = b; res.weight2 = w; } else { res.boneIndex3 = b; res.weight3 = w; }
+                    }
+                    res.weight0 /= tot; res.weight1 /= tot; res.weight2 /= tot; res.weight3 /= tot;
+                    pinBw[p_] = res;
+                }
+            var l = new System.Collections.Generic.List<int>(); for (int b = 0; b < used.Length; b++) if (used[b]) l.Add(b);
+            pinBones = l.ToArray();
+        }
+
+        /// <summary>The rows on his shoulders, where they are now.</summary>
+        void Pins()
+        {
+            foreach (int b in pinBones) pinM[b] = rig.Bones[b].localToWorldMatrix * bind[b];
+            for (int k = 0; k < pins.Length; k++)
+            {
+                var w = pinBw[k]; Vector3 a = pinAt[k];
+                Vector3 q = pinM[w.boneIndex0].MultiplyPoint3x4(a) * w.weight0;
+                if (w.weight1 > 0f) q += pinM[w.boneIndex1].MultiplyPoint3x4(a) * w.weight1;
+                if (w.weight2 > 0f) q += pinM[w.boneIndex2].MultiplyPoint3x4(a) * w.weight2;
+                if (w.weight3 > 0f) q += pinM[w.boneIndex3].MultiplyPoint3x4(a) * w.weight3;
+                pins[k] = q;
+            }
+        }
+
         /// <summary>Hanging behind him, from the pins down to his ankles, a little wider below; with
         /// <paramref name="pleats"/> in soft folds (the rest shape: the cloth has more breadth than the straight line).</summary>
         void Lay(bool pleats)
         {
             var B = rig.Bones;
             Vector3 fwd = body.forward, up = body.up;
-            float topY = Vector3.Dot(chest.TransformPoint(anchor[W / 2]), up);
+            Pins();
+            const int E = (Y - 1) * W;   // (the last row on his shoulders: it hangs from there)
             float footY = Vector3.Dot((B[SK.LeftFoot].position + B[SK.RightFoot].position) * 0.5f, up) + 0.035f * s;
-            float len = Mathf.Max(0.5f, topY - footY);
-            Vector3 mid = chest.TransformPoint(anchor[W / 2]);
-            for (int j = 0; j < H; j++)
+            Vector3 mid = pins[E + W / 2];
+            for (int k = 0; k < pins.Length; k++) p[k] = prev[k] = pins[k];
+            for (int j = Y; j < H; j++)
             {
-                float t = j / (H - 1f);
+                float t = (j - Y + 1f) / (H - Y);
                 for (int i = 0; i < W; i++)
                 {
-                    Vector3 a = chest.TransformPoint(anchor[i]);
+                    Vector3 a = pins[E + i];
+                    float len = Mathf.Max(0.5f, Vector3.Dot(a, up) - footY);
                     Vector3 side = a - mid; side -= up * Vector3.Dot(side, up);
                     // past the shoulder blades it falls clear of the back and the seat, a hand's breadth behind
                     float back = 0.11f * s * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / 0.45f));
@@ -199,7 +276,8 @@ namespace Gladiator.Character
             acc += dt;
             int n = Mathf.Min(most, (int)(acc / st));
             acc -= n * st; if (n == most) acc = Mathf.Min(acc, st);
-            for (int i = 0; i < W; i++) { aFrom[i] = aTo[i]; aTo[i] = chest.TransformPoint(anchor[i]); }
+            Pins();
+            for (int i = 0; i < W * Y; i++) { aFrom[i] = aTo[i]; aTo[i] = pins[i]; }
             if (n > 0)
             {
                 var B = rig.Bones; float c = 0.025f * s;
@@ -314,7 +392,7 @@ namespace Gladiator.Character
         {
             Free();
             P = new NativeArray<float3>(W * H, Allocator.Persistent); Prev = new NativeArray<float3>(W * H, Allocator.Persistent);
-            aFrom = new NativeArray<float3>(W, Allocator.Persistent); aTo = new NativeArray<float3>(W, Allocator.Persistent);
+            aFrom = new NativeArray<float3>(W * Y, Allocator.Persistent); aTo = new NativeArray<float3>(W * Y, Allocator.Persistent);
             RA = new NativeArray<float>(restAcross, Allocator.Persistent); RD = new NativeArray<float>(restDown, Allocator.Persistent);
             RS = new NativeArray<float>(restShear, Allocator.Persistent); RB = new NativeArray<float>(restBend, Allocator.Persistent); RX = new NativeArray<float>(restBendX, Allocator.Persistent);
             caps = new NativeArray<float4>(Caps * 2, Allocator.Persistent);
@@ -326,7 +404,7 @@ namespace Gladiator.Character
             if (!P.IsCreated) return;
             if (running) { job.Complete(); running = false; }
             for (int k = 0; k < p.Length; k++) { P[k] = p[k]; Prev[k] = prev[k]; }
-            for (int i = 0; i < W; i++) aFrom[i] = aTo[i] = p[i];
+            for (int i = 0; i < W * Y; i++) aFrom[i] = aTo[i] = p[i];
         }
         void Free()
         {
@@ -334,7 +412,7 @@ namespace Gladiator.Character
             if (P.IsCreated) { mVerts.Dispose(); mNorms.Dispose(); P.Dispose(); Prev.Dispose(); aFrom.Dispose(); aTo.Dispose(); RA.Dispose(); RD.Dispose(); RS.Dispose(); RB.Dispose(); RX.Dispose(); caps.Dispose(); }
         }
 
-        /// <summary>The cloth's steps (Burst). The pinned row goes from where the pins were last frame to where they are
+        /// <summary>The cloth's steps (Burst). The rows on his shoulders go from where they were last frame to where they are
         /// now, step by step.</summary>
         [BurstCompile]
         struct ClothJob : IJob
@@ -366,7 +444,7 @@ namespace Gladiator.Character
                 for (int st = 0; st < Steps; st++)
                 {
                     float f = (st + 1f) / Steps, tm = Time + st * H;
-                    for (int j = 1; j < H_; j++)
+                    for (int j = Y; j < H_; j++)
                         for (int i = 0; i < W; i++)
                         {
                             int k = j * W + i;
@@ -381,11 +459,10 @@ namespace Gladiator.Character
                             Prev[k] = P[k];
                             P[k] = P[k] + nv * H + g;
                         }
-                    for (int i = 0; i < W; i++) P[i] = Prev[i] = math.lerp(From[i], To[i], f);
-                    float topY = 0f; for (int i = 0; i < W; i++) topY += P[i].y; topY /= W;
+                    for (int i = 0; i < W * Y; i++) P[i] = Prev[i] = math.lerp(From[i], To[i], f);
                     for (int it = 0; it < Passes; it++)
                     {
-                        for (int j = 0; j < H_; j++)
+                        for (int j = Y - 2; j < H_; j++)   // (those above lie on him)
                             for (int i = 0; i < W; i++)
                             {
                                 int k = j * W + i;
@@ -397,15 +474,15 @@ namespace Gladiator.Character
                             }
                         for (int c = 0; c < Caps.Length / 2; c++) Push(Caps[c * 2].xyz, Caps[c * 2 + 1].xyz, Caps[c * 2].w);
                         if (ShieldC.w > 0f) Disc();
-                        for (int k = W; k < P.Length; k++)
+                        for (int k = W * Y; k < P.Length; k++)
                         {
                             var q = P[k];
                             if (q.y < Floor) q.y = Floor;
                             if (!Down)
                             {
-                                float maxY = topY - (k / W) * Drop;
+                                float maxY = P[(Y - 1) * W + k % W].y - (k / W - Y + 1) * Drop;
                                 if (q.y > maxY) q.y = maxY;
-                                float over = math.dot(q - (k < W * 6 ? Top : Low), Fwd) - Margin;
+                                float over = math.dot(q - (k < W * (Y + 5) ? Top : Low), Fwd) - Margin;
                                 if (over > 0f) q -= Fwd * over;
                             }
                             P[k] = q;
@@ -427,8 +504,8 @@ namespace Gladiator.Character
                 float3 d = P[b] - P[a];
                 float len = math.length(d); if (len < 1e-5f) return;
                 float e = (len - rest) / len * 0.5f * k;
-                if (a < W) P[b] = P[b] - d * (e * 2f);          // the pinned row does not give
-                else if (b < W) P[a] = P[a] + d * (e * 2f);
+                if (a < W * Y) { if (b >= W * Y) P[b] = P[b] - d * (e * 2f); }   // the rows on his shoulders do not give
+                else if (b < W * Y) P[a] = P[a] + d * (e * 2f);
                 else { P[a] = P[a] + d * e; P[b] = P[b] - d * e; }
             }
 
@@ -436,7 +513,7 @@ namespace Gladiator.Character
             {
                 float3 ab = b - a; float l2 = math.lengthsq(ab); if (l2 < 1e-6f) return;
                 float r2 = r * r;
-                for (int k = W; k < P.Length; k++)
+                for (int k = W * Y; k < P.Length; k++)
                 {
                     float3 ap = P[k] - a;
                     float t = math.saturate(math.dot(ap, ab) / l2);
@@ -451,7 +528,7 @@ namespace Gladiator.Character
             void Disc()
             {
                 float3 c = ShieldC.xyz, n = ShieldN.xyz; float r = ShieldC.w, th = ShieldN.w;
-                for (int k = W; k < P.Length; k++)
+                for (int k = W * Y; k < P.Length; k++)
                 {
                     float3 d = P[k] - c;
                     float h = math.dot(d, n);

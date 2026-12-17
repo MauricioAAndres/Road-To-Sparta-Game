@@ -157,7 +157,7 @@ namespace Gladiator.UI
             {
                 case 0: a.Shirt = W(a.Shirt + dir, Character.CharacterAppearance.Shirts.Length); break;
                 case 1: a.ClothColor = W(a.ClothColor + dir, Character.CharacterAppearance.ClothColors.Length); break;
-                case 2: a.Pants = W(a.Pants + dir, Character.CharacterAppearance.PantsNames.Length); break;
+                case 2: a.Pants = W(a.Pants + dir, Character.CharacterAppearance.PantsChoices); break;
                 case 3: a.PantsColor = W(a.PantsColor + dir, Character.CharacterAppearance.ClothColors.Length); break;
                 case 4: a.Shoes = W(a.Shoes + dir, Character.CharacterAppearance.ShoesNames.Length); break;
                 case 5: a.HairStyle = W(a.HairStyle + dir, Character.CharacterAppearance.HairStyles.Length); break;
@@ -178,7 +178,7 @@ namespace Gladiator.UI
             {
                 case 0: return "CAMISA:          " + N(Character.CharacterAppearance.Shirts, a.Shirt);
                 case 1: return "COLOR CAMISA:    " + N(Character.CharacterAppearance.ClothColorNames, a.ClothColor);
-                case 2: return "PANTALON:        " + N(Character.CharacterAppearance.PantsNames, a.Pants);
+                case 2: return "PANTALON:        " + N(Character.CharacterAppearance.PantsNames, a.Pants < Character.CharacterAppearance.PantsChoices ? a.Pants : 0);
                 case 3: return "COLOR PANTALON:  " + N(Character.CharacterAppearance.ClothColorNames, a.PantsColor);
                 case 4: return "CALZADO:         " + N(Character.CharacterAppearance.ShoesNames, a.Shoes);
                 case 5: return "PEINADO:         " + N(Character.CharacterAppearance.HairStyles, a.HairStyle);

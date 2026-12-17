@@ -26,7 +26,6 @@ namespace Gladiator.Character
             public Vector3[] Rest;            // Rows * Cols
             public BW[] Weights;
             public float[] Occlusion;
-            public Vector4[] Legs;            // the thighs as they are (the player's model): capsules, two ends each with its radius, left then right
             public float TrimV;               // how far v runs across the border (one row of its pattern)
         }
 
@@ -41,9 +40,8 @@ namespace Gladiator.Character
         int R, C, N;
         Matrix4x4[] bind = new Matrix4x4[3];
         Mesh mesh; Transform holder; MeshRenderer rend;
-        int born;   // (its first frames it has not been drawn yet: not the same as out of view)
         float acc, idle; int tier; bool fresh = true;
-        Vector3 lastHips, origin, lastFacing;
+        Vector3 lastHips, origin;
         JobHandle job; bool running;
         public int Steps { get; private set; }
         public static long Ticks;
@@ -109,7 +107,6 @@ namespace Gladiator.Character
                 for (int k = d.Pinned * C; k < N; k++) m = Mathf.Min(m, DistSeg(d.Rest[k] * sc, a, b));
                 capR[c] = Mathf.Max(0.02f * S * sc, Mathf.Min(nominal[c] * sc, m - 0.006f * S * sc));
             }
-            if (d.Legs != null) { capR[0] = capR[1] = capR[4] = 0.01f * sc; legPad = 0.013f * S * sc; legScale = sc; }   // (its own thighs instead)
 
             Alloc(ra, rd, rs, rb, rx, pull, dev);
 
@@ -160,14 +157,13 @@ namespace Gladiator.Character
             rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; rend.receiveShadows = false;
 
             Matrices(M1); M0.CopyFrom(M1);
-            fresh = true; acc = 0f; idle = 0f; born = Time.frameCount;
+            fresh = true; acc = 0f; idle = 0f;
             lastHips = rig.Bones[SK.Hips].position;
             Kick(0, false, true);
             if (!all.Contains(this)) all.Add(this);
         }
 
-        int[] capBones; float[] capR; float legPad, legScale = 1f;
-        int LegCaps => d.Legs != null ? d.Legs.Length / 2 : 0;
+        int[] capBones; float[] capR;
 
         static float DistSeg(Vector3 p, Vector3 a, Vector3 b)
         {
@@ -206,7 +202,7 @@ namespace Gladiator.Character
             RX = new NativeArray<float>(rx, Allocator.Persistent);
             Pull = new NativeArray<float>(pull, Allocator.Persistent); Dev = new NativeArray<float>(dev, Allocator.Persistent);
             M0 = new NativeArray<float4x4>(3, Allocator.Persistent); M1 = new NativeArray<float4x4>(3, Allocator.Persistent);
-            Caps = new NativeArray<float4>((capR.Length + LegCaps) * 2, Allocator.Persistent);
+            Caps = new NativeArray<float4>(capR.Length * 2, Allocator.Persistent);
             int vc = (R + 1) * (C + 1);
             Verts = new NativeArray<float3>(vc, Allocator.Persistent); Norms = new NativeArray<float3>(vc, Allocator.Persistent);
         }
@@ -238,7 +234,7 @@ namespace Gladiator.Character
             for (int i = 0; i < n; i++)
             {
                 var c = rankOf[i]; float dd = Mathf.Sqrt(rankKey[i]);
-                c.tier = c.rend != null && !c.rend.isVisible && dd > 4f && rankedFrame - c.born > 3 ? 3
+                c.tier = c.rend != null && !c.rend.isVisible && dd > 4f ? 3
                        : i < FineCount && dd < 20f ? 0 : i < FineCount + MidCount && dd < 35f ? 1 : 2;
                 var cast = i < FineCount ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
                 if (c.rend != null && c.rend.shadowCastingMode != cast) c.rend.shadowCastingMode = cast;
@@ -255,10 +251,6 @@ namespace Gladiator.Character
             Vector3 hips = rig.Bones[SK.Hips].position;
             bool moved = (hips - lastHips).sqrMagnitude > 1.5f * 1.5f;
             lastHips = hips;
-            // (turned round at once: the cloth would be left behind, on the wrong side of the legs)
-            Vector3 facing = transform.forward;
-            moved |= lastFacing != Vector3.zero && Vector3.Angle(facing, lastFacing) > 25f;
-            lastFacing = facing;
             if (tier == 3)
             {
                 // nobody sees it: not worked, only kept where he is (so it is seen again when he comes into view)
@@ -286,13 +278,7 @@ namespace Gladiator.Character
             for (int c = 0; c < capR.Length; c++)
             {
                 Caps[c * 2] = new float4(B[capBones[c * 2]].position, capR[c]);
-                Caps[c * 2 + 1] = new float4(B[capBones[c * 2 + 1]].position, capR[c]);
-            }
-            if (LegCaps > 0)
-            {
-                Matrix4x4 l = B[SK.LeftLeg].localToWorldMatrix * bind[1], r = B[SK.RightLeg].localToWorldMatrix * bind[2];
-                for (int i = 0; i < d.Legs.Length; i++)
-                    Caps[capR.Length * 2 + i] = new float4((i < d.Legs.Length / 2 ? l : r).MultiplyPoint3x4(d.Legs[i]), d.Legs[i].w * legScale + legPad);
+                Caps[c * 2 + 1] = new float4(B[capBones[c * 2 + 1]].position, 0f);
             }
             bool down = fighter != null && fighter.Ragdolled;
             origin = B[SK.Hips].position;
@@ -301,7 +287,7 @@ namespace Gladiator.Character
             job = new SkirtJob
             {
                 P = P, Prev = Prev, Rest = Rest, W = W, M0 = M0, M1 = M1, RA = RA, RD = RD, RS = RS, RB = RB, RX = RX,
-                Pull = Pull, Dev = Dev, Caps = Caps, Firm = LegCaps > 0, Rows = R, Cols = C, Pinned = d.Pinned,
+                Pull = Pull, Dev = Dev, Caps = Caps, Rows = R, Cols = C, Pinned = d.Pinned,
                 Steps = sim ? steps : 0, Sim = sim, Reset = reset, Down = down, Passes = tier == 0 ? 4 : 3,
                 H = Step * (tier == 0 ? 1f : 2f), Gravity = Physics.gravity, Floor = floor, Sign = sign,
                 Origin = origin, Verts = Verts, Norms = Norms,
@@ -369,7 +355,7 @@ namespace Gladiator.Character
             [ReadOnly] public NativeArray<float4x4> M0, M1;
             [ReadOnly] public NativeArray<float> RA, RD, RS, RB, RX, Pull, Dev;
             public int Rows, Cols, Pinned, Steps, Passes;
-            public bool Sim, Reset, Down, Firm;   // (Firm: out of the legs last of all, whatever draws it in)
+            public bool Sim, Reset, Down;
             public float H, Floor, Sign;
             public float3 Gravity, Origin;
             [WriteOnly] public NativeArray<float3> Verts, Norms;
@@ -392,7 +378,6 @@ namespace Gladiator.Character
                 if (Sim)
                 {
                     float3 g = Gravity * (H * H);
-                    var o = new NativeArray<float3>(n, Allocator.Temp);
                     for (int st = 0; st < Steps; st++)
                     {
                         float f = (st + 1f) / Steps;
@@ -407,12 +392,6 @@ namespace Gladiator.Character
                             P[k] = P[k] + nv * H + g;
                         }
                         for (int k = 0; k < Pinned * Cols; k++) P[k] = Prev[k] = Target(k, f);
-                        if (Firm)
-                            for (int j = Pinned; j < Rows; j++)      // which way is out of the skirt, for each point
-                            {
-                                float3 mid = 0f; for (int i = 0; i < Cols; i++) { float3 t = Target(j * Cols + i, f); o[j * Cols + i] = t; mid += t / Cols; }
-                                for (int i = 0; i < Cols; i++) { float3 u = o[j * Cols + i] - mid; u.y = 0f; o[j * Cols + i] = math.normalizesafe(u); }
-                            }
                         for (int it = 0; it < Passes; it++)
                         {
                             for (int j = 0; j < Rows; j++)
@@ -424,7 +403,7 @@ namespace Gladiator.Character
                                     if (j < Rows - 1) { Link(k, k + Cols, RD[k], 1f); Link(k, Id(j + 1, i + 1), RS[k], 0.4f); }
                                     if (j < Rows - 2) Link(k, k + 2 * Cols, RB[k], 0.08f);   // (folds easily down its length)
                                 }
-                            for (int c = 0; c < Caps.Length / 2; c++) Push(Caps[c * 2], Caps[c * 2 + 1], o);
+                            for (int c = 0; c < Caps.Length / 2; c++) Push(Caps[c * 2].xyz, Caps[c * 2 + 1].xyz, Caps[c * 2].w);
                             for (int k = Pinned * Cols; k < n; k++)
                             {
                                 int j = k / Cols;
@@ -437,7 +416,6 @@ namespace Gladiator.Character
                                 P[k] = q;
                             }
                         }
-                        if (Firm) for (int c = 0; c < Caps.Length / 2; c++) Push(Caps[c * 2], Caps[c * 2 + 1], o);
                     }
                 }
                 // the mesh: about the hips; the cloth's rows, then the border's two
@@ -472,30 +450,17 @@ namespace Gladiator.Character
                 else { P[a] = P[a] + d * e; P[b] = P[b] - d * e; }
             }
 
-            void Push(float4 ca, float4 cb, NativeArray<float3> o)
+            void Push(float3 a, float3 b, float r)
             {
-                float3 a = ca.xyz, b = cb.xyz;
                 float3 ab = b - a; float l2 = math.lengthsq(ab); if (l2 < 1e-8f) return;
+                float r2 = r * r;
                 for (int k = Pinned * Cols; k < P.Length; k++)
                 {
                     float3 ap = P[k] - a;
                     float t = math.saturate(math.dot(ap, ab) / l2);
                     float3 dd = ap - ab * t;
                     float m = math.lengthsq(dd);
-                    float r = math.lerp(ca.w, cb.w, t);
-                    if (m >= r * r || m < 1e-10f) continue;
-                    if (Firm)
-                    {
-                        // out of the leg on the skirt's outer side, not to whichever side is nearer: the cloth lies over
-                        // the thigh that comes forward, it does not part round it
-                        float3 u = o[k] - ab * (math.dot(o[k], ab) / l2); float ul = math.length(u);
-                        if (ul > 0.6f)   // (a thigh raised level: it lies on top as it falls)
-                        {
-                            u /= ul; float du = math.dot(dd, u);
-                            P[k] = P[k] + u * (math.sqrt(du * du - m + r * r) - du);
-                            continue;
-                        }
-                    }
+                    if (m >= r2 || m < 1e-10f) continue;
                     P[k] = P[k] + dd * (r / math.sqrt(m) - 1f);
                 }
             }

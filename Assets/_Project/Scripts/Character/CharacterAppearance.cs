@@ -33,16 +33,6 @@ namespace Gladiator.Character
         public float Jaw = 0.5f;
         public float Nose = 0.5f;
         public float Neck = 0.5f;
-        // ---- Face (the head editor: the authored head's morphs; the old head uses Jaw and Nose only). Not drawn by
-        // Random either (the shared rng's sequence stays as it was)
-        public float FaceWidth = 0.5f;
-        public float FaceShape = 0.5f;
-        public float Cheeks = 0.5f;
-        public float Cheekbones = 0.5f;
-        public float Chin = 0.5f;
-        public float NoseWidth = 0.5f;
-        public float Lips = 0.5f;
-        public float Ears = 0.5f;
         /// <summary>Neck length: longer lowers the shoulders (the total height stays). Not drawn by Random (the shared rng).</summary>
         public float NeckLength = 0.5f;
         public int HairStyle = 1;
@@ -58,10 +48,12 @@ namespace Gladiator.Character
         public int Shirt = 1;
         public int Pants = 0;
         public int Shoes = 0;
-        public int PantsColor = 0;
+        /// <summary>The boots' colour (BOTAS): one of the cloth colours, dyed leather. Not drawn by Random (the shared rng).</summary>
+        public int BootColor = 4;
+        public int PantsColor = 1;   // Spartan red, like the tunic (and the boxers under it)
         /// <summary>Shield paint: 0 = like the shirt, then red, blue, green, brown, black, white, orange.</summary>
         public int ShieldColor = 0;
-        public int ClothColor = 0;
+        public int ClothColor = 1;   // Spartan red by default
         public int Armor = 0;
         public int Metal = 0;
         public bool Helmet;
@@ -93,8 +85,10 @@ namespace Gladiator.Character
         public static readonly string[] Outfits = { "SUBLIGACULUM", "TUNICA CORTA", "TUNICA LARGA" };
         public static readonly string[] Shirts = { "SIN CAMISA", "TUNICA CORTA", "EXOMIS", "TUNICA LARGA", "MUSCULOSA", "TUNICA SIN MANGAS" };
         public static readonly string[] PantsNames = { "SUBLIGACULUM", "BRACAE CORTAS", "BRACAE LARGAS", "FALDA CORTA", "FALDA LARGA" };
-        public static readonly string[] ShoesNames = { "SANDALIAS", "CALIGAE" };
-        public static readonly string[] ClothColorNames = { "LINO", "ROJO", "AZUL", "VERDE", "NEGRO", "PURPURA", "OCRE", "BLANCO" };
+        /// <summary>How many of them can be chosen (the loose skirts are off for now, see HumanoidBuilder.LooseSkirts).</summary>
+        public static int PantsChoices => HumanoidBuilder.LooseSkirts ? PantsNames.Length : 3;
+        public static readonly string[] ShoesNames = { "SANDALIAS", "CALIGAE", "BOTAS" };
+        public static readonly string[] ClothColorNames = { "LINO", "ROJO ESPARTA", "AZUL", "VERDE", "NEGRO", "PURPURA", "OCRE", "BLANCO" };
         public static readonly Color[] ClothColors =
         {
             new Color(0.62f, 0.50f, 0.36f), new Color(0.70f, 0.12f, 0.09f), new Color(0.20f, 0.30f, 0.60f),
@@ -128,6 +122,7 @@ namespace Gladiator.Character
             new Color(0.42f, 0.27f, 0.14f), new Color(0.12f, 0.11f, 0.1f), new Color(0.88f, 0.86f, 0.8f), new Color(0.9f, 0.45f, 0.1f)
         };
         public Color ShieldTint => ShieldColor <= 0 || ShieldColor >= ShieldColors.Length ? ClothTint : ShieldColors[ShieldColor];
+        public Color BootTint => ClothColors[Mathf.Clamp(BootColor, 0, ClothColors.Length - 1)] * 0.8f + Color.black * 0.2f;
         public Color PantsTint => ClothColors[Mathf.Clamp(PantsColor, 0, ClothColors.Length - 1)] * 0.85f + Color.black * 0.15f;
 
         /// <summary>Saves from before the clothes update: turn the old outfit into shirt + pants.</summary>
@@ -149,6 +144,27 @@ namespace Gladiator.Character
         [NonSerialized] public float? HeightOverride;
 
         public CharacterAppearance Clone() => (CharacterAppearance)MemberwiseClone();
+
+        public bool IsWoman => Femininity > 0.5f;
+        /// <summary>The creator's HOMBRE / MUJER: the whole build at once, and what goes with it (no beard, a woman's
+        /// hair and name), keeping everything else. The COMPLEXION slider still fine-tunes it.</summary>
+        public void SetWoman(bool woman)
+        {
+            if (woman == IsWoman) return;
+            int ni = Array.IndexOf(Names, Name);
+            if (woman)
+            {
+                Femininity = 1f;
+                Beard = 0;
+                if (HairStyle == 0 || HairStyle == 1 || HairStyle == 4) HairStyle = 3;   // a ponytail instead of shaven, short or a crest
+                if (string.IsNullOrEmpty(Name) || (ni >= 0 && (ni < 8 || ni > 12))) Name = "Achillia";
+            }
+            else
+            {
+                Femininity = 0f;
+                if (string.IsNullOrEmpty(Name) || (ni >= 8 && ni <= 12)) Name = Names[0];
+            }
+        }
 
         // ------------------------------------------------------------------ presets
         public static CharacterAppearance Random(System.Random rng, bool allowFemale = true)
@@ -177,7 +193,7 @@ namespace Gladiator.Character
             a.ClothesVersion = 1;
             a.Shirt = rng.Next(Shirts.Length);
             a.Pants = rng.Next(PantsNames.Length);
-            a.Shoes = rng.Next(ShoesNames.Length);
+            a.Shoes = rng.Next(2);   // sandals or caligae (the boots came later: the same draw keeps every NPC as he was)
             a.PantsColor = rng.Next(ClothColors.Length);
             a.ClothColor = rng.Next(ClothColors.Length);
             a.Armor = rng.Next(Armors.Length);
@@ -195,6 +211,7 @@ namespace Gladiator.Character
         public void Save()
         {
             PlayerPrefs.SetString(PrefsKey, JsonUtility.ToJson(this));
+            PlayerVoice.Woman = IsWoman;   // the lines said to the player follow the saved character
             PlayerPrefs.Save();
         }
 
@@ -207,21 +224,7 @@ namespace Gladiator.Character
                 try { var a = JsonUtility.FromJson<CharacterAppearance>(json); a.MigrateClothes(); return a; }
                 catch (Exception) { /* corrupt prefs: fall through to the default */ }
             }
-            return Default();
-        }
-
-        /// <summary>The hero a new game starts with: a red tunic with its Greek key, black shorts under it, laced caligae,
-        /// short black hair and a short beard. (new CharacterAppearance() stays as it was: the city's people start from it.)</summary>
-        public static CharacterAppearance Default()
-        {
-            var a = new CharacterAppearance();
-            a.Height = 1f; a.Muscle = 0.84f; a.Fat = 0.49f; a.Shoulders = 0.48f; a.LegLength = 0.45f; a.ArmLength = 0.56f; a.HeadSize = 1f;   // (1,98 m, strong, a heroic head)
-            a.ClothesVersion = 1;
-            a.Shirt = 1; a.ClothColor = 1;
-            a.Pants = 1; a.PantsColor = 4;
-            a.Shoes = 1;
-            a.HairStyle = 1; a.HairColor = 1; a.Beard = 2;
-            return a;
+            return new CharacterAppearance();
         }
     }
 }

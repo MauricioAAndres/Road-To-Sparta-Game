@@ -91,6 +91,19 @@ namespace Gladiator.Arena
             yield return Shot("1_quieto_espalda");
             for (float t = 0f; t < 0.5f; t += Time.deltaTime) { pf.Move(Vector3.zero); Frame(0.2f, 3.2f, 0.3f); yield return null; }
             yield return Shot("2_quieto_costado");
+            for (int v = 0; v < 4; v++)
+            {
+                float yaw = new[] { 180f, 215f, 270f, 20f }[v];
+                for (float t = 0f; t < 0.3f; t += Time.deltaTime)
+                {
+                    pf.Move(Vector3.zero);
+                    var at = rig.Bones[SomaSkeleton.Chest].position + Vector3.up * 0.08f;
+                    cam.transform.position = at + Quaternion.Euler(0f, yaw, 0f) * pf.transform.forward * 1.5f + Vector3.up * 0.5f;
+                    cam.transform.rotation = Quaternion.LookRotation(at - cam.transform.position);
+                    yield return null;
+                }
+                yield return Shot("hombros_" + (int)yaw);
+            }
             for (float t = 0f; t < 0.3f; t += Time.deltaTime) { pf.Move(Vector3.zero); Frame(-3.2f, 0.8f, 0.4f); yield return null; }
             yield return Shot("3_quieto_frente");
 

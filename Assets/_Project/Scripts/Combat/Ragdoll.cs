@@ -443,12 +443,12 @@ namespace Gladiator.Combat
                 else if (fighter.CurrentWeapon != null && fighter.WeaponSocket != null)
                 {
                     Transform hand = b[SK.RightHand];
-                    fighter.WeaponSocket.SetPositionAndRotation(rig.GripOut != Vector3.zero ? rig.GripPoint(false) : hand.position + hand.rotation * new Vector3(0.07f * S, -0.01f * S, 0f), hand.rotation);
+                    fighter.WeaponSocket.SetPositionAndRotation(hand.position + hand.rotation * new Vector3(0.07f * S, -0.01f * S, 0f), hand.rotation);
                 }
                 if (fighter.OffWeapon != null && fighter.LeftSocket != null && fighter.WeaponInHand)
                 {
                     Transform hand = b[SK.LeftHand];
-                    fighter.LeftSocket.SetPositionAndRotation(rig.GripOut != Vector3.zero ? rig.GripPoint(true) : Vector3.Lerp(hand.position, b[SK.LeftHandMiddleEnd].position, 0.45f), hand.rotation);
+                    fighter.LeftSocket.SetPositionAndRotation(Vector3.Lerp(hand.position, b[SK.LeftHandMiddleEnd].position, 0.45f), hand.rotation);
                 }
             }
             if (shield != null && shieldBone != null)

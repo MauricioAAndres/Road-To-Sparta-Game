@@ -17,25 +17,14 @@ namespace Gladiator.PS2Style
         public static Texture2D Stone => Get("stone", 128, GenStone);
         public static Texture2D Cloth => Get("cloth", 64, GenCloth);
         public static Texture2D Skin => Get("skin", 64, GenSkin);
-        /// <summary>The skin texture's own colour (the skin tone tints it): the authored body's painted texture is near
-        /// white, so its material takes this too, to come out the same as the head.</summary>
-        public static readonly Color SkinBase = new Color(0.86f, 0.64f, 0.48f);
+        /// <summary>The trunk's skin with the muscles drawn on it, 0 (none) .. 3 (sharp). See <see cref="GenTorso"/>.</summary>
+        public static Texture2D Torso(int level) => level <= 0 ? Skin : Get("torso" + level, 256, (x, y, s) => GenTorso(x, y, s, level));
         public static Texture2D Metal => Get("metal", 64, GenMetal);
         public static Texture2D Wood => Get("wood", 64, GenWood);
         public static Texture2D Leather => Get("leather", 64, GenLeather);
+        /// <summary>Leather's grain in grey, to be tinted any colour (the boots).</summary>
+        public static Texture2D LeatherGrey => Get("leathergrey", 64, (x, y, s) => { float n = Fbm(x / (float)s, y / (float)s, 8, 3, 61); float v = 0.78f + 0.3f * n; return new Color(v, v, v); });
         public static Texture2D White => Get("white", 8, (x, y, s) => Color.white);
-        /// <summary>Hair lying one way (along v): strands of a few shades side by side, each a little lighter and darker
-        /// along its length (the short beard).</summary>
-        public static Texture2D Strands => Get("strands", 64, GenStrands);
-        static float Hash(int i) { uint h = (uint)i * 2654435761u; h ^= h >> 15; h *= 2246822519u; h ^= h >> 13; return (h & 0xffff) / 65535f; }
-        static Color GenStrands(int x, int y, int s)
-        {
-            // each column a strand; it lightens and darkens along its length on its own phase
-            float b = 0.5f + 0.5f * Hash(x * 7 + 3);
-            float along = 0.5f + 0.5f * Mathf.Sin((y / (float)s * 2f + Hash(x * 13 + 1)) * Mathf.PI * 2f);
-            float v = Mathf.Lerp(0.66f, 1f, b * (0.75f + 0.25f * along));
-            return new Color(v, v, v);
-        }
         /// <summary>A Greek key for a tunic's border: light on the band's dark, two keys across, a line above and below.</summary>
         public static Texture2D Meander => Get("meander", 64, GenMeander);
         static readonly string[] Key =
@@ -50,35 +39,6 @@ namespace Gladiator.PS2Style
             ".######..######.",
             "................",
             "################",
-        };
-        /// <summary>The same for the player's own tunic, finer: one key joined to the next, its lines thin on a dark band.</summary>
-        public static Texture2D MeanderFine
-        {
-            get
-            {
-                if (cache.TryGetValue("meander_fine", out var t) && t != null) return t;
-                const int W = 128, H = 80;
-                t = new Texture2D(W, H, TextureFormat.RGBA32, true) { name = "PS2_meander_fine", filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Repeat, anisoLevel = 8 };
-                for (int y = 0; y < H; y++)
-                    for (int x = 0; x < W; x++)
-                        t.SetPixel(x, y, KeyFine[(H - 1 - y) * KeyFine.Length / H][x * 16 / W] == '#' ? Color.white : new Color(0.36f, 0.2f, 0.2f));
-                t.Apply(true, true);
-                cache["meander_fine"] = t;
-                return t;
-            }
-        }
-        static readonly string[] KeyFine =
-        {
-            "################",
-            "................",
-            "#######.#######.",
-            "#.....#.#.....#.",
-            "#.###.#.#.###.#.",
-            "#.#...#.#.#...#.",
-            "#.#####.#.#####.",
-            "#.......#.......",
-            "################",
-            "................",
         };
         static Color GenMeander(int x, int y, int s)
         {
@@ -190,10 +150,64 @@ namespace Gladiator.PS2Style
             return new Color(v, v, v);
         }
 
+        /// <summary>
+        /// The trunk's skin as the builder maps it (HumanoidBuilder.TorsoUV): the left half of the texture is the front,
+        /// across from the right side (u 0) to the left (u 0.5); v runs from the hips (0) to the base of the neck (1).
+        /// The right half is the back: plain skin. On the front, soft shadows under the pectorals, down the middle, between
+        /// the rows of the abdominals and along their sides, the navel and the lines from the hips down to the groin,
+        /// each with a little light on its upper side, as a painted PS2 torso.
+        /// </summary>
+        static Color GenTorso(int x, int y, int s, int level)
+        {
+            Color c = GenSkin(x * 64 / s, y * 64 / s, 64);
+            float u = (x + 0.5f) / s, v = (y + 0.5f) / s;
+            if (u >= 0.5f) return c;
+            float X = (0.25f - u) * 4f, ax = Mathf.Abs(X);
+            float str = level == 1 ? 0.55f : level == 2 ? 0.85f : 1.1f;
+            float L(float d, float w) => Mathf.Exp(-(d / w) * (d / w));
+            float shade = 0f;
+            // the pectorals: their lower edge from the breastbone down and out, then up to the armpit
+            if (ax < 0.95f)
+            {
+                float yb = 0.715f - 0.06f * Mathf.Sin(Mathf.Min(1f, ax / 0.85f) * Mathf.PI) + Mathf.Max(0f, ax - 0.55f) * 0.3f;
+                float d = v - yb;
+                if (d < 0f) shade -= 0.26f * L(d, 0.022f);                       // the shadow under it
+                else shade += 0.07f * L(d - 0.03f, 0.03f) * (1f - ax);          // the light on its round
+                // the breastbone between them
+                if (v > yb - 0.01f && v < 0.86f) shade -= 0.16f * L(X, 0.03f) * Mathf.Clamp01((0.86f - v) / 0.05f);
+            }
+            // the line down the middle of the belly
+            if (v > 0.2f && v < 0.69f) shade -= 0.2f * L(X, 0.025f) * Mathf.Clamp01((v - 0.2f) / 0.05f);
+            // three rows of abdominals, a little higher at their outer ends
+            foreach (float v0 in new[] { 0.6f, 0.5f, 0.405f })
+            {
+                if (ax > 0.36f) continue;
+                float vl = v0 + 0.03f * ax / 0.32f;
+                float d = v - vl;
+                shade -= 0.2f * L(d, 0.012f) * Mathf.Clamp01((0.36f - ax) / 0.05f) * Mathf.Clamp01(ax / 0.03f + 0.3f);
+                if (d > 0f) shade += 0.05f * L(d - 0.02f, 0.02f);
+            }
+            // their outer edges, curving in towards the hips
+            if (v > 0.22f && v < 0.66f)
+            {
+                float xo = 0.36f - 0.12f * Mathf.Clamp01((0.4f - v) / 0.2f);
+                shade -= 0.2f * L(ax - xo, 0.03f) * Mathf.Clamp01((0.66f - v) / 0.05f);
+            }
+            // the navel
+            shade -= 0.35f * L(Mathf.Sqrt(X * X * 2.2f + (v - 0.27f) * (v - 0.27f) * 9f), 0.03f);
+            // from each hip down to the groin
+            {
+                Vector2 a = new Vector2(0.5f, 0.32f), b = new Vector2(0.1f, 0.0f), p = new Vector2(ax, v);
+                float t = Mathf.Clamp01(Vector2.Dot(p - a, b - a) / (b - a).sqrMagnitude);
+                shade -= 0.2f * L((p - Vector2.Lerp(a, b, t)).magnitude, 0.022f);
+            }
+            return c * (1f + shade * str);
+        }
+
         static Color GenSkin(int x, int y, int s)
         {
             float n = Fbm(x / (float)s, y / (float)s, 4, 3, 5);
-            return SkinBase * (0.9f + 0.18f * n);
+            return new Color(0.86f, 0.64f, 0.48f) * (0.9f + 0.18f * n);
         }
 
         static Color GenMetal(int x, int y, int s)

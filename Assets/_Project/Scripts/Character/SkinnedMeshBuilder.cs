@@ -21,15 +21,19 @@ namespace Gladiator.Character
     /// </summary>
     public class SkinnedMeshBuilder
     {
-        public const int SubCount = 19;
+        public const int SubCount = 15;
 
         readonly List<Vector3> verts = new List<Vector3>();
         public int VertexCount => verts.Count;
+        /// <summary>New UVs for the vertices [from, to), from each one's place and its old UV.</summary>
+        public void SetUVs(int from, int to, System.Func<Vector3, Vector2, Vector2> f)
+        {
+            for (int i = from; i < to; i++) uvs[i] = f(verts[i], uvs[i]);
+        }
         readonly List<Vector2> uvs = new List<Vector2>();
         readonly List<BoneWeight> weights = new List<BoneWeight>();
         readonly List<int> groups = new List<int>();
         readonly List<int>[] tris = new List<int>[SubCount];
-        readonly Dictionary<int, float> rawShade = new Dictionary<int, float>();
         int nextGroup;
 
         public SkinnedMeshBuilder()
@@ -99,33 +103,6 @@ namespace Gladiator.Character
         /// <summary>Optional: every vertex's weights from its position and the weights it was built with. Applied to
         /// everything (skin, clothes, armour), so pieces lying on each other at a point move alike there.</summary>
         public System.Func<Vector3, BW, BW> WeightRemap;
-        /// <summary>While set, shapes still compute (their rings feed the clothes) but add no triangles.</summary>
-        public bool Mute;
-        readonly HashSet<int> rawGroups = new HashSet<int>();
-        readonly Dictionary<int, Vector3> rawNormal = new Dictionary<int, Vector3>();
-
-        /// <summary>Adds a ready mesh (an authored part): its own weights, up to four bones, one normal group.</summary>
-        /// <paramref name="shade"/>: how shut-in each point is, painted by whoever made it (null: open).
-        /// <paramref name="normals"/>: which way each point faces, kept where its own triangles do not tell (slivers along a cut).
-        public void AddRaw(Vector3[] p, Vector2[] uv, BoneWeight[] w, int[] triangles, int sub, float[] shade = null, Vector3[] normals = null)
-        {
-            if (normals != null) for (int i = 0; i < p.Length; i++) if (normals[i] != Vector3.zero) rawNormal[verts.Count + i] = normals[i];
-            if (shade != null) for (int i = 0; i < p.Length; i++) rawShade[verts.Count + i] = shade[i];
-            int b0 = verts.Count, group = nextGroup++;
-            rawGroups.Add(group);   // its shading is painted in its texture: no occlusion on top
-            verts.AddRange(p); uvs.AddRange(uv); weights.AddRange(w);
-            for (int i = 0; i < p.Length; i++) groups.Add(group);
-            foreach (int t in triangles) tris[sub].Add(b0 + t);
-        }
-
-        /// <summary>As AddRaw, with a second set of triangles in another material (a tunic and its border).</summary>
-        public void AddRaw2(Vector3[] p, Vector2[] uv, BoneWeight[] w, int[] triangles, int sub, int[] triangles2, int sub2, float[] shade = null, Vector3[] normals = null)
-        {
-            int b0 = verts.Count;
-            AddRaw(p, uv, w, triangles, sub, shade, normals);
-            foreach (int t in triangles2) tris[sub2].Add(b0 + t);
-        }
-
         int Add(Vector3 p, Vector2 uv, BW w, int group)
         {
             if (WeightRemap != null) w = WeightRemap(p, w);
@@ -138,11 +115,64 @@ namespace Gladiator.Character
             return verts.Count - 1;
         }
 
+        /// <summary>The triangles of <paramref name="sub"/> built from vertices [from, to) go over to
+        /// <paramref name="cover"/> where <paramref name="f"/> is above 0, cut along where it is 0: skin under a cloth
+        /// made of that cloth, so that wherever the two touch or cross nothing shows.</summary>
+        public void Cover(int from, int to, int sub, int cover, System.Func<Vector3, float> f)
+        {
+            if (to <= from) return;
+            var val = new float[to - from];
+            for (int i = from; i < to; i++) val[i - from] = f(verts[i]);
+            var keep = new List<int>(); var old = tris[sub];
+            var mids = new Dictionary<(int, int), int>();
+            var pos = new List<int>(4); var neg = new List<int>(4);
+            for (int t = 0; t < old.Count; t += 3)
+            {
+                if (old[t] < from || old[t] >= to) { keep.Add(old[t]); keep.Add(old[t + 1]); keep.Add(old[t + 2]); continue; }
+                pos.Clear(); neg.Clear();
+                for (int q = 0; q < 3; q++)
+                {
+                    int a = old[t + q], b = old[t + (q + 1) % 3]; float fa = val[a - from], fb = val[b - from];
+                    (fa > 0f ? pos : neg).Add(a);
+                    if (fa > 0f == fb > 0f) continue;
+                    var key = a < b ? (a, b) : (b, a);
+                    if (!mids.TryGetValue(key, out int m))
+                    {
+                        float k = fa / (fa - fb);
+                        m = verts.Count; mids[key] = m;
+                        verts.Add(Vector3.Lerp(verts[a], verts[b], k)); uvs.Add(Vector2.Lerp(uvs[a], uvs[b], k)); groups.Add(groups[a]);
+                        weights.Add(Blend(weights[a], weights[b], k));
+                    }
+                    pos.Add(m); neg.Add(m);
+                }
+                for (int q = 1; q < pos.Count - 1; q++) { tris[cover].Add(pos[0]); tris[cover].Add(pos[q]); tris[cover].Add(pos[q + 1]); }
+                for (int q = 1; q < neg.Count - 1; q++) { keep.Add(neg[0]); keep.Add(neg[q]); keep.Add(neg[q + 1]); }
+            }
+            tris[sub].Clear(); tris[sub].AddRange(keep);
+        }
+
+        /// <summary>Two points' weights part way between them: their bones together, the four heaviest.</summary>
+        static BoneWeight Blend(BoneWeight a, BoneWeight b, float k)
+        {
+            var l = new List<(int bone, float w)>(8);
+            void Put(int bone, float w)
+            {
+                if (w <= 0f) return;
+                for (int i = 0; i < l.Count; i++) if (l[i].bone == bone) { l[i] = (bone, l[i].w + w); return; }
+                l.Add((bone, w));
+            }
+            Put(a.boneIndex0, a.weight0 * (1f - k)); Put(a.boneIndex1, a.weight1 * (1f - k)); Put(a.boneIndex2, a.weight2 * (1f - k)); Put(a.boneIndex3, a.weight3 * (1f - k));
+            Put(b.boneIndex0, b.weight0 * k); Put(b.boneIndex1, b.weight1 * k); Put(b.boneIndex2, b.weight2 * k); Put(b.boneIndex3, b.weight3 * k);
+            l.Sort((x, y) => y.w.CompareTo(x.w));
+            while (l.Count < 4) l.Add((0, 0f));
+            float s = l[0].w + l[1].w + l[2].w + l[3].w;
+            return new BoneWeight { boneIndex0 = l[0].bone, weight0 = l[0].w / s, boneIndex1 = l[1].bone, weight1 = l[1].w / s, boneIndex2 = l[2].bone, weight2 = l[2].w / s, boneIndex3 = l[3].bone, weight3 = l[3].w / s };
+        }
+
         /// <summary>Adds a triangle and flips it if needed so its front face points along <paramref name="outward"/>.</summary>
         void TriFacing(int sub, int a, int b, int c, Vector3 outward)
         {
             Vector3 n = Vector3.Cross(verts[b] - verts[a], verts[c] - verts[a]);
-            if (Mute) return;
             if (Vector3.Dot(n, outward) < 0f) { int t = b; b = c; c = t; }
             tris[sub].Add(a); tris[sub].Add(b); tris[sub].Add(c);
         }
@@ -301,12 +331,10 @@ namespace Gladiator.Character
             for (int i = 0; i < n; i++)
             {
                 Vector3 nn = sum[keys[i]];
-                nn = nn.sqrMagnitude > 1e-20f ? nn / nn.magnitude : Vector3.up;   // (not .normalized: it gives nothing under 1e-5, and small triangles came out black)
-                if (rawNormal.TryGetValue(i, out Vector3 own) && Vector3.Dot(own, nn) < 0.25f) nn = own;
+                nn = nn.sqrMagnitude > 1e-12f ? nn.normalized : Vector3.up;
                 normals[i] = nn;
                 colors[i] = Color.Lerp(ground, sky, nn.y * 0.5f + 0.5f);
-                if (Occlusion != null && !rawGroups.Contains(groups[i])) colors[i].a = Mathf.Clamp01(Occlusion(verts[i]));
-                if (rawShade.TryGetValue(i, out float sd)) colors[i].a = sd;
+                if (Occlusion != null) colors[i].a = Mathf.Clamp01(Occlusion(verts[i]));
             }
 
             var m = new Mesh { name = name };

@@ -228,6 +228,7 @@ namespace Gladiator.UI
 
         public void ShowMessage(string s, float duration = 1.5f)
         {
+            s = Gladiator.Character.PlayerVoice.Adapt(s);
             if (msgText == null) return;
             if (Dialogue != null && DialogueBox.Split(s, out var who, out var said)) { Dialogue.Say(who, said, duration); return; }
             msgText.text = s;
@@ -237,9 +238,9 @@ namespace Gladiator.UI
         public void ShowBanner(string title, string sub, Color color)
         {
             banner.SetActive(true);
-            bannerTitle.text = title;
+            bannerTitle.text = Gladiator.Character.PlayerVoice.Adapt(title);
             bannerTitle.color = color;
-            bannerSub.text = sub;
+            bannerSub.text = Gladiator.Character.PlayerVoice.Adapt(sub);
         }
 
         public void HideBanner() { if (banner != null) banner.SetActive(false); }

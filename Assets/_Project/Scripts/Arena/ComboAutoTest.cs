@@ -79,26 +79,6 @@ namespace Gladiator.Arena
                     }
                 }
                 Vector3 stay = Vector3.zero;
-                // at ease, the weapon put away: from the side, the other, in front; how much he jumps as he sets off, stops, draws
-                var rg = pf.GetComponentInChildren<HumanoidRig>(); Vector3 was = Vector3.zero; float jump = 0f; bool watch = true;
-                IEnumerator Watch()
-                {
-                    while (watch)
-                    {
-                        Vector3 h = pf.transform.InverseTransformPoint(rg.Bones[SomaSkeleton.LeftHand].position);
-                        if (was != Vector3.zero && Time.deltaTime < 0.05f) jump = Mathf.Max(jump, (h - was).magnitude / Time.deltaTime);
-                        was = h; yield return new WaitForEndOfFrame();
-                    }
-                }
-                pf.SetSheathed(true, true);
-                yield return Drive(2f, stay, true, "0_lado", 1.8f, 0f, 2.8f);
-                yield return Drive(0.6f, stay, true, "0_lado2", 0.4f, 0f, -2.8f);
-                yield return Drive(0.6f, stay, true, "0_frente", 0.4f, -2.8f, 0.6f);
-                StartCoroutine(Watch());
-                yield return Drive(0.8f, Vector3.forward, true, "0_arranca", 0.15f, 0f, 2.8f); Log($"setting off: the hand's fastest {jump:0.0} m/s"); jump = 0f;
-                yield return Drive(1.2f, stay, true, "0_para", 0.2f, 0f, 2.8f); Log($"stopping: {jump:0.0} m/s"); jump = 0f;
-                pf.SetSheathed(false);
-                yield return Drive(1.5f, stay, true, "0_saca", 0.4f, 0f, 2.8f); Log($"drawing: {jump:0.0} m/s"); watch = false;
                 yield return Drive(2f, stay, true, "1_quieto", 1.8f, 0.2f, 2.6f);
                 long k0 = SkirtCloth.Ticks; int f0 = Time.frameCount; int s0 = skirt.Steps;
                 yield return Drive(2.5f, Vector3.forward, true, "2_camina", 2f, 0.2f, 2.8f);

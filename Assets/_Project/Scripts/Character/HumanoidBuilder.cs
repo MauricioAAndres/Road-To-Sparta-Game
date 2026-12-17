@@ -18,24 +18,6 @@ namespace Gladiator.Character
         /// <summary>Built at the hero's detail (the player: rounder, a face with more to it).</summary>
         public bool Hero;
 
-        /// <summary>Where a grip lies in the right hand, from the wrist (zero: a hand that does not close), and whether the
-        /// mesh has the closed hands to blend to.</summary>
-        public Vector3 GripOut;
-        public bool Closes;
-        float gripL = -1f, gripR = -1f;
-        public Vector3 GripPoint(bool left)
-        {
-            Transform h = Bones[left ? SomaSkeleton.LeftHand : SomaSkeleton.RightHand];
-            return h.position + h.rotation * new Vector3(left ? -GripOut.x : GripOut.x, GripOut.y, GripOut.z);
-        }
-        /// <summary>How closed each hand is, 0 open to 1 round a grip.</summary>
-        public void Close(float left, float right, float step)
-        {
-            if (!Closes) return;
-            gripL = gripL < 0f ? left : Mathf.MoveTowards(gripL, left, step); gripR = gripR < 0f ? right : Mathf.MoveTowards(gripR, right, step);
-            Renderer.SetBlendShapeWeight(0, gripL * 100f); Renderer.SetBlendShapeWeight(1, gripR * 100f);
-        }
-
         public float Height => Metrics.H;
         public float Scale => Metrics.S;
         public Transform Bone(int i) => Bones[i];
@@ -49,7 +31,7 @@ namespace Gladiator.Character
     /// </summary>
     public static class HumanoidBuilder
     {
-        public const int Skin = 0, Cloth = 1, Leather = 2, Metal = 3, Hair = 4, Dark = 5, Crest = 6, Cloth2 = 7, Under = 8, White = 9, Scar = 10, Trim = 11, Plain = 12, BodySkin = 13, Iris = 14, Stubble = 15, BeardHair = 16, HeroHead = 17, HeroWear = 18;
+        public const int Skin = 0, Cloth = 1, Leather = 2, Metal = 3, Hair = 4, Dark = 5, Crest = 6, Cloth2 = 7, Under = 8, White = 9, Scar = 10, Trim = 11, Plain = 12, TorsoSkin = 13, Boot = 14;
 
         static int TorsoSeg = 12, LimbSeg = 8, HeadSeg = 12;
 
@@ -85,9 +67,25 @@ namespace Gladiator.Character
         public static bool SlimNape = true;
         /// <summary>Under a tunic's skirt the short bracae are smooth, tight briefs (they hung out under the skirt).</summary>
         public static bool Briefs = true;
-        /// <summary>The hero (the player, the creator) gets the body modelled in Blender (<see cref="AuthoredBody"/>)
-        /// instead of the lofted one; head, hair, beard and clothes stay as they are.</summary>
-        public static bool UseAuthoredBody = true;
+        /// <summary>The skin under a tunic and its sleeves is made of its cloth (it showed through in slivers at the shoulders).</summary>
+        public static bool SkinAsCloth = true;
+        /// <summary>The subligaculum's flaps hang from the hips on the thighs (stiff on the hips they stood out behind).</summary>
+        public static bool HangingFlaps = true;
+        /// <summary>The pectorals and abdominals drawn on the trunk's skin (more for a muscular, lean man; none on a woman).</summary>
+        public static bool MusclePaint = true;
+        /// <summary>A round deltoid over each shoulder joint (the arm's top made a point there, with a notch beside it).</summary>
+        public static bool DeltoidCap = true;
+        /// <summary>How sharp the muscles drawn on the trunk are, 0 (none) .. 3.</summary>
+        public static int TorsoLevel(CharacterAppearance a)
+        {
+            if (!MusclePaint) return 0;
+            float d = Mathf.Clamp01(0.35f + a.Muscle * 0.9f) * Mathf.Clamp01(1.1f - a.Fat * 1.2f) * Mathf.Clamp01(1f - a.Femininity * 1.5f);
+            return Mathf.Clamp(Mathf.RoundToInt(d * 3f), 0, 3);
+        }
+        /// <summary>Short boxers on every body, whatever it wears: in the tunic's cloth under its skirt, else in the pants' cloth.</summary>
+        public static bool Boxers = true;
+        /// <summary>The loose skirts (FALDA CORTA / LARGA) among the pants; off for now (they are built as the subligaculum).</summary>
+        public static bool LooseSkirts = false;
         static bool hero;
 
         /// <summary>Builds the character. <paramref name="armor"/> = what it wears (null: the old helmet/manica/greaves fields).
@@ -105,20 +103,7 @@ namespace Gladiator.Character
         {
             a.MigrateClothes();
             armor = armor ?? ArmorSet.FromLegacy(a);
-            bool authored = UseAuthoredBody && hero && AuthoredBody.Available;
-            // the player's own model comes dressed and with its own build: none of our clothes on it, and the skeleton
-            // takes its proportions (the sliders for height, posture and shoulders still count)
-            bool own = authored && AuthoredBody.IsWhole(a);
-            var worn = a;
-            if (own)
-            {
-                worn = a.Clone();
-                worn.Shirt = worn.Pants = worn.Shoes = 0;
-                worn.Muscle = 0.6f; worn.Fat = 0.25f; worn.Shoulders = worn.LegLength = worn.ArmLength = worn.NeckLength = worn.Neck = worn.HeadSize = 0.5f;
-            }
-            bool ownTunic = own && a.Shirt > 0 && AuthoredBody.HasTunic, tunicTop = armor[ArmorSlot.Chest] == null;   // (under a breastplate only its skirt)
-            var m = new BodyMetrics(worn);
-            if (own) AuthoredBody.FitSkeleton(m);
+            var m = new BodyMetrics(a);
             var go = new GameObject("Humanoid");
             go.transform.SetParent(parent, false);
             var rig = go.AddComponent<HumanoidRig>();
@@ -128,40 +113,25 @@ namespace Gladiator.Character
             rig.Bones = SK.Create(go.transform, m.Joints);
 
             var b = new SkinnedMeshBuilder();
-            var ctx = new Ctx { A = worn, M = m, B = b, Armor = armor, Authored = authored };
+            var ctx = new Ctx { A = a, M = m, B = b, Armor = armor };
             if (ShoulderSkin) b.WeightRemap = ctx.ShoulderWeights;
-            b.Mute = authored;
             ctx.BuildBody();
-            b.Mute = false;
-            Matrix4x4[] armBind = authored ? AuthoredBody.Emit(b, m, a, BodySkin, ctx.UnderClothes, HeroHead, HeroWear, ownTunic, tunicTop) : null;
             ctx.BuildHead();
             ctx.BuildClothes();
-            if (ownTunic) ctx.Skirt = AuthoredBody.EmitTunic(b, m, Cloth, Trim, TrimHeight * 2f, tunicTop);
-            if (own && AuthoredBody.HasTunic) ctx.OwnGear(ownTunic, a.Shoes == 1);
             b.Occlusion = ctx.Occlusion;
 
             Mesh mesh = b.Build("Gladiator_" + a.Name, sky, ground, out int[] used);
             var bind = new Matrix4x4[SK.Count];
-            Transform[] skinBones = rig.Bones;
             for (int i = 0; i < SK.Count; i++)
                 bind[i] = rig.Bones[i].worldToLocalMatrix * go.transform.localToWorldMatrix;
-            if (armBind != null)
-            {
-                var all2 = new Matrix4x4[SK.Count + armBind.Length];
-                var bones2 = new Transform[all2.Length];
-                for (int i = 0; i < SK.Count; i++) { all2[i] = bind[i]; bones2[i] = rig.Bones[i]; }
-                for (int i = 0; i < armBind.Length; i++) { all2[SK.Count + i] = armBind[i]; bones2[SK.Count + i] = rig.Bones[AuthoredBody.ArmBones[i]]; }
-                bind = all2; skinBones = bones2;
-            }
             mesh.bindposes = bind;
-            if (own) { rig.GripOut = AuthoredBody.GripOut(m); rig.Closes = armor[ArmorSlot.Gloves] == null && AuthoredBody.AddGrips(mesh, m); }
 
             var skinGo = new GameObject("Mesh");
             skinGo.transform.SetParent(go.transform, false);
             var smr = skinGo.AddComponent<SkinnedMeshRenderer>();
             // Vertices are in the Humanoid object's space; the renderer sits at the same place.
             smr.sharedMesh = mesh;
-            smr.bones = skinBones;
+            smr.bones = rig.Bones;
             smr.rootBone = rig.Bones[SK.Hips];
             smr.updateWhenOffscreen = true;
             smr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; // PS3 look only
@@ -169,14 +139,6 @@ namespace Gladiator.Character
             smr.skinnedMotionVectors = false;
             armorForMaterials = armor;
             var all = Materials(a);
-            if (ownTunic) all[Trim] = FineTrim(a.ClothTint);
-            if (own)
-            {
-                // its hair and beard: one colour, in strands; its painted brows in that colour too (black ones as they are)
-                all[BeardHair] = PS2Materials.Get("herohair_" + ColorUtility.ToHtmlStringRGB(a.HairTint), PS2Textures.Strands, a.HairTint * 1.2f + new Color(0.02f, 0.017f, 0.014f));
-                if (a.HairColor != 1)
-                    all[HeroHead] = PS2Materials.Get("herohead_" + ColorUtility.ToHtmlStringRGB(a.SkinColor) + ColorUtility.ToHtmlStringRGB(a.HairTint), AuthoredBody.HeadShadeBrows(ColorUtility.ToHtmlStringRGB(a.SkinColor) + ColorUtility.ToHtmlStringRGB(a.HairTint), a.HairTint, HeroTone(a)), HeroTone(a));
-            }
             var mats = new Material[used.Length];
             for (int i = 0; i < used.Length; i++) mats[i] = PS2Materials.Person(all[used[i]], used[i] == Metal ? 0.3f : used[i] == Leather ? 0.06f : used[i] == Hair || used[i] == White ? 0.08f : 0.025f, true); // (far off they thin out, not pop; only the bronze shines; no holes from inside)
             smr.sharedMaterials = mats;
@@ -216,26 +178,13 @@ namespace Gladiator.Character
                 PS2Materials.Get("cloth_" + Hex(a.PantsTint), PS2Textures.Cloth, a.PantsTint),
                 // Undershirt worn under chest/shoulder armour: black under iron, grey under leather.
                 PS2Materials.Get("cloth_" + Hex(UnderTint(armorForMaterials)), PS2Textures.Cloth, UnderTint(armorForMaterials)),
-                // the whites of the eyes: a clean warm white that lights itself a little (deep in the socket under the brow the
-                // light and the blue ambient turned them grey-blue)
-                PS2Materials.Get("eyewhite", PS2Textures.White, new Color(0.9f, 0.87f, 0.82f), emission: new Color(0.22f, 0.21f, 0.19f)),
+                PS2Materials.Flat(new Color(0.82f, 0.79f, 0.72f)),                                   // the whites of the eyes
                 PS2Materials.Get("skin_" + Hex(Scarred(a.SkinColor)), PS2Textures.Skin, Scarred(a.SkinColor)), // an old scar
                 TrimMaterial(a.ClothTint),                                                              // the tunic's border
                 PS2Materials.Get("plain_" + Hex(a.PantsTint), PS2Textures.White, a.PantsTint),       // smooth cloth with no weave (the briefs)
-                PS2Materials.Get("bodyskin_" + Hex(a.SkinColor), AuthoredBody.Shade != null ? AuthoredBody.Shade : PS2Textures.Skin, AuthoredBody.Shade != null ? a.SkinColor * AuthoredBody.ShadeTint : a.SkinColor), // the authored body, its shading painted in
-                PS2Materials.Get("iris", PS2Textures.White, new Color(0.36f, 0.23f, 0.13f), emission: new Color(0.08f, 0.05f, 0.03f)), // the iris round the pupil, brown
-                PS2Materials.Get("stubble_" + Hex(a.SkinColor) + Hex(a.HairTint), PS2Textures.Skin, Color.Lerp(a.SkinColor, a.HairTint, 0.38f)), // a beard's thin edge: the skin through the hair
-                PS2Materials.Get("beard_" + Hex(a.HairTint), PS2Textures.Strands, a.HairTint * 1.35f + new Color(0.02f, 0.017f, 0.014f)), // the short beard: its strands (a little lighter than the hair, or black shows none)
-                PS2Materials.Get("herohead_" + Hex(a.SkinColor), AuthoredBody.HeadShade != null ? AuthoredBody.HeadShade : PS2Textures.Skin, HeroTone(a)), // the player's own model, its painted skin in the tone picked
-                PS2Materials.Get("herowear", AuthoredBody.HeadShade != null ? AuthoredBody.HeadShade : PS2Textures.Skin, Color.white), // what it wears, as painted
+                PS2Materials.Get("torso_" + Hex(a.SkinColor) + "_" + TorsoLevel(a), PS2Textures.Torso(TorsoLevel(a)), a.SkinColor),   // the trunk, muscles drawn
+                PS2Materials.Get("boot_" + Hex(a.BootTint), PS2Textures.LeatherGrey, a.BootTint),   // dyed leather boots
             };
-        }
-
-        /// <summary>The tone picked over the one a new hero starts with (as the model was painted).</summary>
-        static Color HeroTone(CharacterAppearance a)
-        {
-            Color c = a.SkinColor, o = new CharacterAppearance().SkinColor;
-            return new Color(c.r / o.r, c.g / o.g, c.b / o.b, 1f);
         }
 
         /// <summary>The tunic's border: a band darker than the cloth with a Greek key in a lighter, golden tone.</summary>
@@ -244,14 +193,6 @@ namespace Gladiator.Character
             Color t = Color.Lerp(cloth * 0.75f, new Color(0.78f, 0.56f, 0.28f), 0.4f);
             var m = PS2Materials.Get("trim_" + ColorUtility.ToHtmlStringRGB(t), PS2Textures.Meander, t);
             m.SetTextureScale("_BaseMap", new Vector2(TrimKeys, 1f / (TrimHeight * 2f)));   // (Loft: v runs 2 per metre)
-            return m;
-        }
-        /// <summary>The player's own tunic's: finer, twelve pairs of keys to the hem.</summary>
-        static Material FineTrim(Color cloth)
-        {
-            Color t = Color.Lerp(cloth * 0.75f, new Color(0.86f, 0.58f, 0.3f), 0.62f);
-            var m = PS2Materials.Get("finetrim_" + ColorUtility.ToHtmlStringRGB(t), PS2Textures.MeanderFine, t);
-            m.SetTextureScale("_BaseMap", new Vector2(12f, 1f / (TrimHeight * 2f)));
             return m;
         }
         /// <summary>How tall the border is (body scale 1), and how many pairs of keys go round.</summary>
@@ -267,10 +208,7 @@ namespace Gladiator.Character
             public BodyMetrics M;
             public SkinnedMeshBuilder B;
             public ArmorSet Armor;
-            public SkirtCloth.Data Skirt;
-            /// <summary>The body is the authored one (<see cref="AuthoredBody"/>); the tunics are then cut from it.</summary>
-            public bool Authored;
-            bool BodyTunic => Authored && !LegacyTunic && A.Shirt >= 1 && A.Shirt <= 5;   // the tunic's skirt, when it is cloth (ClothSkirt)
+            public SkirtCloth.Data Skirt;   // the tunic's skirt, when it is cloth (ClothSkirt)
             readonly Dictionary<int, List<Ring>> hands = new Dictionary<int, List<Ring>>();
             readonly Dictionary<int, List<Ring>> feet = new Dictionary<int, List<Ring>>();
             ArmorPiece Piece(ArmorSlot s) => Armor != null ? Armor[s] : null;
@@ -346,75 +284,6 @@ namespace Gladiator.Character
                 return new BW(SK.Chest, left ? SK.LeftShoulder : SK.RightShoulder, k);
             }
 
-            /// <summary>The authored body (<see cref="AuthoredBody"/>) is fuller than the lofted one the clothes were made
-            /// over: where they cover it, its points are pulled just inside the lofted skin. The hips always (loincloth,
-            /// briefs, skirts), the trunk under a shirt, the arms under sleeves, the thighs under trousers or skirts, the shins
-            /// under long trousers.</summary>
-            public Vector3 UnderClothes(Vector3 p, int bone)
-            {
-                const float lim = 0.95f;
-                Vector3 Pull(Ring r, Vector3 q)
-                {
-                    float du = Vector3.Dot(q - r.C, r.U), dv = Vector3.Dot(q - r.C, r.V);
-                    float rv = dv > 0f ? r.RVPos : r.RVNeg;
-                    float e = Mathf.Sqrt(du * du / (r.RU * r.RU) + dv * dv / (rv * rv));
-                    if (e <= lim) return q;
-                    float k = lim / e;
-                    return q - r.U * (du * (1f - k)) - r.V * (dv * (1f - k));
-                }
-                Ring Along(List<Ring> rs, float y, bool byX = false)
-                {
-                    // rings in order along the limb or the trunk (heights, or for an arm out to the side |x|): the pair round y
-                    float K(Ring r) => byX ? Mathf.Abs(r.C.x) : r.C.y;
-                    for (int i = 0; i + 1 < rs.Count; i++)
-                    {
-                        float y0 = K(rs[i]), y1 = K(rs[i + 1]);
-                        if ((y - y0) * (y - y1) <= 0f) return Mid(rs[i], rs[i + 1], Mathf.Abs(y1 - y0) < 1e-5f ? 0f : (y - y0) / (y1 - y0));
-                    }
-                    return Mathf.Abs(y - K(rs[0])) < Mathf.Abs(y - K(rs[rs.Count - 1])) ? rs[0] : rs[rs.Count - 1];
-                }
-                bool trunk = bone <= SK.Chest || bone == SK.LeftShoulder || bone == SK.RightShoulder;
-                bool upperArm = bone == SK.LeftArm || bone == SK.RightArm;
-                if (A.Shirt > 0 && !BodyTunic && (trunk || upperArm))
-                {
-                    // the shoulder line: from the base of the neck out over the deltoid, the cloth sits on it
-                    float ax = Mathf.Abs(p.x), armX = Mathf.Abs(M.Joints[SK.LeftArm].x), x0 = M.NeckR * 1.4f;
-                    if (ax > x0 && ax < armX + 0.12f * S)
-                    {
-                        float yMax = Mathf.Lerp(M.Neck1Y - 0.015f * S, M.ArmY + M.DeltR * 0.55f, Mathf.Clamp01((ax - x0) / (armX - x0))) - 0.012f * S;
-                        if (p.y > yMax) p.y = yMax;
-                    }
-                }
-                if (trunk)
-                {
-                    bool covered = (A.Shirt > 0 && !BodyTunic) || Piece(ArmorSlot.Chest) != null || (!OwnHead && p.y < M.LegTopY + 0.06f * S);
-                    if (!covered || torso.Count < 2) return p;
-                    var rs = new List<Ring>(); foreach (var t in torso) rs.Add(t.r);
-                    rs.Sort((x, y) => x.C.y.CompareTo(y.C.y));
-                    if (p.y > rs[rs.Count - 1].C.y) return p;
-                    return Pull(Along(rs, p.y), p);
-                }
-                int arm = bone == SK.LeftArm || bone == SK.LeftForeArm ? -1 : bone == SK.RightArm || bone == SK.RightForeArm ? 1 : 0;
-                if (arm != 0)
-                {
-                    // sleeves: the short tunic's over the upper arm, the long one's to the wrist
-                    bool upper = bone == SK.LeftArm || bone == SK.RightArm;
-                    // (armour is made over the lofted arm too: shoulder guards, bracers)
-                    bool armour = Armor != null && (upper ? Armor.Covers(ArmorSlot.Shoulders, arm) : Armor.Covers(ArmorSlot.Arms, arm));
-                    bool sleeve = !BodyTunic && (A.Shirt == 3 || (A.Shirt == 1 && upper));
-                    if (!(armour || sleeve) || !arms.TryGetValue(arm, out var ar)) return p;
-                    return Pull(Along(ar, Mathf.Abs(p.x), true), p);
-                }
-                int side = bone == SK.LeftLeg || bone == SK.LeftShin ? -1 : bone == SK.RightLeg || bone == SK.RightShin ? 1 : 0;
-                if (side == 0 || !legs.TryGetValue(side, out var lr)) return p;
-                bool thigh = bone == SK.LeftLeg || bone == SK.RightLeg;
-                bool skirt = A.Shirt == 1 || A.Shirt == 2 || A.Shirt == 3 || A.Shirt == 5;   // a tunic with a skirt
-                // (and under the leg armour, made over the lofted leg: thigh guards, greaves)
-                bool guard = Armor != null && (Armor.Covers(ArmorSlot.Legs, side) || (!thigh && Armor.Covers(ArmorSlot.Ankles, side)));
-                if (!guard && (thigh ? (A.Pants == 0 && !skirt) : A.Pants != 2)) return p;
-                return Pull(Along(lr, p.y), p);
-            }
-
             public void BuildBody()
             {
                 float fem = M.Fem, mus = A.Muscle, fat = A.Fat;
@@ -452,7 +321,16 @@ namespace Gladiator.Character
                 T(Ty(1.04f), M.NeckR * 1.34f, M.NeckR * (SmoothNeck ? 1.02f : 1.18f), M.NeckR * (SlimNape ? 0.96f : 1.32f), new BW(SK.Chest, SK.Neck1, ShoulderSkin ? 0.2f : 0.5f));   // (ShoulderSkin: half on the neck, its back rose like a flap behind the neck whenever the head leant forward)   // a broad base: the trapezius
                 var tr = new List<Ring>();
                 foreach (var t in torso) tr.Add(t.r);
-                B.Loft(tr, TorsoSeg, Skin, true, false);
+                trunkFrom = B.VertexCount;
+                B.Loft(tr, TorsoSeg, MusclePaint ? TorsoSkin : Skin, true, false);
+                if (MusclePaint)
+                {
+                    // its own texture with the muscles drawn on: the front half of each ring across the left half of
+                    // the texture, side to side (by the ring's own width), and up from the hips to the neck's base
+                    float yb = M.HipsY, yt = M.Neck1Y;
+                    B.SetUVs(trunkFrom, B.VertexCount, (p, uv) =>
+                        new Vector2(uv.x <= 0.5f ? 0.25f - Mathf.Cos(uv.x * Mathf.PI * 2f) * 0.25f : uv.x, Mathf.InverseLerp(yb, yt, p.y)));
+                }
 
                 // Neck up into the head.
                 var neck = new List<Ring>
@@ -479,6 +357,7 @@ namespace Gladiator.Character
                     if (SlimNape) { n2 = neck[2]; n2.RVNeg = M.NeckR * 0.8f; neck[2] = n2; n3 = neck[3]; n3.RVNeg = M.NeckR * 0.8f; neck[3] = n3; }
                 }
                 B.Loft(neck, LimbSeg, Skin, false, false);
+                trunkTo = B.VertexCount;
 
                 for (int side = -1; side <= 1; side += 2) { BuildArm(side); BuildLeg(side); }
             }
@@ -519,7 +398,30 @@ namespace Gladiator.Character
                     R(Vector3.Lerp(j1, j2, 0.66f), M.ForeR * 0.82f, M.ForeR * 0.86f, M.ForeR * 0.82f, fore),
                     rings[5],
                 };
+                int armFrom = B.VertexCount;
                 B.Loft(skin, LimbSeg, Skin, false, false);
+                if (DeltoidCap)
+                {
+                    // A round cap over the joint, from the end of the collarbone out over the top of the arm: where the
+                    // arm hangs, the top of its first ring stood up in a point and the torso's square shoulder left a
+                    // notch beside it. Weighted from the collarbone (inside) to the arm (outside), as the rings it covers.
+                    Vector3 a0 = rings[0].C - dir * 0.015f * S, a1 = rings[1].C;
+                    float ry = M.DeltR * 0.95f, rz = M.DeltR * 0.95f;
+                    var cap = new List<Ring>();
+                    const int n = 6;
+                    for (int k = 0; k <= n; k++)
+                    {
+                        // round up from inside the torso to the top of the joint, then as wide as a little inside the
+                        // arm's own ring, where it ends hidden in it (closed to a point, it showed a dent at its end)
+                        float t = k / (float)n;
+                        float e = t < 0.5f ? Mathf.Sin(Mathf.Lerp(0.22f, 0.5f, t / 0.5f) * Mathf.PI) : Mathf.Lerp(1f, 0.78f, (t - 0.5f) / 0.5f);
+                        Vector3 c = Vector3.Lerp(a0, a1, t) + Vector3.up * (M.DeltR * 0.06f * (1f - t));
+                        cap.Add(R(c, ry * Mathf.Max(0.05f, e), rz * Mathf.Max(0.05f, e), rz * Mathf.Max(0.05f, e) * 0.95f,
+                                  new BW(sh, arm, Mathf.Lerp(ShoulderSkin ? 0.2f : 0.6f, 1f, Mathf.SmoothStep(0f, 1f, t)))));
+                    }
+                    B.Loft(cap, LimbSeg, Skin, true, true);
+                }
+                armSkin[side] = (armFrom, B.VertexCount);
 
                 // Hand: flat paddle (palm down) + thumb.
                 var h = new List<Ring>
@@ -601,17 +503,11 @@ namespace Gladiator.Character
                 return arr[arr.Length - 1];
             }
 
-            Vector3 HeadCenter => AuthoredHead ? AuthoredBody.Head.Center : new Vector3(0, M.ChinY + M.HeadH * 0.45f, 0.01f * HS);
-            /// <summary>The head is the authored body's (it came with it): hair, beard and helmets go over its shape.</summary>
-            bool AuthoredHead => Authored && AuthoredBody.Head != null;
-            /// <summary>The body is the player's own model: its face, hair, beard and clothes are part of it.</summary>
-            bool OwnHead => Authored && AuthoredBody.OwnHead;
-            bool OwnHair => Authored && AuthoredBody.OwnHair;
+            Vector3 HeadCenter => new Vector3(0, M.ChinY + M.HeadH * 0.45f, 0.01f * HS);
 
             /// <summary>Point on the head surface: t = 0 chin .. 1 crown (t &lt; 0 hangs below the chin), a = angle (90 deg = face).</summary>
             Vector3 HeadPoint(float t, float aDeg, float inflate = 1f)
             {
-                if (AuthoredHead) return AuthoredBody.Head.Point(t, aDeg, inflate);
                 float tc = Mathf.Clamp01(t);
                 float a = aDeg * Mathf.Deg2Rad;
                 float jaw = tc < 0.35f ? (A.Jaw - 0.5f) * 0.32f * (1f - tc / 0.35f) : 0f;
@@ -628,8 +524,7 @@ namespace Gladiator.Character
             /// <summary>Patch over the skull from tLow(angle) up to the crown (hair caps, helmet).</summary>
             void Cap(float frontT, float backT, float inflate, int sub, float jitter = 0f)
             {
-                // (over the authored head's rounder crown more rows: a straight row from the last ring up to the top cut into it)
-                int cols = HeadSeg, rows = AuthoredHead ? 9 : 5;
+                int cols = HeadSeg; const int rows = 5;
                 Vector3 ctr = HeadCenter;
                 B.Grid(cols, rows, (c, r) =>
                 {
@@ -660,56 +555,8 @@ namespace Gladiator.Character
 
             public void BuildHead()
             {
-                Vector3 ctr = HeadCenter;
-                if (OwnHead) { }   // (the player's model: its face, hair and beard are its own)
-                else if (AuthoredHead) BuildAuthoredFace(ctr);
-                else BuildFace(ctr);
-                BuildHair(ctr);
-            }
-
-            /// <summary>The face on the authored head: its eyes, the brows over them, the mouth out of a full beard, the scar.</summary>
-            void BuildAuthoredFace(Vector3 ctr)
-            {
-                AuthoredBody.EmitEyes(B, White, Dark, Iris);
-                float T(Vector3 p) => (p.y - M.ChinY) / M.HeadH;
-                // the brows: a layer of the face itself in the hair's colour, on the brow ridge (it follows its curve, the
-                // boxes stood off it at their ends): thick and low by the nose, thinner and a little up outwards
-                Vector3 bl = AuthoredBody.Mark("LeftBrow"), br = AuthoredBody.Mark("RightBrow");
-                float half = Mathf.Abs(bl.x - br.x) * 0.5f;
-                float Brow(Vector3 p)
-                {
-                    if (p.z < bl.z - 0.045f * HS || p.y < bl.y - 0.03f * HS) return 1f;
-                    Vector3 b = p.x < 0f ? bl : br;
-                    float w = Mathf.Abs(p.x) - Mathf.Abs(b.x);                 // outwards from the brow's middle
-                    float len = 0.019f * HS, inner = half - 0.006f * HS;          // (its inner end short of the middle: a gap over the nose)
-                    float along = w > 0f ? w / len : -w / Mathf.Min(len, inner);
-                    float k = Mathf.Clamp01(w / len * 0.5f + 0.5f);              // 0 at the inner end, 1 at the outer
-                    float yc = b.y + 0.001f * HS + 0.004f * HS * k;
-                    float h = Mathf.Lerp(0.0062f, 0.0032f, k) * HS;
-                    return Mathf.Max(along - 1f, Mathf.Abs(p.y - yc) / h - 1f);
-                }
-                AuthoredBody.Shell(B, Hair, Hair, 0.0012f * S, Brow, null, 0f, null, 0f, 2f, 0, true);
-                // the mouth: under a full beard it stands out of it (the beard parts there), a lower lip under it
-                if (A.Beard >= 3 && Piece(ArmorSlot.Helmet)?.Model != 2)   // (only the long one: the short one is cut from the face, the lips show)
-                {
-                    float tm = T(AuthoredBody.Mark("Mouth"));
-                    B.Box(HeadPoint(tm, 90f, 1.06f), new Vector3(0.036f, 0.007f, 0.01f) * HS, Quaternion.identity, Dark, SK.Head);
-                    B.Box(HeadPoint(tm - 0.027f, 90f, 1.066f), new Vector3(0.03f, 0.009f, 0.012f) * HS, Quaternion.identity, Skin, SK.Head);
-                }
-                if (hero)
-                {
-                    // an old scar down through the left brow onto the cheek
-                    // (on the skin by the outer corner of the eye)
-                    // (short and pressed into it: a straight piece stands off a curved face at its ends)
-                    Vector3 sc = AuthoredBody.Mark("LeftScar");
-                    Quaternion sq = Quaternion.LookRotation(new Vector3(sc.x * 1.6f, 0, sc.z - ctr.z).normalized) * Quaternion.Euler(0, 0, 14f);
-                    B.Box(sc - sq * Vector3.forward * 0.004f * HS, new Vector3(0.004f, 0.036f, 0.006f) * HS, sq, Scar, SK.Head);
-                }
-            }
-
-            void BuildFace(Vector3 ctr)
-            {
                 float[] rowsT = { 0f, 0.08f, 0.15f, 0.22f, 0.3f, 0.4f, 0.5f, 0.6f, 0.7f, 0.78f, 0.85f, 0.92f, 0.97f, 1f };
+                Vector3 ctr = HeadCenter;
                 B.Grid(HeadSeg, rowsT.Length - 1, (c, r) => HeadPoint(rowsT[r], c / (float)HeadSeg * 360f), (c, r) => SK.Head, ctr, Skin);
                 var chin = new List<Vector3>();
                 for (int i = 0; i < HeadSeg; i++) chin.Add(HeadPoint(0f, i / (float)HeadSeg * 360f));
@@ -756,210 +603,12 @@ namespace Gladiator.Character
                     Quaternion sq = Quaternion.LookRotation(new Vector3(sc.x, 0, sc.z - ctr.z).normalized) * Quaternion.Euler(0, 0, 14f);
                     B.Box(sc, new Vector3(0.0045f, 0.075f, 0.004f) * HS, sq, Scar, SK.Head);
                 }
-            }
 
-            // ---- the authored head's short hair and beard: layers of the head itself, cut by these fields (at or under 0
-            // is kept), so they lie on the skull and the jaw as they are, whatever the head editor made of them
-            static float Steps(float a, float[] at, float[] v)
-            {
-                if (a <= at[0]) return v[0];
-                for (int i = 1; i < at.Length; i++)
-                    if (a <= at[i]) { float k = (a - at[i - 1]) / (at[i] - at[i - 1]); k = k * k * (3f - 2f * k); return Mathf.Lerp(v[i - 1], v[i], k); }
-                return v[v.Length - 1];
-            }
-            // (across the face by the eyes: 0 the middle, 1 an eye's middle, ~1.9 the ear; and how far back, from the eyes)
-            float FaceU(Vector3 p) => Mathf.Abs(p.x - HeadCenter.x) / Mathf.Max(0.01f, Mathf.Abs(AuthoredBody.Mark("LeftEye").x - HeadCenter.x));
-            float FaceBack(Vector3 p) => (AuthoredBody.Mark("LeftEye").z - p.z) / HS;
-            /// <summary>Short hair: over the hairline a little over the brows in front, over the ears, down to the nape behind them.</summary>
-            float HairCut(Vector3 p)
-            {
-                float brow = (AuthoredBody.Mark("LeftBrow").y + AuthoredBody.Mark("RightBrow").y) * 0.5f;
-                float mouth = AuthoredBody.Mark("Mouth").y;
-                float u = FaceU(p), back = FaceBack(p);
-                // in front: a level hairline, a little up at the temples; at the sides over the ears; behind them down to the nape
-                float front = Steps(u, new[] { 0f, 1.1f, 1.6f }, new[] { brow + 0.03f * HS, brow + 0.036f * HS, brow + 0.026f * HS });
-                float line = Steps(back, new[] { 0.06f, 0.1f, 0.13f, 0.17f }, new[] { front, brow + 0.03f * HS, brow + 0.012f * HS, mouth + 0.006f * HS });
-                // (the player's model: sideburns in front of the ears, down into the beard, and round over them)
-                if (OwnHead) line = Steps(back, new[] { 0.042f, 0.054f, 0.070f, 0.080f, 0.112f, 0.135f }, new[] { front, brow - 0.03f * HS, brow - 0.03f * HS, brow + 0.016f * HS, brow + 0.014f * HS, mouth + 0.004f * HS });
-                return line - p.y;
-            }
-            /// <summary>The short beard (or the goatee): from sideburn to sideburn under the cheekbones, a moustache over the
-            /// lip, under the jaw a little; the lips bare, nothing behind the sideburns.</summary>
-            float BeardCut(Vector3 p, bool goatee)
-            {
-                // (the Mouth landmark sits at the nose's foot: the lips are about 2.3 cm under it)
-                Vector3 m = AuthoredBody.Mark("Mouth");
-                float nose = m.y, lips = m.y - 0.023f * HS;
-                float eye = (AuthoredBody.Mark("LeftEye").y + AuthoredBody.Mark("RightEye").y) * 0.5f;
-                float u = FaceU(p), back = FaceBack(p);
-                if (OwnHead && goatee)
-                {
-                    // round the mouth and over the chin: an oval, its ends drawn in, the lips bare
-                    float gx = (p.x - m.x) / (0.0315f * HS), gy = (p.y - (lips - 0.02f * HS)) / ((p.y > lips - 0.02f * HS ? 0.039f : 0.05f) * HS);
-                    float g = (Mathf.Pow(Mathf.Pow(Mathf.Abs(gx), 2.6f) + Mathf.Pow(Mathf.Abs(gy), 2.6f), 1f / 2.6f) - 1f) * 0.03f * HS;
-                    g = Mathf.Max(g, (back - 0.02f) * HS);   // (under the chin only, not back to the throat)
-                    float lx = (p.x - m.x) / (0.023f * HS), ly = (p.y - (lips - 0.002f * HS)) / (0.0085f * HS), lo = Mathf.Sqrt(lx * lx + ly * ly) - 1f;
-                    return lo < 0f ? Mathf.Max(g, -lo * 0.01f * HS) : g;
-                }
-                if ((!OwnHead && back > 0.088f) || (goatee && u > 0.8f)) return 1f;
-                float top = goatee ? lips + 0.016f * HS
-                                   : Steps(u, new[] { 0f, 0.35f, 0.7f, 1.05f, 1.45f, 1.75f }, new[] { nose - 0.004f * HS, nose - 0.006f * HS, lips + 0.008f * HS, nose - 0.006f * HS, nose + 0.002f * HS, eye - 0.01f * HS });
-                // (the player's model has a narrower face between its eyes and its ears further round: the cheek's line runs on
-                // longer, then up in front of the ear into the hair's sideburn)
-                if (OwnHead && !goatee)
-                {
-                    top = Steps(u, new[] { 0f, 0.4f, 0.9f, 1.5f, 2.3f }, new[] { nose - 0.004f * HS, nose - 0.006f * HS, lips + 0.007f * HS, lips + 0.014f * HS, nose + 0.002f * HS });
-                    top = Steps(back, new[] { 0.046f, 0.06f }, new[] { top, eye - 0.006f * HS });
-                }
-                // (under the jaw: down the throat a little in front, up to the jaw's angle at the back)
-                float bottom = goatee ? lips - 0.05f * HS : Mathf.Lerp(lips - 0.055f * HS, lips - 0.03f * HS, Mathf.Clamp01(back / 0.085f));
-                float v = Mathf.Max(p.y - top, bottom - p.y);
-                if (OwnHead) v = Mathf.Max(v, (back - Mathf.Lerp(0.064f, 0.074f, Mathf.Clamp01((p.y - bottom) / (0.05f * HS)))) * HS);   // (its back edge, along the jaw's angle in front of the ear)
-                // the lips (and a little under the lower one) bare
-                float ex = (p.x - m.x) / (0.023f * HS), ey = (p.y - (lips - 0.002f * HS)) / (0.0085f * HS);
-                float lip = Mathf.Sqrt(ex * ex + ey * ey) - 1f;   // (an oval round the lips, not a box)
-                if (lip < 0f && back < 0.04f) v = Mathf.Max(v, -lip * 0.01f * HS);
-                return v;
-            }
-
-            // ---- the player's model's hair: a layer of its own head, thin at its edge, and locks of hair over it
-            static float Noise(int i) => Mathf.Repeat(Mathf.Sin(i * 12.9898f) * 43758.547f, 1f);
-            /// <summary>A layer of hair over the head where <paramref name="cut"/> is at or under 0, up to this thick inside.</summary>
-            void HairLayer(System.Func<Vector3, float> cut, float thick, int sub = BeardHair)
-            {
-                AuthoredBody.Shell(B, sub, sub, 0f, cut, null, 0f, null, 0f, sub == Stubble ? 2f : 15f, 0, true, p =>
-                {
-                    float k = Mathf.Clamp01(-cut(p) / (0.014f * HS));
-                    return Mathf.Lerp(0.0014f, thick, k * k * (3f - 2f * k)) * HS;
-                });
-            }
-            /// <summary>A lock of hair along these points: flat against the head, each point with its half width and half depth.</summary>
-            void Lock(Vector3[] p, float[] wide, float[] deep, int seg = 6)
-            {
-                Vector3 ax = HeadCenter; var rings = new List<Ring>();
-                for (int i = 0; i < p.Length; i++)
-                {
-                    Vector3 t = (p[Mathf.Min(i + 1, p.Length - 1)] - p[Mathf.Max(i - 1, 0)]).normalized;
-                    Vector3 o = p[i] - ax; if (o.y < 0f) o.y = 0f;
-                    o = Vector3.ProjectOnPlane(o, t); o = o.sqrMagnitude > 1e-8f ? o.normalized : Vector3.forward;
-                    rings.Add(new Ring(p[i], Vector3.Cross(t, o), o, wide[i] * HS, deep[i] * HS, deep[i] * HS, SK.Head));
-                }
-                B.Loft(rings, seg, BeardHair, true, true, 3f);
-            }
-            Vector3 At(float t, float a, float inflate = 1f) => HeadPoint(t, a, inflate);
-
-            void BuildOwnHair()
-            {
-                switch (A.HairStyle)
-                {
-                    case 1: HairLayer(HairCut, 0.0095f); break;
-                    case 2:      // short curls, close together, as the statues have them
-                    {
-                        HairLayer(HairCut, 0.009f);
-                        float[] ts = { 0.2f, 0.28f, 0.36f, 0.44f, 0.52f, 0.6f, 0.68f, 0.76f, 0.84f, 0.91f, 0.965f };
-                        Vector3 c = HeadCenter; int n = 0;
-                        for (int r = 0; r < ts.Length; r++)
-                        {
-                            float rad = Vector3.Distance(At(ts[r], 0f), At(ts[r], 180f)) * 0.5f;
-                            int count = Mathf.Max(5, Mathf.RoundToInt(2f * Mathf.PI * rad / (0.0215f * HS)));
-                            for (int i = 0; i < count; i++)
-                            {
-                                n++;
-                                Vector3 p = At(ts[r] + (Noise(n) - 0.5f) * 0.025f, (i + (r % 2) * 0.5f + (Noise(n + 500) - 0.5f) * 0.3f) / count * 360f);
-                                if (HairCut(p) > -0.006f * HS) continue;
-                                Vector3 o = (p - c).normalized, u = Vector3.Cross(o, Vector3.up); u = u.sqrMagnitude > 1e-4f ? u.normalized : Vector3.right;
-                                u = Quaternion.AngleAxis(Noise(n + 900) * 360f, o) * u; Vector3 v = Vector3.Cross(o, u);
-                                float q = Mathf.Lerp(0.0135f, 0.0175f, Noise(n + 200)) * HS;
-                                Ring R(float h, float k) => new Ring(p + o * h * q, u, v, q * k, q * k * 0.85f, q * k * 0.85f, SK.Head);
-                                B.Loft(new List<Ring> { R(0f, 1f), R(0.65f, 0.92f), R(1.1f, 0.5f) }, 6, BeardHair, false, true, 8f);
-                            }
-                        }
-                        break;
-                    }
-                    case 3:      // drawn back and tied
-                    {
-                        HairLayer(HairCut, 0.0075f);
-                        Vector3 q = At(0.6f, 270f) + Vector3.forward * 0.012f * HS;
-                        Vector3 T(float x, float y, float z) => q + new Vector3(x, y, z) * HS;
-                        B.Loft(new List<Ring>
-                        {
-                            new Ring(T(0f, 0.002f, -0.012f), Vector3.right, Vector3.up, 0.0165f * HS, 0.0165f * HS, 0.0165f * HS, SK.Head),
-                            new Ring(T(0f, 0.004f, -0.024f), Vector3.right, Vector3.up, 0.0165f * HS, 0.0165f * HS, 0.0165f * HS, SK.Head),
-                        }, 8, Leather, true, true);
-                        for (int k = -2; k <= 2; k++)
-                        {
-                            float x = k * 0.0085f, len = 1f - Mathf.Abs(k) * 0.13f - (k == 1 ? 0.06f : 0f), b = k % 2 == 0 ? 0f : 0.006f;
-                            Lock(new[] { T(x * 0.5f, 0f, 0.004f), T(x * 0.6f, 0.005f, -0.022f), T(x * 1.1f, -0.012f, -0.046f - b), T(x * 1.7f, -0.07f * len, -0.058f - b), T(x * 1.8f, -0.14f * len, -0.052f - b), T(x * 1.2f, -0.205f * len, -0.04f), T(x * 0.7f, -0.245f * len, -0.034f) },
-                                 new[] { 0.010f, 0.010f, 0.013f, 0.0155f, 0.0145f, 0.0095f, 0.002f }, new[] { 0.010f, 0.011f, 0.013f, 0.0135f, 0.012f, 0.008f, 0.002f });
-                        }
-                        break;
-                    }
-                    case 4:      // a crest from the brow to the nape, the sides shaved close
-                    {
-                        float w = 0.021f * HS;
-                        HairLayer(HairCut, 0.0016f, Stubble);
-                        float Strip(Vector3 p) => Mathf.Max(HairCut(p), Mathf.Abs(p.x - HeadCenter.x) - w);
-                        AuthoredBody.Shell(B, BeardHair, BeardHair, 0f, Strip, null, 0f, null, 0f, 15f, 0, true, p =>
-                        {
-                            float x = Mathf.Clamp01(Mathf.Abs(p.x - HeadCenter.x) / w), e = Mathf.Clamp01(-HairCut(p) / (0.045f * HS));
-                            return Mathf.Lerp(0.002f, 0.044f, Mathf.Pow(1f - x * x, 0.7f) * Mathf.Sqrt(e)) * HS;
-                        });
-                        break;
-                    }
-                    case 5:      // long, loose to the shoulders, behind the face
-                    {
-                        HairLayer(HairCut, 0.010f);
-                        for (int layer = 0; layer < 2; layer++)
-                        {
-                            int count = layer == 0 ? 13 : 12;
-                            for (int i = 0; i < count; i++)
-                            {
-                                // from over one ear round the back to over the other
-                                float s = (i + (layer == 0 ? 0f : 0.5f)) / 12f, a = Mathf.Lerp(174f, 366f, s);
-                                int id = layer * 40 + i;
-                                float back = Mathf.Clamp01(-Mathf.Sin(a * Mathf.Deg2Rad));
-                                float wave = (Noise(id) - 0.5f) * 7f, drift = Mathf.Lerp(9f, 0f, back) * (s < 0.5f ? 1f : -1f);   // (the front ones swept back over the ear)
-                                float inf = layer == 0 ? 1.03f : 1.075f;
-                                Vector3 p0 = At(0.955f, a - drift * 0.3f, 0.985f), p1 = At(0.8f, a, inf - 0.005f), p2 = At(0.55f, a + drift * 0.6f + wave * 0.3f, inf + 0.035f), p3 = At(0.34f, a + drift + wave, inf + 0.05f);
-                                Vector3 o = new Vector3(p3.x - HeadCenter.x, 0f, p3.z - HeadCenter.z).normalized;
-                                // (it falls to the shoulder at the sides, lower down the back)
-                                float end = M.ChinY - Mathf.Lerp(0.012f, 0.085f, back) * HS - Noise(id + 70) * 0.018f * HS + (layer == 1 ? 0.012f * HS : 0f);
-                                Vector3 p5 = new Vector3(p3.x, end, p3.z) + o * Mathf.Lerp(0.004f, 0.016f, back) * HS, p4 = Vector3.Lerp(p3, p5, 0.5f) + o * 0.007f * HS, p6 = p5 + Vector3.down * 0.02f * HS - o * 0.008f * HS;
-                                Lock(new[] { p0, p1, p2, p3, p4, p5, p6 }, new[] { 0.006f, 0.0155f, 0.019f, 0.020f, 0.019f, 0.0135f, 0.002f }, new[] { 0.003f, 0.0055f, 0.0075f, 0.0085f, 0.009f, 0.0065f, 0.0015f });
-                            }
-                        }
-                        break;
-                    }
-                }
-            }
-
-            /// <summary>The long beard: the short one, and locks of it hanging from the jaw and the chin, together to a blunt point.</summary>
-            void LongBeard()
-            {
-                float[] an = { 38f, 52f, 64f, 77f, 90f, 103f, 116f, 128f, 142f };
-                for (int layer = 0; layer < 2; layer++)
-                    for (int i = layer; i < an.Length - layer; i++)
-                    {
-                        float a = layer == 0 ? an[i] : an[i] + 6.5f; if (layer == 1 && i == an.Length - 2) break;
-                        float mid = Mathf.Clamp01(1f - Mathf.Abs(a - 90f) / 55f);
-                        float top = Mathf.Lerp(0.2f, layer == 0 ? 0.07f : 0.1f, Mathf.Sqrt(mid));
-                        Vector3 p0 = At(top + 0.06f, a, 0.975f), p1 = At(top, a, (layer == 0 ? 1.01f : 1.03f) + 0.02f * mid), chin = At(0.02f, 90f, 1f);
-                        float len = (Mathf.Lerp(0.045f, 0.105f, mid) + (Noise(i + layer * 20) - 0.5f) * 0.012f - layer * 0.014f) * HS;
-                        Vector3 p3 = new Vector3(Mathf.Lerp(p1.x, 0f, 0.5f), M.ChinY - len, Mathf.Lerp(p1.z, chin.z - 0.012f * HS, 0.65f));
-                        Vector3 p2 = Vector3.Lerp(p1, p3, 0.5f) + new Vector3(p1.x * 0.14f, 0f, 0.005f * HS), p4 = p3 + new Vector3(-p3.x * 0.25f, -0.016f * HS, -0.003f * HS);
-                        Lock(new[] { p0, p1, p2, p3, p4 }, new[] { 0.008f, 0.0145f, 0.0155f, 0.010f, 0.0018f }, new[] { 0.003f, 0.0075f, 0.0105f, 0.008f, 0.0015f });
-                    }
-            }
-
-            void BuildHair(Vector3 ctr)
-            {
                 // Hair (hidden under a helmet)
                 var helmet = Piece(ArmorSlot.Helmet);
-                if (helmet == null && OwnHead && !OwnHair) BuildOwnHair();
-                else if (helmet == null && !OwnHair)
+                if (helmet == null)
                 {
-                    if (AuthoredHead && A.HairStyle == 1) AuthoredBody.Shell(B, Hair, Hair, 0.009f * S, HairCut, null, 0f, null, 0f, 2f, 0, true);
-                    else switch (A.HairStyle)
+                    switch (A.HairStyle)
                     {
                         case 1: Cap(0.72f, 0.3f, 1.07f, Hair); break;
                         case 2: Cap(0.68f, 0.24f, 1.13f, Hair, 0.014f * HS); break;
@@ -1000,29 +649,7 @@ namespace Gladiator.Character
                 }
 
                 // Beard (hidden inside the closed helm)
-                int beard = (helmet != null && helmet.Model == 2) || OwnHair ? 0 : A.Beard;
-                if (AuthoredHead && (beard == 1 || beard == 2 || (OwnHead && beard == 3)))
-                {
-                    // a layer of the face: thin at its edge (a band of stubble, the skin showing through), thicker inside and
-                    // thickest on the chin and under the jaw, so it has a body and a soft rim instead of a flat cut-out
-                    bool goatee = beard == 1;
-                    float lips = AuthoredBody.Mark("Mouth").y - 0.023f * HS;
-                    Vector3 mouth = AuthoredBody.Mark("Mouth");
-                    // (round the mouth, the moustache and under the lip: full, no stubble rim, or the moustache is all rim)
-                    bool AtMouth(Vector3 p) => Mathf.Abs(p.x - mouth.x) < 0.034f * HS && p.y > lips - 0.024f * HS && p.y < mouth.y + 0.004f * HS && FaceBack(p) < 0.05f;
-                    float Rim(Vector3 p) => AtMouth(p) ? -1f : BeardCut(p, goatee);
-                    float Thick(Vector3 p)
-                    {
-                        float inside = AtMouth(p) ? 0.75f : Mathf.Clamp01(-BeardCut(p, goatee) / (0.014f * HS));
-                        float chin = Mathf.Clamp01((lips - 0.012f * HS - p.y) / (0.03f * HS));
-                        if (beard == 3) chin = -0.5f;   // (its locks hang over the chin)
-                        return (0.0012f + inside * inside * (3f - 2f * inside) * (0.0065f + 0.006f * chin)) * HS;
-                    }
-                    AuthoredBody.Shell(B, BeardHair, Stubble, 0f, p => BeardCut(p, goatee), OwnHead ? (System.Func<Vector3, float>)null : Rim, (OwnHead ? 0.0045f : 0.009f) * HS, p => 0f, 0f, 15f, 0, true, Thick);   // (uv 15: a strand ~1 mm)
-                    if (beard == 3) LongBeard();
-                    beard = 0;
-                }
-                switch (beard)
+                switch (helmet != null && helmet.Model == 2 ? 0 : A.Beard)
                 {
                     case 1:
                         B.Grid(4, 3, (c, r) => HeadPoint(Mathf.Lerp(-0.1f, 0.2f, r / 3f), Mathf.Lerp(60f, 120f, c / 4f), 1.08f), (c, r) => SK.Head, ctr, Hair);
@@ -1039,7 +666,7 @@ namespace Gladiator.Character
                             // the cheeks show (it ran straight from the ear to over the mouth: a mask over half the face)
                             float sn = Mathf.Sin(a * Mathf.Deg2Rad);
                             float tHigh = sn < 0.35f ? Mathf.Lerp(0.48f, 0.36f, sn / 0.35f) : Mathf.Lerp(0.36f, 0.25f, (sn - 0.35f) / 0.65f);
-                            return HeadPoint(Mathf.Lerp(low, tHigh, r / (float)rows), a, AuthoredHead ? 1.045f : 1.07f);   // (the authored head's outline is its fullest: closer, or it stood off the cheeks)
+                            return HeadPoint(Mathf.Lerp(low, tHigh, r / (float)rows), a, 1.07f);
                         }, (c, r) => SK.Head, ctr, Hair);
                         break;
                     }
@@ -1148,7 +775,7 @@ namespace Gladiator.Character
             /// </summary>
             /// pleats: dark pleat lines drawn on the cloth itself (so they move with it). hipRows: how many of the rings
             /// (after the tuck) stay on the hips; 0 for a skirt that starts low, under another one, so it hangs like it.
-            void SkirtLoft(List<Ring> rings, int mat, bool trim = false, int pleats = 0, int hipRows = 1, float trimH = TrimHeight, bool snugSides = false, int keepTop = 0)
+            void SkirtLoft(List<Ring> rings, int mat, bool trim = false, int pleats = 0, int hipRows = 1, float trimH = TrimHeight, bool snugSides = false)
             {
                 int cols = TorsoSeg, rows = rings.Count - 1;
                 float leftSign = Mathf.Sign(M.Joints[SK.LeftLeg].x);
@@ -1159,7 +786,6 @@ namespace Gladiator.Character
                 for (int r = 0; r < rings.Count; r++)
                 {
                     var rr = rings[r];
-                    if (r < keepTop) { rs.Add(rr); continue; }   // (rings that stay under the belt as they are)
                     // snug (phase 2 tunics): at the sides the cloth is weighted to that side's thigh alone, so it turns
                     // with it and needs only a little room over it; the front and back (half on each leg) keep theirs
                     // (only from the upper thigh down: just under the belt the thigh swings the most inside the cloth)
@@ -1186,11 +812,11 @@ namespace Gladiator.Character
                 // tuck: one more ring above the waist, tight and under the belt, so the top edge closes against the
                 // tunic/body and there is no open ledge to see the skin through
                 {
-                    var t = rings[0]; if (keepTop > 0) t.C.y += 0.03f * S; else { t.C.y += 0.07f * S; t.RVPos *= 1.08f; } if (hipRows == 0) t = t.Inflated(0.8f, 0f);   // under another skirt: well inside it
+                    var t = rings[0]; t.C.y += 0.07f * S; t.RVPos *= 1.08f; if (hipRows == 0) t = t.Inflated(0.8f, 0f);   // under another skirt: well inside it
                     rs.Insert(0, t); rows++;
                 }
                 Vector3 inside = (rs[0].C + rs[rs.Count - 1].C) * 0.5f;
-                if (ClothSkirt && trim && snugSides && !LegacyTunic && pleats == 0) { Skirt = ClothSkirtData(rs, mat, trimH, leftSign, keepTop); return; }
+                if (ClothSkirt && trim && snugSides && !LegacyTunic && pleats == 0) { Skirt = ClothSkirtData(rs, mat, trimH, leftSign); return; }
                 Sheet(rs, mat, hipRows);
                 for (int k = 0; k < pleats; k++)
                 {
@@ -1237,30 +863,28 @@ namespace Gladiator.Character
             /// <summary>The skirt's rings (the tuck, the waist, down to the hem) as rows of points for the cloth: the tuck
             /// and the waist pinned to the hips, then even rows down to the border, then the hem. Each point weighted as
             /// the skinned skirt was (the far ones ride on the legs like that).</summary>
-            SkirtCloth.Data ClothSkirtData(List<Ring> rs, int mat, float trimH, float leftSign, int keepTop = 0)
+            SkirtCloth.Data ClothSkirtData(List<Ring> rs, int mat, float trimH, float leftSign)
             {
                 int cols = hero ? 20 : 14, free = hero ? 9 : 7;
-                int pin = 1 + Mathf.Max(1, keepTop);   // (the tuck and the rings kept under the belt: pinned to the hips)
-                float yTop = rs[pin - 1].C.y, yHem = rs[rs.Count - 1].C.y, yTrim = yHem + trimH * S;
+                float yTop = rs[1].C.y, yHem = rs[rs.Count - 1].C.y, yTrim = yHem + trimH * S;
                 Ring At(float y)
                 {
-                    for (int i = pin - 1; i < rs.Count - 1; i++)
+                    for (int i = 1; i < rs.Count - 1; i++)
                         if (y >= rs[i + 1].C.y) return Mid(rs[i], rs[i + 1], Mathf.InverseLerp(rs[i].C.y, rs[i + 1].C.y, y));
                     return rs[rs.Count - 1];
                 }
-                var rows = new List<Ring>(); for (int i = 0; i < pin; i++) rows.Add(rs[i]);
+                var rows = new List<Ring> { rs[0], rs[1] };
                 for (int k = 1; k < free; k++) rows.Add(At(Mathf.Lerp(yTop, yTrim, k / (free - 1f))));
                 rows.Add(rs[rs.Count - 1]);
                 // the sides close over the thighs (the skinned skirt left room for them to swing inside it and stood
                 // out wide; the cloth's thighs push it out when they need to), a little wider down to the hem
                 {
                     float legX = Mathf.Abs(M.Joints[SK.LeftLeg].x), snug = legX + M.ThighR * 1.02f + 0.01f * S;
-                    float y0 = rows[pin - 1].C.y, y1 = rows[rows.Count - 1].C.y;
-                    for (int r = pin - 1; r < rows.Count; r++)
+                    float y0 = rows[1].C.y, y1 = rows[rows.Count - 1].C.y;
+                    for (int r = 1; r < rows.Count; r++)
                     {
                         Ring rr = rows[r];
                         float t = Mathf.InverseLerp(y0, y1, rr.C.y);
-                        if (r < pin) continue;
                         rr.RU = Mathf.Max(snug, Mathf.Lerp(rows[0].RU * 1.02f, snug * 1.06f, t));
                         // and over the hips and the shorts on them (they showed through at the sides under the belt)
                         if (rr.C.y >= torso[0].y) rr.RU = Mathf.Max(rr.RU, TorsoAt(rr.C.y).RU * 1.07f + 0.012f * S);
@@ -1270,10 +894,9 @@ namespace Gladiator.Character
                 // the front straight from the tuck under the belt down to the hem: the waist ring left room in front
                 // for the thighs and stood out under the belt like a roll (the cloth's thighs push it out as they need)
                 {
-                    int top = keepTop > 0 ? pin - 1 : 0;
-                    float zTop = rows[top].C.z + rows[top].RVPos, zHem = rows[rows.Count - 1].C.z + rows[rows.Count - 1].RVPos;
-                    float y0 = rows[top].C.y, y1 = rows[rows.Count - 1].C.y;
-                    for (int r = keepTop > 0 ? pin : 1; r < rows.Count; r++)
+                    float zTop = rows[0].C.z + rows[0].RVPos, zHem = rows[rows.Count - 1].C.z + rows[rows.Count - 1].RVPos;
+                    float y0 = rows[0].C.y, y1 = rows[rows.Count - 1].C.y;
+                    for (int r = 1; r < rows.Count; r++)
                     {
                         Ring rr = rows[r];
                         float z = Mathf.Lerp(zTop, Mathf.Max(zTop, zHem), Mathf.InverseLerp(y0, y1, rr.C.y));
@@ -1289,37 +912,7 @@ namespace Gladiator.Character
                         rows[r] = rr;
                     }
                 }
-                if (keepTop > 0)
-                {
-                    // out of the belt it widens gently to the room the legs need (a jump to it stood out as a ledge),
-                    // never in closer than the authored body there (its hips and seat)
-                    Ring k0 = rows[pin - 1];
-                    for (int r = pin; r < rows.Count; r++)
-                    {
-                        Ring rr = rows[r];
-                        float t = Mathf.Clamp01((k0.C.y - rr.C.y) / (0.16f * S)), w = t * t * (3f - 2f * t);
-                        float zf = Mathf.Lerp(k0.C.z + k0.RVPos, rr.C.z + rr.RVPos, w), zb = Mathf.Lerp(k0.C.z - k0.RVNeg, rr.C.z - rr.RVNeg, w);
-                        float ru = Mathf.Lerp(k0.RU, rr.RU, w);
-                        if (AuthoredBody.Girth(rr.C.y - 0.02f * S, rr.C.y + 0.02f * S, out var gc, out var gu, out var gf, out var gb))
-                        {
-                            float g = 0.012f * S;
-                            ru = Mathf.Max(ru, gu + g); zf = Mathf.Max(zf, gc.z + gf + g); zb = Mathf.Min(zb, gc.z - gb - g);
-                        }
-                        float cz = (zf + zb) * 0.5f;
-                        rr.RU = ru; rr.C.z = cz; rr.RVPos = zf - cz; rr.RVNeg = cz - zb;
-                        // and never in again lower down: it flares from the belt to the hem (it bulged at the hips)
-                        Ring up = rows[r - 1];
-                        if (r > pin)
-                        {
-                            float uf = up.C.z + up.RVPos, ub = up.C.z - up.RVNeg;
-                            rr.RU = Mathf.Max(rr.RU, up.RU * 1.01f);
-                            float f2 = Mathf.Max(rr.C.z + rr.RVPos, uf + 0.002f * S), b2 = Mathf.Min(rr.C.z - rr.RVNeg, ub - 0.002f * S);
-                            rr.C.z = (f2 + b2) * 0.5f; rr.RVPos = f2 - rr.C.z; rr.RVNeg = rr.C.z - b2;
-                        }
-                        rows[r] = rr;
-                    }
-                }
-                var d = new SkirtCloth.Data { Rows = rows.Count, Cols = cols, Pinned = pin, Mat = mat, TrimV = TrimHeight * 2f };
+                var d = new SkirtCloth.Data { Rows = rows.Count, Cols = cols, Pinned = 2, Mat = mat, TrimV = TrimHeight * 2f };
                 d.Rest = new Vector3[d.Rows * cols]; d.Weights = new BW[d.Rest.Length]; d.Occlusion = new float[d.Rest.Length];
                 for (int r = 0; r < d.Rows; r++)
                     for (int c = 0; c < cols; c++)
@@ -1335,35 +928,50 @@ namespace Gladiator.Character
             }
 
             /// <summary>Where the shirt's skirt ends, or 0 if the shirt has none.</summary>
-            /// <summary>Where the authored body's short bracae end: a hand over the knee.</summary>
-            float ShortsLow => M.KneeY + 0.07f * S;
-            /// <summary>The belt's middle (its band 3 cm up and down).</summary>
-            float BeltY => M.HipsY + 0.02f * S;
             float TunicHem()
             {
-                // (a body tunic over a skirt has none of its own: it stops at the hips and the skirt goes over it,
-                // the tunic's skirt hung outside the skirt worn with it)
-                if (BodyTunic && A.Pants >= 3) return 0f;
                 switch (A.Shirt)
                 {
-                    case 1: return BodyTunic && A.Pants == 1 ? ShortsLow + 0.1f * S : M.KneeY + (ClothSkirt ? 0.12f : 0.16f) * S;   // (over the authored body's shorts: shorter, they show under it)   // (cloth: to just over the knee, the shorts under it out of sight)
+                    case 1: return M.KneeY + (ClothSkirt ? 0.12f : 0.16f) * S;   // (cloth: to just over the knee, the shorts under it out of sight)
                     case 2: return M.KneeY + 0.2f * S;
                     case 3: case 5: return M.KneeY - 0.02f * S;
                     default: return 0f;
                 }
             }
 
-            /// <summary>The player's model's belt, sandals and bracer, where no armour takes their place.</summary>
-            public void OwnGear(bool belt, bool laces)
+            // which vertices are the trunk's and the neck's skin, and each arm's
+            int trunkFrom, trunkTo;
+            readonly Dictionary<int, (int from, int to)> armSkin = new Dictionary<int, (int, int)>();
+
+            /// <summary>The trunk's skin under a tunic becomes its cloth, up to the neckline (<paramref name="edge"/>, the
+            /// cloth's last ring), cut a little outside it, under its border. bareSide: an exomis, above whose diagonal that shoulder is bare.</summary>
+            void ClothUnder(Ring edge, float bareSide = 0f)
             {
-                if (belt) { AuthoredBody.EmitGear(B, M, "belt", Leather); AuthoredBody.EmitGear(B, M, "buckle", Metal); }
-                for (int side = -1; side <= 1; side += 2)
+                if (!SkinAsCloth) return;
+                float gap = 0.012f * S;
+                CoverTrunk(Cloth, p =>
                 {
-                    string n = side < 0 ? "Left" : "Right";
-                    if (Piece(ArmorSlot.Boots) == null) AuthoredBody.EmitGear(B, M, "sandal" + n, Leather);
-                    if (laces && Piece(ArmorSlot.Boots) == null && !(Piece(ArmorSlot.Ankles) != null && Armor.Covers(ArmorSlot.Ankles, side))) AuthoredBody.EmitGear(B, M, "laces" + n, Leather);
-                }
-                if (Piece(ArmorSlot.Gloves) == null && !(Piece(ArmorSlot.Arms) != null && Armor.Covers(ArmorSlot.Arms, -1))) AuthoredBody.EmitGear(B, M, "bracer", Leather);
+                    float x = p.x - edge.C.x, z = p.z - edge.C.z;
+                    // the edge's point in the same direction (an ellipse: its angle goes by the radii)
+                    Vector3 q = edge.Point(Mathf.Atan2(z / Mathf.Max(0.001f, z >= 0f ? edge.RVPos : edge.RVNeg), x / Mathf.Max(0.001f, edge.RU)));
+                    float under = q.y - p.y - gap;
+                    if (bareSide != 0f && p.x * bareSide > 0f) return under;
+                    float outside = Mathf.Sqrt(x * x + z * z) - new Vector2(q.x - edge.C.x, q.z - edge.C.z).magnitude - gap;
+                    return Mathf.Max(under, outside);
+                });
+            }
+            /// <summary>The trunk's and neck's skin (both its materials) where f is above 0 to <paramref name="cover"/>.</summary>
+            void CoverTrunk(int cover, System.Func<Vector3, float> f)
+            {
+                B.Cover(trunkFrom, trunkTo, Skin, cover, f);
+                B.Cover(trunkFrom, trunkTo, TorsoSkin, cover, f);
+            }
+            /// <summary>And the arm's under its sleeve, to a little inside its end.</summary>
+            void ClothUnderSleeve(int side, Ring end)
+            {
+                if (!SkinAsCloth) return;
+                float x = Mathf.Abs(end.C.x) - 0.018f * S;
+                B.Cover(armSkin[side].from, armSkin[side].to, Skin, Cloth, p => x - Mathf.Abs(p.x));
             }
 
             public void BuildClothes()
@@ -1376,8 +984,46 @@ namespace Gladiator.Character
                 Ring hip = TorsoAt(M.LegTopY);
                 var chest = Piece(ArmorSlot.Chest);
 
+                // briefs: tight on the hips and the top of the thighs, in the tunic's own cloth (as the thighs: where they
+                // touch the skirt, under the belt or rolling, nothing shows), well above the skirt's hem
+                void TightBriefs()
+                {
+                    float tight = 0.0025f * S;
+                    B.Loft(TorsoBand(crotch, M.LegTopY + 0.05f * S, 2, 1.0f, tight), TorsoSeg, Cloth, true, false);
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        var lg = legs[side];
+                        Ring end = Mid(lg[1], lg[2], 0.25f).Inflated(1.0f, tight);
+                        B.Loft(new List<Ring> { lg[0].Inflated(1.0f, tight), lg[1].Inflated(1.0f, tight), end }, LimbSeg, Cloth, false, false);
+                    }
+                }
+
+                // Boxers: every body has them, whatever it wears. Under a tunic's skirt in the tunic's cloth (a thigh
+                // through the skirt shows nothing), otherwise in the pants' cloth, a third of the way down the thigh.
+                bool skirted = A.Shirt == 1 || A.Shirt == 2 || A.Shirt == 3 || A.Shirt == 5;
+                // the loose skirts (FALDA CORTA / LARGA) are off for now: those wear the subligaculum
+                int pants = !LooseSkirts && A.Pants >= 3 ? 0 : A.Pants;
+                if (Boxers)
+                {
+                    int sub = skirted ? Cloth : Cloth2;
+                    float tight = 0.0025f * S, bx = 0.004f * S;
+                    B.Loft(TorsoBand(crotch, M.LegTopY + 0.05f * S, 2, 1.0f, tight), TorsoSeg, sub, true, false);
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        var lg = legs[side];
+                        Ring end = Mid(lg[1], lg[2], 0.45f).Inflated(1.02f, bx);
+                        B.Loft(new List<Ring> { lg[0].Inflated(1.03f, bx), lg[1].Inflated(1.03f, bx), end }, LimbSeg, sub, false, false);
+                        if (!skirted && pants == 0)
+                        {
+                            // its hem a little darker, a turned edge (only where it is seen)
+                            Ring hemTop = Mid(lg[1], lg[2], 0.38f).Inflated(1.02f, bx + 0.0015f * S);
+                            B.Loft(new List<Ring> { hemTop, end.Inflated(1f, 0.0015f * S) }, LimbSeg, Dark, false, false);
+                        }
+                    }
+                }
+
                 // ---- pants (second cloth colour)
-                if (!OwnHead) switch (A.Pants)   // (the player's own model has its loincloth, belt, bracer and sandals on)
+                switch (pants)
                 {
                     case 1:
                     case 2:
@@ -1385,27 +1031,7 @@ namespace Gladiator.Character
                         // Bracae: shorts to above the knee, or trousers to the ankle. Under a tunic's skirt only the legs
                         // are drawn, from the upper thigh down, so no band of them shows through the cloth at the hips.
                         bool underSkirt = A.Shirt == 1 || A.Shirt == 2 || A.Shirt == 3 || A.Shirt == 5;
-                        if (Authored && A.Pants == 1)
-                        {
-                            // the authored body's shorts: cut from the body (snug, never through it), from the waist to a hand
-                            // over the knee, so they show under the short tunic's hem
-                            float top = M.LegTopY + 0.05f * S, low = ShortsLow;
-                            AuthoredBody.Shell(B, Cloth2, Cloth2, 0.005f * S, r => Mathf.Max(low - r.y, r.y - top), null, 0f, null, 0f, 2f, 6);
-                            break;
-                        }
-                        if (underSkirt && A.Pants == 1 && Briefs)
-                        {
-                            // briefs: tight on the hips and the top of the thighs, no weave, well above the skirt's hem
-                            float tight = 0.0025f * S;
-                            B.Loft(TorsoBand(crotch, M.LegTopY + 0.05f * S, 2, 1.0f, tight), TorsoSeg, Plain, true, false);
-                            for (int side = -1; side <= 1; side += 2)
-                            {
-                                var lg = legs[side];
-                                Ring end = Mid(lg[1], lg[2], 0.25f).Inflated(1.0f, tight);
-                                B.Loft(new List<Ring> { lg[0].Inflated(1.0f, tight), lg[1].Inflated(1.0f, tight), end }, LimbSeg, Plain, false, false);
-                            }
-                            break;
-                        }
+                        if (underSkirt && pants == 1 && (Boxers || Briefs)) { if (!Boxers) TightBriefs(); break; }
                         if (!underSkirt) B.Loft(TorsoBand(crotch, M.LegTopY + 0.06f * S, 2, 1.05f, add), TorsoSeg, Cloth2, true, false);
                         for (int side = -1; side <= 1; side += 2)
                         {
@@ -1413,7 +1039,7 @@ namespace Gladiator.Character
                             var rings = underSkirt
                                 ? new List<Ring> { lg[1].Inflated(1.02f, 0f), lg[2].Inflated(1.1f, add) }
                                 : new List<Ring> { lg[0].Inflated(1.06f, add), lg[1].Inflated(1.08f, add), lg[2].Inflated(1.1f, add) };
-                            if (A.Pants == 1)
+                            if (pants == 1)
                             {
                                 Ring knee = lg[3].Inflated(1.1f, add);
                                 knee.C = Vector3.Lerp(lg[2].C, lg[3].C, 0.6f);
@@ -1429,10 +1055,10 @@ namespace Gladiator.Character
                     case 4:
                     {
                         // Skirts: a short pleated kilt (above the knee) or a long one (to mid-calf), over a hip wrap.
-                        float hem = A.Pants == 3 ? M.KneeY + 0.1f * S : Mathf.Lerp(M.KneeY, 0f, 0.45f);
+                        float hem = pants == 3 ? M.KneeY + 0.1f * S : Mathf.Lerp(M.KneeY, 0f, 0.45f);
                         Ring k0 = hip.Inflated(1.08f, add); k0.C.y = M.LegTopY + 0.03f * S;
                         Ring k1 = hip.Inflated(1.24f, 0.012f * S); k1.C.y = M.LegTopY - 0.12f * S;
-                        Ring k2 = hip.Inflated(A.Pants == 3 ? 1.5f : 1.42f, 0.04f * S); k2.C.y = hem;
+                        Ring k2 = hip.Inflated(pants == 3 ? 1.5f : 1.42f, 0.04f * S); k2.C.y = hem;
                         // Under a tunic with a skirt only what hangs below the tunic's hem is drawn (two skirts one in
                         // the other cut through each other wherever the legs move them apart); none if it is shorter.
                         float tunicHem = TunicHem();
@@ -1460,10 +1086,40 @@ namespace Gladiator.Character
                     }
                     default:
                     {
-                        // Subligaculum: wrap around the hips + front and back flaps.
+                        // Subligaculum: wrap around the hips + front and back flaps. Under a tunic's skirt, the briefs instead:
+                        // its flaps are stiff boards and came out through the cloth behind.
+                        if ((Boxers || Briefs) && skirted) { if (!Boxers) TightBriefs(); break; }
                         B.Loft(TorsoBand(crotch, M.LegTopY + 0.05f * S, 2, 1.05f, add), TorsoSeg, Cloth2, true, false);
                         float zf = hip.C.z + hip.RVPos + 0.012f * S;
                         float zb = hip.C.z - hip.RVNeg - 0.012f * S;
+                        if (HangingFlaps)
+                        {
+                            // each flap a cloth panel: its top on the hips, lower down on the thighs. Stiff on the hips
+                            // they took the pelvis's tilt (the standing pose tips it) and stood out behind at 45 degrees;
+                            // the thighs stay upright, so it hangs to the ground, and swings with the legs as they go
+                            float leftSign = Mathf.Sign(M.Joints[SK.LeftLeg].x);
+                            void Flap(float z, float yTop, float h, float halfW, float outZ, float lean)
+                            {
+                                const int cols = 3, rows = 3;
+                                Vector3 P(int c, int r, float off) => new Vector3((c / (float)cols * 2f - 1f) * halfW,
+                                    yTop - r / (float)rows * h, z + outZ * (off + lean * r / rows));
+                                BW Wt(int c, int r)
+                                {
+                                    if (r == 0) return new BW(SK.Hips);
+                                    float u = (c / (float)cols * 2f - 1f) * leftSign;
+                                    var leg = new BW(SK.RightLeg, SK.LeftLeg, Mathf.Clamp01(0.5f + u * 0.6f));
+                                    if (r > 1) return leg;
+                                    return new BW(SK.Hips, u > 0f ? SK.LeftLeg : SK.RightLeg, 0.5f);
+                                }
+                                Vector3 mid = new Vector3(0f, yTop - h * 0.5f, z);
+                                // outer and inner face, 6 mm apart
+                                B.Grid(cols, rows, (c, r) => P(c, r, 0f), Wt, mid - new Vector3(0, 0, outZ), Cloth2);
+                                B.Grid(cols, rows, (c, r) => P(c, r, -0.006f * S), Wt, mid + new Vector3(0, 0, outZ * 2f), Cloth2);
+                            }
+                            Flap(zf, M.LegTopY + 0.01f * S, 0.22f * S, 0.075f * S, 1f, 0.006f * S);
+                            Flap(zb, M.LegTopY + 0.01f * S, 0.18f * S, 0.085f * S, -1f, 0.01f * S);
+                            break;
+                        }
                         B.Box(new Vector3(0, M.LegTopY - 0.1f * S, zf), new Vector3(0.15f, 0.22f, 0.012f) * S, Quaternion.Euler(-4f, 0, 0), Cloth2, SK.Hips);
                         B.Box(new Vector3(0, M.LegTopY - 0.08f * S, zb), new Vector3(0.17f, 0.18f, 0.012f) * S, Quaternion.Euler(6f, 0, 0), Cloth2, SK.Hips);
                         break;
@@ -1478,23 +1134,7 @@ namespace Gladiator.Character
                 float hemTrim = LegacyTunic ? TrimHeight : 0.042f;   // (0.028: a thin line; the border reads as a band of Greek key like the sleeves' at 4 cm)
                 void Skirt(float hem, float flare)
                 {
-                    Ring sk0 = BodyTunic ? hip.Inflated(0.96f, 0f) : hip.Inflated(1.07f, tAdd); sk0.C.y = BodyTunic ? BeltY - 0.015f * S : M.LegTopY - 0.02f * S;   // (body tunic: its top tucked in, under the belt)
-                    if (BodyTunic && AuthoredBody.Girth(BeltY - 0.028f * S, BeltY + 0.028f * S, out var gc, out var gu, out var gf, out var gb))
-                    {   // (just inside the belt, so it comes out from under it)
-                        float g = 0.014f * S;
-                        sk0.C = new Vector3(sk0.C.x, sk0.C.y, gc.z); sk0.RU = gu + g; sk0.RVPos = gf + g; sk0.RVNeg = gb + g;
-                        // and straight down out of it, so it shows only under the belt
-                        var skb = sk0; skb.C.y = BeltY - 0.034f * S;   // (no wider: the belt's bevelled edge is just outside it)
-                        sk0.W = skb.W = SK.Hips;
-                        Ring s1 = hip.Inflated(1.0f * flare, 0.01f * S); s1.C.y = M.LegTopY - 0.15f * S;
-                        Ring s2 = hip.Inflated((CrewNeck ? 1.02f : 1.05f) * flare, 0.02f * S); s2.C.y = hem;
-                        s1.RVNeg *= 1.1f; s2.RVNeg *= 1.1f;
-                        Ring sm = s1; sm.C = Vector3.Lerp(s1.C, s2.C, 0.5f); sm.RU = Mathf.Lerp(s1.RU, s2.RU, 0.5f);
-                        sm.RVPos = Mathf.Lerp(s1.RVPos, s2.RVPos, 0.5f); sm.RVNeg = Mathf.Lerp(s1.RVNeg, s2.RVNeg, 0.5f);
-                        s1.W = sm.W = s2.W = SK.Hips;
-                        SkirtLoft(new List<Ring> { sk0, skb, s1, sm, s2 }, DebugTunicParts ? Under : Cloth, true, 0, 1, hemTrim, TunicV2, 2);
-                        return;
-                    }
+                    Ring sk0 = hip.Inflated(1.07f, tAdd); sk0.C.y = M.LegTopY - 0.02f * S;
                     // nearly straight down, only a little flared (it still clears the thighs: see SkirtLoft)
                     Ring sk1 = hip.Inflated(1.0f * flare, 0.01f * S); sk1.C.y = M.LegTopY - 0.15f * S;
                     Ring sk2 = hip.Inflated((CrewNeck ? 1.02f : 1.05f) * flare, 0.02f * S); sk2.C.y = hem;
@@ -1743,60 +1383,14 @@ namespace Gladiator.Character
                     float k = Mathf.Clamp01(1f - TrimHeight * 0.8f * S / Mathf.Max(0.01f, Vector3.Distance(end.C, before.C)));
                     B.Loft(new List<Ring> { Mid(before, end, k).Inflated(mul, tAdd * 2f), end.Inflated(mul, tAdd * 2f) }, LimbSeg, Trim, false, false);
                 }
-                // The tunic cut from the authored body (see AuthoredBody.Shell): it moves with the body's own weights, so
-                // nothing of the body comes through it in any pose. Necklines, sleeves and armholes are cuts across fields
-                // on the rest pose (arms out); the neckline, the sleeves' ends and the exomis' diagonal get the border.
-                if (BodyTunic)
-                {
-                    int shirt = A.Shirt;
-                    float armX = Mathf.Abs(M.Joints[SK.LeftArm].x), nz = M.Joints[SK.Neck1].z;
-                    float open = shirt == 1 ? (CrewNeck ? 0f : 0.6f) : shirt == 3 ? 0.5f : 1f;
-                    // a cone round the neck: on the shelf of the shoulders it cuts a round opening (rOpen out from the neck),
-                    // down the chest and the back a level line; wider and a little lower in front for the open necklines
-                    float rOpen = Mathf.Lerp(M.NeckR * 1.3f + 0.006f * S, armX * 0.5f, open), dip = Mathf.Lerp(0.008f, 0.035f, open) * S;
-                    float FNeck(Vector3 r)
-                    {
-                        float dx = r.x, dz = r.z - nz, rr = Mathf.Sqrt(dx * dx + dz * dz) + 1e-5f;
-                        float front = Mathf.Max(0f, dz / rr);
-                        return (r.y - M.Neck1Y + dip * front * front) + (rOpen * (1f + 0.25f * open * front) - rr);
-                    }
-                    float yFrom = shirt == 4 ? M.HipsY - 0.02f * S : BeltY - 0.018f * S;   // (under the belt: the skirt comes out from under it)
-                    float FBottom(Vector3 r) => yFrom - r.y;
-                    bool sleeves = shirt == 1 || shirt == 3;
-                    float endX = 0f;
-                    if (sleeves) { var ar = arms[-1]; endX = Mathf.Abs((shirt == 1 ? ar[2] : ar[ar.Count - 1]).C.x); }
-                    float FSleeve(Vector3 r) => Mathf.Abs(r.x) - endX;
-                    float armhole = armX - 0.004f * S;
-                    float FArmhole(Vector3 r) => Mathf.Abs(r.x) - armhole;
-                    float bare = Mathf.Sign(M.Joints[SK.RightArm].x), yCut = Ty(0.74f);
-                    float FExomis(Vector3 r) => r.x * bare <= 0f ? -1f : r.y - (M.Neck1Y - (M.Neck1Y - yCut) * Mathf.Clamp01(r.x * bare / armX));
-                    float Cut(Vector3 r)
-                    {
-                        float c = Mathf.Max(FNeck(r), FBottom(r));
-                        c = Mathf.Max(c, sleeves ? FSleeve(r) : FArmhole(r));
-                        if (shirt == 2) c = Mathf.Max(c, FExomis(r));
-                        return c;
-                    }
-                    float Border(Vector3 r)
-                    {
-                        float c = FNeck(r);
-                        if (sleeves) c = Mathf.Max(c, FSleeve(r));
-                        if (shirt == 2) c = Mathf.Max(c, FExomis(r));
-                        return c;
-                    }
-                    float BorderU(Vector3 r) => Mathf.Abs(r.x) > armX
-                        ? Mathf.Atan2(r.y - M.ArmY, r.z) / (2f * Mathf.PI) + 0.5f
-                        : Mathf.Atan2(r.x, r.z - nz) / (2f * Mathf.PI) + 0.5f;
-                    AuthoredBody.Shell(B, DebugTunicParts ? Under : Cloth, Trim, 0.009f * S, Cut, Border, 0.032f * S, BorderU, TrimHeight * 2f, 2f, 14, false, null, BeltY + 0.045f * S, M.ArmY - 0.05f * S, 0.006f * S);   // (draped over the hollows, hanging loose from the chest, bloused over the belt)
-                    if (shirt != 4 && TunicHem() > 0f) Skirt(TunicHem(), (shirt == 2 ? 0.95f : shirt == 1 ? 1f : 1.05f) * 1.12f);   // (flared: it falls loose from the belt)
-                }
-                else switch (A.Shirt)
+                switch (A.Shirt)
                 {
                     case 1: // short tunic: short sleeves, skirt to mid-thigh, a round neckline with the border
                     {
                         var body = TunicBody(M.LegTopY - 0.02f * S, CrewNeck ? 0.2f : 0.6f);
                         SlopeShoulder(body);
                         B.Loft(body, TorsoSeg, Cloth, false, false);
+                        ClothUnder(body[body.Count - 1]);
                         Skirt(TunicHem(), 1f);
                         ScoopTrim(body[body.Count - 1], ScoopTrimW * S * 0.8f);
                         for (int side = -1; side <= 1; side += 2)
@@ -1806,6 +1400,7 @@ namespace Gladiator.Character
                             float endMul = TunicV2 ? 1.1f : 1.16f;
                             B.Loft(new List<Ring> { SleeveTuck(ar[0]), st, SleeveCap(st, s1), s1, ar[2].Inflated(endMul, TunicV2 ? add : tAdd) }, LimbSeg, DebugTunicParts ? Cloth2 : Cloth, false, false);
                             SleeveTrim(ar[2], ar[1], endMul + 0.03f);
+                            ClothUnderSleeve(side, ar[2]);
                         }
                         break;
                     }
@@ -1815,6 +1410,7 @@ namespace Gladiator.Character
                         var body = TunicBody(M.LegTopY - 0.02f * S, 1f);
                         ExomisCut(body, bare, yCut);
                         B.Loft(body, TorsoSeg, Cloth, false, false);
+                        ClothUnder(body[body.Count - 1], bare);
                         Skirt(TunicHem(), 0.95f);
                         ScoopTrim(body[body.Count - 1], ScoopTrimW * S, bare, yCut);
                         break;
@@ -1824,6 +1420,7 @@ namespace Gladiator.Character
                         var body = TunicBody(M.LegTopY - 0.02f * S, 0.55f);
                         SlopeShoulder(body);
                         B.Loft(body, TorsoSeg, Cloth, false, false);
+                        ClothUnder(body[body.Count - 1]);
                         Skirt(TunicHem(), 1.05f);
                         ScoopTrim(body[body.Count - 1], ScoopTrimW * S * 0.8f);
                         for (int side = -1; side <= 1; side += 2)
@@ -1834,6 +1431,7 @@ namespace Gladiator.Character
                             for (int i = 2; i < ar.Count; i++) sl.Add(ar[i].Inflated(i == ar.Count - 1 ? 1.25f : 1.16f, tAdd));   // room for the forearm muscle and the triceps
                             B.Loft(sl, LimbSeg, Cloth, false, false);
                             SleeveTrim(sl[sl.Count - 1], sl[sl.Count - 2], 1.03f);
+                            ClothUnderSleeve(side, ar[ar.Count - 1]);
                         }
                         break;
                     }
@@ -1841,6 +1439,7 @@ namespace Gladiator.Character
                     {
                         var body = TunicBody(M.HipsY - 0.02f * S, 1f);
                         B.Loft(body, TorsoSeg, Cloth, false, false);
+                        ClothUnder(body[body.Count - 1]);
                         ScoopTrim(body[body.Count - 1], ScoopTrimW * S);
                         break;
                     }
@@ -1848,39 +1447,26 @@ namespace Gladiator.Character
                     {
                         var body = TunicBody(M.LegTopY - 0.02f * S, 1f);
                         B.Loft(body, TorsoSeg, Cloth, false, false);
+                        ClothUnder(body[body.Count - 1]);
                         Skirt(TunicHem(), 1.05f);
                         ScoopTrim(body[body.Count - 1], ScoopTrimW * S);
                         break;
                     }
                     default: // bare chest (a band for female gladiators)
-                        if (fem > 0.5f && chest == null) B.Loft(TorsoBand(Ty(0.6f), Ty(0.78f), 2, 1.05f, add), TorsoSeg, Cloth, false, false);
+                        if (fem > 0.5f && chest == null)
+                        {
+                            // in close steps, so it follows the bust's round (in three it cut straight across under it
+                            // and the skin came through in the middle); the skin under it is its cloth too
+                            float b0 = Ty(0.57f), b1 = Ty(0.8f);
+                            B.Loft(TorsoBand(b0, b1, 8, 1.05f, add), TorsoSeg, Cloth, false, false);
+                            if (SkinAsCloth) CoverTrunk(Cloth, p => Mathf.Min(p.y - b0, b1 - p.y) - 0.006f * S);
+                        }
                         break;
                 }
 
                 // Belt
-                float by = BeltY;
-                if (BodyTunic)
-                {
-                    // cut from the body too, over the tunic, and down far enough to hold the skirt's top under it
-                    float lo = by - 0.028f * S, hi = by + 0.028f * S;
-                    // a smooth band round the trunk (cut from the body it followed every bump and broke up behind), as
-                    // wide as the trunk is anywhere in it, clear of the tunic and of the skirt's tucked-in top
-                    if (AuthoredBody.Girth(lo, hi, out var gc, out var gu, out var gf, out var gb))
-                    {
-                        float clear = 0.026f * S;
-                        Ring Band(float y, float inset)
-                        {
-                            var r = new Ring(new Vector3(0f, y, gc.z), Vector3.right, Vector3.forward, gu + clear - inset, gf + clear - inset, gb + clear - inset, new BW(SK.Hips, SK.Spine1, 0.25f));
-                            return r;
-                        }
-                        float e = 0.003f * S;
-                        B.Loft(new List<Ring> { Band(lo, e), Band(lo + e, 0f), Band(hi - e, 0f), Band(hi, e) }, TorsoSeg, Leather, false, false);
-                    }
-                    else
-                        AuthoredBody.Shell(B, Leather, Leather, 0.024f * S, r => Mathf.Max(lo - r.y, r.y - hi), null, 0f, null, 0f, 2f, 14);
-                }
-                else if (!OwnHead)
-                    B.Loft(TorsoBand(by - 0.03f * S, by + 0.03f * S, 1, A.Shirt == 0 ? 1.08f : 1.12f, add * 2f), TorsoSeg, Leather, false, false);
+                float by = M.HipsY + 0.02f * S;
+                B.Loft(TorsoBand(by - 0.03f * S, by + 0.03f * S, 1, A.Shirt == 0 ? 1.08f : 1.12f, add * 2f), TorsoSeg, Leather, false, false);
 
                 // ---- shoes (under boots, if any)
                 var boots = Piece(ArmorSlot.Boots);
@@ -1900,7 +1486,26 @@ namespace Gladiator.Character
                             B.Box(f[3].C + new Vector3(0, 0.02f * S, -0.01f * S), new Vector3(0.09f, 0.04f, 0.08f) * S, Quaternion.identity, Metal, side < 0 ? SK.LeftToeBase : SK.RightToeBase);
                         continue;
                     }
-                    if (OwnHead) continue;
+                    if (A.Shoes == 2)
+                    {
+                        // Boots: the whole foot, up the shin to under the knee, in dyed leather, on a darker sole. The toe
+                        // goes on a little past the foot's and rounds off there (ending with it, the skin's toe showed)
+                        // the heel too, a little behind the foot's (its end showed in a fan of skin behind)
+                        Ring mid0 = f[0].Inflated(1.0f, add); mid0.C -= Vector3.forward * 0.012f * S;
+                        Ring heelEnd = f[0].Inflated(0.45f, add); heelEnd.C -= Vector3.forward * 0.02f * S; heelEnd.C.y += 0.006f * S;
+                        var bf = new List<Ring> { heelEnd, mid0 };
+                        foreach (var r in f) bf.Add(r.Inflated(1.14f, add));
+                        Ring toeEnd = f[3].Inflated(0.75f, add); toeEnd.C += Vector3.forward * 0.018f * S; toeEnd.C.y -= 0.002f * S;
+                        bf.Add(toeEnd);
+                        B.Loft(bf, LimbSeg, Boot, true, true);
+                        // to the middle of the calf (under the knee they were too tall)
+                        Ring top = Mid(lg[5], lg[4], 0.55f).Inflated(1.13f, add * 1.8f);
+                        B.Loft(new List<Ring> { lg[6].Inflated(1.2f, add * 1.5f), lg[5].Inflated(1.14f, add * 1.5f), top }, LimbSeg, Boot, false, false);
+                        var bs = new List<Ring>();
+                        for (int k = 2; k < bf.Count; k++) bs.Add(Flat(bf[k].Inflated(1.02f, 0f)));   // (from the foot's heel: behind it the boot's round heel covers its end)
+                        B.Loft(bs, LimbSeg, Leather, true, true);
+                        continue;
+                    }
                     // Sole + straps (sandals); caligae lace up the shin.
                     var sole = new List<Ring>();
                     foreach (var r in f) { var q = r.Inflated(1.08f, add); sole.Add(q); }
@@ -2034,7 +1639,7 @@ namespace Gladiator.Character
                         B.Loft(rings, LimbSeg, Mat(armP), false, false);
                         if (armP.Heavy) B.Box(ar[3].C + Vector3.back * 0.035f * S, new Vector3(0.07f, 0.07f, 0.04f) * S, Quaternion.identity, Metal, new BW(arm, arm + 1, 0.5f));
                     }
-                    else if (left && armP == null && gloves == null && !OwnHead)
+                    else if (left && armP == null && gloves == null)
                     {
                         // Leather bracer on the shield forearm (default look).
                         B.Loft(new List<Ring> { ar[4].Inflated(1.15f, add), ar[5].Inflated(1.25f, add) }, LimbSeg, Leather, false, false);

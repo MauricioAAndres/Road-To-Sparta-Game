@@ -76,6 +76,7 @@ namespace Gladiator.Character
 
             var canvasGo = new GameObject("CreatorHUD", typeof(RectTransform));
             var root = PS2UI.CreateCanvas(canvasGo, Cam);
+            hudCanvas = canvasGo.GetComponent<Canvas>();
             Menu = CharacterCreatorMenu.Create(root, Look);
             Menu.Changed += () => dirty = true;
             Menu.TabChanged += t => focusTab = t;
@@ -124,6 +125,11 @@ namespace Gladiator.Character
             ShowTitle()?.ShowCharacters(i);
         }
         bool editingSlot, menuBusyBefore;
+        Canvas hudCanvas;
+
+        /// <summary>True while OPCIONES (or the multiplayer room) is open over the creator: its panel is hidden then.</summary>
+        public static bool Covered =>
+            (Gladiator.UI.PauseMenu.Instance != null && Gladiator.UI.PauseMenu.Instance.IsOpen) || Gladiator.UI.WaitingRoom.Open;
         CharacterAppearance lookBeforeEdit;
 
         /// <summary>OPCIONES from the title: the settings pages over the creator; closing them brings the title back.</summary>
@@ -242,6 +248,8 @@ namespace Gladiator.Character
         void Update()
         {
             if (dirty) Rebuild();
+            // OPCIONES and the room are drawn alone, not over the creator's panel
+            if (hudCanvas != null && hudCanvas.enabled == Covered) hudCanvas.enabled = !Covered;
             // making a character: Esc (or (B)) goes back to the list of characters, keeping nothing
             bool menuBusy = Menu != null && (Menu.Confirming || Menu.EditingName);
             if (editingSlot && !menuBusy && !menuBusyBefore && !TitleScreen.Open && GameInput.BackPressed &&
@@ -270,9 +278,9 @@ namespace Gladiator.Character
         {
             // Frame the whole body, or the head on the CABEZA tab. The character sits right of centre (menu on the left).
             var m = Rig.Metrics;
-            bool head = focusTab == 1 || focusTab == 2;   // (and closer on the CARA tab)
+            bool head = focusTab == 1;
             Vector3 focus = head ? new Vector3(0, PlinthTop + m.ChinY + m.HeadH * 0.25f, 0) : new Vector3(0, PlinthTop + m.H * 0.53f, 0);
-            float dist = focusTab == 2 ? 1.0f : head ? 1.55f : 1.5f + m.H * 1.2f;
+            float dist = head ? 1.55f : 1.5f + m.H * 1.2f;
             float k = camSnapped ? 1f - Mathf.Exp(-6f * Time.unscaledDeltaTime) : 1f;
             camSnapped = true;
             camTarget = Vector3.Lerp(camTarget, focus, k);
