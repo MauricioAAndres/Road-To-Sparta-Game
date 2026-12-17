@@ -40,6 +40,22 @@ namespace Gladiator.PS2Style
 
         public Camera GameCamera => cam;
 
+        /// <summary>The part of the window this camera fills (0..1; split screen: one half each).</summary>
+        public Rect ScreenRect { get; private set; } = new Rect(0f, 0f, 1f, 1f);
+
+        /// <summary>Split screen: this camera draws into <paramref name="r"/> of the window only.</summary>
+        public void SetScreenRect(Rect r)
+        {
+            ScreenRect = r;
+            var rtf = (RectTransform)output.transform;
+            rtf.anchorMin = r.min; rtf.anchorMax = r.max;
+            rtf.offsetMin = Vector2.zero; rtf.offsetMax = Vector2.zero;
+            Rebuild();
+        }
+
+        /// <summary>Split screen: the first player's camera is the one the rest of the game asks for.</summary>
+        public void MakeMain() => Instance = this;
+
         void Start() { GameSettings.ApplyPreset(); } // the scene's sun exists by now
         public RenderTexture Target => rt;
 
@@ -92,7 +108,9 @@ namespace Gladiator.PS2Style
             lastW = Mathf.Max(1, Screen.width);
             lastH = Mathf.Max(1, Screen.height);
             int h = VerticalResolution > 0 ? VerticalResolution : lastH;
-            int w = Mathf.Max(64, Mathf.RoundToInt(h * lastW / (float)lastH));
+            float viewW = lastW * ScreenRect.width, viewH = Mathf.Max(1f, lastH * ScreenRect.height);
+            if (VerticalResolution <= 0) h = Mathf.Max(1, Mathf.RoundToInt(viewH));
+            int w = Mathf.Max(64, Mathf.RoundToInt(h * viewW / viewH));
 
             if (rt != null)
             {
@@ -153,15 +171,16 @@ namespace Gladiator.PS2Style
         {
             ScaleUi();
             if (Screen.width != lastW || Screen.height != lastH) Rebuild();
-            if (GameInput.TogglePostPressed) GameSettings.SetPs2Look(!PostProcessing, VertexSnapping);
-            if (GameInput.ToggleSnapPressed) GameSettings.SetPs2Look(PostProcessing, !VertexSnapping);
+            if (Instance == this && GameInput.TogglePostPressed) GameSettings.SetPs2Look(!PostProcessing, VertexSnapping);
+            if (Instance == this && GameInput.ToggleSnapPressed) GameSettings.SetPs2Look(PostProcessing, !VertexSnapping);
             Apply();
         }
 
         /// <summary>Ray from a screen-space position (window pixels) through the low-res camera.</summary>
         public Ray ScreenPointToRay(Vector2 screenPos)
         {
-            return cam.ViewportPointToRay(new Vector3(screenPos.x / Mathf.Max(1, Screen.width), screenPos.y / Mathf.Max(1, Screen.height), 0f));
+            float W = Mathf.Max(1, Screen.width), H = Mathf.Max(1, Screen.height);
+            return cam.ViewportPointToRay(new Vector3((screenPos.x / W - ScreenRect.x) / ScreenRect.width, (screenPos.y / H - ScreenRect.y) / ScreenRect.height, 0f));
         }
 
         void OnSettingsChanged()

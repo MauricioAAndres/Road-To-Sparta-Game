@@ -9,20 +9,48 @@ namespace Gladiator.Core
     /// </summary>
     public static class GameInput
     {
-        public static bool UsingGamepad { get; private set; }
+        static bool usingGamepad;
+        /// <summary>The last device used (in a seat of the split screen: that seat's own device).</summary>
+        public static bool UsingGamepad
+        {
+            get => seat == Seat.Pad || (seat != Seat.KeyboardMouse && usingGamepad);
+            private set => usingGamepad = value;
+        }
 
         /// <summary>Set by the pause menu: the game sees no input while it is open (and on the frame it closes).</summary>
         public static bool Paused;
         public static int SuppressFrame = -1;
         static bool Muted => Paused || Time.frameCount == SuppressFrame;
 
-        static Keyboard K => Muted ? null : Keyboard.current;
-        static Mouse M => Muted ? null : Mouse.current;
-        static Gamepad G => Muted ? null : Gamepad.current;
+        static Keyboard K => Muted ? null : SeatKeyboard;
+        static Mouse M => Muted ? null : SeatMouse;
+        static Gamepad G => Muted ? null : SeatGamepad;
+
+        // ------------------------------------------------------------------ seats (split screen)
+        /// <summary>Whose devices the reads see: All (one player: everything), the keyboard and mouse only, or one
+        /// gamepad only (the split screen's second player).</summary>
+        public enum Seat { All, KeyboardMouse, Pad }
+        static Seat seat = Seat.All;
+        static Gamepad seatPad;
+        public static Seat CurrentSeat => seat;
+
+        /// <summary>The gamepad of the second seat: the one chosen, else the first connected.</summary>
+        public static Gamepad PadOfSeat => seatPad != null && seatPad.added ? seatPad : (Gamepad.all.Count > 0 ? Gamepad.all[0] : null);
+        public static void SetSeatPad(Gamepad g) => seatPad = g;
+
+        /// <summary>The devices of the seat in use now (InputBindings reads through these too).</summary>
+        public static Keyboard SeatKeyboard => seat == Seat.Pad ? null : Keyboard.current;
+        public static Mouse SeatMouse => seat == Seat.Pad ? null : Mouse.current;
+        public static Gamepad SeatGamepad => seat == Seat.KeyboardMouse ? null : seat == Seat.Pad ? PadOfSeat : Gamepad.current;
+
+        /// <summary>From here on the reads see only this seat's devices; give the result back to <see cref="Leave"/>.</summary>
+        public static Seat Enter(Seat s) { var prev = seat; seat = s; return prev; }
+        public static void Leave(Seat prev) => seat = prev;
 
         /// <summary>Call once per frame (PlayerController does) to detect the last used device.</summary>
         public static void UpdateDeviceMode()
         {
+            if (seat != Seat.All) return; // a seat of the split screen has its own device
             var g = G;
             if (g != null && (g.leftStick.ReadValue().sqrMagnitude > 0.1f || g.rightStick.ReadValue().sqrMagnitude > 0.1f ||
                               g.buttonWest.wasPressedThisFrame || g.buttonNorth.wasPressedThisFrame ||

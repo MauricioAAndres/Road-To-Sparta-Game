@@ -110,8 +110,10 @@ namespace Gladiator.Arena
             Road = Journey.Active && (!Online || OnlineCoop);
             Open = Chapter1.Active || Thebes.Active;
             bool hoplite = Pass || Road || Open;
+            // two players on one screen (the title's PANTALLA DIVIDIDA): the arena only
+            bool split = SplitScreen.Active && !Online && !hoplite;
             Fighter.HillStick = Open ? 0.75f : 0f;
-            if (!Online) gm.DayCycle.NotifySceneStarted(DayPhase.Arena);
+            if (!Online && !split) gm.DayCycle.NotifySceneStarted(DayPhase.Arena);
             if (Seed != 0) Random.InitState(Seed);
             PS2Materials.Init(PS2LitShader);
             SetupRenderSettings();
@@ -129,6 +131,13 @@ namespace Gladiator.Arena
                 RoadBuilder.Build(env.transform);
                 RenderSettings.fogStartDistance = 45f;
                 RenderSettings.fogEndDistance = 165f;
+            }
+            else if (Online && VersusField.PassMap(net))
+            {
+                // online versus in the pass of Thermopylae, closed at both ends
+                VersusField.BuildPass(env.transform);
+                RenderSettings.fogStartDistance = 28f;
+                RenderSettings.fogEndDistance = 95f;
             }
             else if (Pass)
             {
@@ -151,6 +160,7 @@ namespace Gladiator.Arena
             int day = gm.DayCycle.Day;
             if (UseDayCycleEncounter) Encounter = gm.DayCycle.NextEncounter;
             if (hoplite) Encounter = EncounterType.Waves;
+            if (split) { Encounter = SplitScreen.Encounter; if (SplitScreen.Coop) WaveScale = 1.6f; } // two against the waves: more of them
             bool ffa = Encounter == EncounterType.FreeForAll;
 
             if (Online)
@@ -158,14 +168,14 @@ namespace Gladiator.Arena
                 // our gladiator in our colour, at our place around the sand; with upgrades our gear and stats, else a gladius
                 var me = net.Local;
                 int slot = net.SlotOf(net.LocalId);
-                var lk = OnlineLook(profile.Appearance, profile.ArmorSet, me != null ? me.Color : 0, net.ArenaUpgrades);
+                var lk = OnlineLook(profile.Appearance, profile.ArmorSet, net.ClothColorOf(me), net.ArenaUpgrades);
                 Vector3 at = Pass ? Prologue.PlayerSpot(slot)
                            : Road ? Journey.StartPos(Journey.Checkpoint) + new Vector3(0f, 0f, (slot - (net.Players.Count - 1) * 0.5f) * 1.8f)
                            : Open ? OpenStart + new Vector3((slot - (net.Players.Count - 1) * 0.5f) * 1.8f, 0f, 0f)
-                                  : Gladiator.Net.NetArena.SpawnFor(slot, net.Players.Count, OnlineCoop);
+                                  : OnlineCoop && !VersusField.PassMap(net) ? Gladiator.Net.NetArena.SpawnFor(slot, net.Players.Count, true) : VersusField.StartSpot(net, me);
                 if (hoplite) lk = (SpartanBody(profile.Appearance, me != null ? (Color?)Gladiator.Net.NetSession.TeamColors[Mathf.Clamp(me.Color, 0, Gladiator.Net.NetSession.TeamColors.Length - 1)] : null), Prologue.SpartanArmor());
                 if (Thebes.Active) lk = (Thebes.Disguise(profile.Appearance, me != null ? (Color?)Gladiator.Net.NetSession.TeamColors[Mathf.Clamp(me.Color, 0, Gladiator.Net.NetSession.TeamColors.Length - 1)] : null), Gladiator.Character.ArmorSet.Empty);
-                Player = CharacterFactory.Create(profile.Name, lk.look, at, Open ? Quaternion.LookRotation(OpenFacing) : hoplite ? Quaternion.LookRotation(Vector3.right) : Quaternion.LookRotation(-new Vector3(at.x, 0f, at.z)), 0, lk.armor);
+                Player = CharacterFactory.Create(profile.Name, lk.look, at, Open ? Quaternion.LookRotation(OpenFacing) : hoplite ? Quaternion.LookRotation(Vector3.right) : OnlineCoop && !VersusField.PassMap(net) ? Quaternion.LookRotation(-new Vector3(at.x, 0f, at.z)) : VersusField.StartFacing(net, at), 0, lk.armor);
                 Player.TeamId = me != null ? Gladiator.Net.NetArena.TeamOf(net, me) : 100;
             }
             else if (hoplite && Road)
@@ -219,7 +229,7 @@ namespace Gladiator.Arena
             if (!Open) Gladiator.Combat.Pack.QuestSource = null;
 
             day0 = day;
-            switch (Online ? (EncounterType)(-1) : Open ? (EncounterType)(-3) : Road ? (EncounterType)(-2) : Encounter)
+            switch (Online ? (EncounterType)(-1) : Open ? (EncounterType)(-3) : Road ? (EncounterType)(-2) : split && !SplitScreen.Coop ? (EncounterType)(-4) : Encounter)
             {
                 case EncounterType.FreeForAll:
                     // The other three corners of a square (player at the south one); every gladiator its own team.
@@ -240,6 +250,8 @@ namespace Gladiator.Arena
                     if (Pass) SpawnAllies(Online ? Mathf.Max(1, net.Players.Count) : 1);
                     SpawnWave(1);
                     break;
+                case (EncounterType)(-4):
+                    break; // the split screen's duel: the rival is the second player (SplitScreen.Setup)
                 case (EncounterType)(-3):
                     break; // chapter I: the open land, nobody in it yet
                 case (EncounterType)(-2):
@@ -275,10 +287,12 @@ namespace Gladiator.Arena
             var camCtl = cam.GetComponent<ArenaCamera>();
             camCtl.Player = Player;
             camCtl.SnapToTarget();
+            if (split) SplitScreen.Setup(this, cam, pc, Enemies, profile); // the second player, his camera and his half
 
             // ----- HUD + rules
             var hud = new GameObject("HUD", typeof(RectTransform)).AddComponent<GameHUD>();
             hud.Init(cam, Player, pc, Enemies);
+            if (split) SplitScreen.SetFirstHud(hud);
             Manager = new GameObject("ArenaManager").AddComponent<ArenaManager>();
             Manager.Online = Online;
             Manager.Begin(Encounter, Player, Enemies, hud, this);
@@ -289,8 +303,8 @@ namespace Gladiator.Arena
                 nav.SceneCode = 2;
                 nav.TeamFor = pl => Gladiator.Net.NetArena.TeamOf(net, pl);
                 if (hoplite) nav.LookFor = pl => Thebes.Active ? (Thebes.Disguise(pl.G.Appearance(), Gladiator.Net.NetSession.TeamColors[Mathf.Clamp(pl.Color, 0, Gladiator.Net.NetSession.TeamColors.Length - 1)]), Gladiator.Character.ArmorSet.Empty) : (SpartanBody(pl.G.Appearance(), null), Prologue.SpartanArmor()); // the others are hoplites too
-                else nav.LookFor = pl => OnlineLook(pl.G.Appearance(), pl.G.ArmorSet, pl.Color, net.ArenaUpgrades);
-                nav.Init(Player, cam, slotIdx => Open ? OpenStart + new Vector3((slotIdx - (net.Players.Count - 1) * 0.5f) * 1.8f, 0f, 0f) : Gladiator.Net.NetArena.SpawnFor(slotIdx, net.Players.Count, OnlineCoop), msg => hud.ShowMessage(msg, 2.5f));
+                else nav.LookFor = pl => OnlineLook(pl.G.Appearance(), pl.G.ArmorSet, net.ClothColorOf(pl), net.ArenaUpgrades);
+                nav.Init(Player, cam, slotIdx => Open ? OpenStart + new Vector3((slotIdx - (net.Players.Count - 1) * 0.5f) * 1.8f, 0f, 0f) : OnlineCoop && !VersusField.PassMap(net) ? Gladiator.Net.NetArena.SpawnFor(slotIdx, net.Players.Count, true) : VersusField.StartSpot(net, slotIdx < net.Players.Count ? net.Players[slotIdx] : null), msg => hud.ShowMessage(msg, 2.5f));
                 gameObject.AddComponent<Gladiator.Net.NetArena>().Init(Player, nav, hud, this);
             }
             else if (!hoplite)
@@ -326,7 +340,7 @@ namespace Gladiator.Arena
             QualitySettings.antiAliasing = 0;
         }
 
-        Camera BuildCamera()
+        internal Camera BuildCamera()
         {
             var go = new GameObject("Main Camera");
             go.tag = "MainCamera";
@@ -671,6 +685,8 @@ namespace Gladiator.Arena
         /// <summary>Spawns wave n (1-based) around the arena, away from the player; returns the new opponents.</summary>
         public List<Fighter> SpawnWave(int n)
         {
+            var netW = Gladiator.Net.NetSession.Instance;
+            if (Online && VersusField.Endless(netW)) return SpawnEndlessWave(n, netW);
             var list = new List<Fighter>();
             var sizes = WaveSizesNow;
             int count = Mathf.Min(Pass ? 40 : 14, Mathf.CeilToInt(sizes[Mathf.Clamp(n - 1, 0, sizes.Length - 1)] * WaveScale));
@@ -693,6 +709,37 @@ namespace Gladiator.Arena
                 float r = 9.5f + (k % 2) * 1.5f;
                 list.Add(SpawnEnemy(new Vector3(Mathf.Cos(ang), 0, Mathf.Sin(ang)) * r, 1, true, true));
             }
+            return list;
+        }
+
+        /// <summary>
+        /// The room's endless waves (online, the host): wave n's soldiers, archers (a bow, they keep their distance)
+        /// and champions, at the far end of the pass or on the other side of the sand from the players.
+        /// </summary>
+        List<Fighter> SpawnEndlessWave(int n, Gladiator.Net.NetSession net)
+        {
+            var list = new List<Fighter>();
+            int players = Mathf.Max(1, net.Players.Count);
+            var plan = VersusField.WavePlan(n, players);
+            int count = plan.soldiers + plan.archers + plan.bosses;
+            Vector3 p = Player != null ? Player.transform.position : Vector3.zero;
+            float away = Mathf.Atan2(-p.z, -p.x);
+            int k = 0;
+            for (int i = 0; i < plan.bosses; i++, k++)
+            {
+                var c = SpawnChampion(VersusField.WaveSpot(net, k, count, away));
+                c.Health.SetMax(c.Health.Max * (1f + 0.75f * (players - 1)), true); // tougher the more players
+                list.Add(c);
+            }
+            for (int i = 0; i < plan.soldiers; i++, k++) list.Add(SpawnEnemy(VersusField.WaveSpot(net, k, count, away), 1, true, true));
+            for (int i = 0; i < plan.archers; i++, k++)
+            {
+                var a = SpawnEnemy(VersusField.WaveSpot(net, k, count, away), 1, true, true);
+                a.UnequipAll();
+                a.Equip(WeaponFactory.Create(WeaponLibrary.Bow));
+                list.Add(a);
+            }
+            Debug.Log($"[WAVES] wave {n}: {plan.soldiers} soldiers, {plan.archers} archers, {plan.bosses} champions ({players} players)");
             return list;
         }
 

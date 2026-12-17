@@ -64,8 +64,47 @@ namespace Gladiator.Net
         public bool Host;
         public string Address;
         public NetGladiator G;
-        /// <summary>Team colour chosen in the room: 0 rojo, 1 verde, 2 azul, 3 gris.</summary>
+        /// <summary>Own colour chosen in the room (see NetSession.ColorNames): his clothes when there are no teams.</summary>
         public int Color;
+        /// <summary>Waiting room, by teams: 0 team A, 1 team B, -1 not placed yet.</summary>
+        public int Team = -1;
+        /// <summary>Waiting room: pressed LISTO.</summary>
+        public bool Ready;
+        /// <summary>Versus by kills: how many this player has brought down in this match.</summary>
+        public int Kills;
+    }
+
+    /// <summary>
+    /// The waiting room's choices (the leader, the host, makes them; everybody sees them):
+    /// VERSUS (by rounds between two teams, everybody against everybody, or by kills between two teams),
+    /// OLEADAS (together against endless waves), CAMPAÑA (a chapter together); the map, the upgrades, the target.
+    /// </summary>
+    [Serializable]
+    public class RoomSettings
+    {
+        public const int Versus = 0, Waves = 1, Campaign = 2;
+        public static readonly string[] ModeNames = { "VERSUS", "OLEADAS", "CAMPAÑA" };
+        /// <summary>Versus kinds: rounds won by the team left standing; deathmatch alone; deathmatch by teams.</summary>
+        public const int Rounds = 0, DeathmatchSolo = 1, DeathmatchTeams = 2;
+        public static readonly string[] KindNames = { "RONDAS POR EQUIPOS", "TODOS CONTRA TODOS", "BAJAS POR EQUIPOS" };
+        public const int MapArena = 0, MapPass = 1;
+        public static readonly string[] MapNames = { "LA ARENA", "EL PASO DE LAS TERMOPILAS" };
+        public static readonly string[] ChapterNames = { "PROLOGO: LAS TERMOPILAS", "CAMINO A ESPARTA", "CAPITULO I: EL CAMINO A TEBAS", "CAPITULO II: TEBAS" };
+
+        public int Mode = Versus;
+        public int Kind = Rounds;
+        public int Map = MapArena;
+        /// <summary>Rounds to win (by rounds) or kills to win (deathmatch).</summary>
+        public int Target = 3;
+        public bool Upgrades = true;
+        public int Chapter;
+        public string[] TeamNames = { "ESPARTANOS", "PERSAS" };
+        public int[] TeamColors = { 0, 2 };
+
+        /// <summary>Players go into team A or B (and nobody may be left unplaced to start).</summary>
+        public bool ByTeams => Mode == Versus && (Kind == Rounds || Kind == DeathmatchTeams);
+        public string TargetLabel => Kind == Rounds ? "RONDAS PARA GANAR" : "BAJAS PARA GANAR";
+        public static int TargetMax(int kind) => kind == Rounds ? 9 : 50;
     }
 
     [Serializable]
@@ -78,6 +117,10 @@ namespace Gladiator.Net
         public int Seed;
         public int TownSeed;
         public int Stage;
+        public RoomSettings Room;
+        /// <summary>The start's countdown: seconds left (-1: not counting).</summary>
+        public float Countdown = -1f;
+        public int RoundsA, RoundsB, Round;
     }
 
     /// <summary>One TCP connection: length-prefixed UTF-8 messages, read on a background thread into a queue.</summary>
@@ -162,14 +205,181 @@ namespace Gladiator.Net
     /// </summary>
     public class NetSession : MonoBehaviour
     {
-        public const int DefaultPort = 7787, DiscoveryPort = 7788, MaxPlayers = 4;
-        public const string Version = "SPARTA-MP1";
+        public const int DefaultPort = 7787, DiscoveryPort = 7788, MaxPlayers = 8;
+        public const string Version = "SPARTA-MP2";
         public const string PhaseLobby = "lobby", PhaseLudus = "ludus", PhaseArena = "arena";
-        public static readonly string[] ColorNames = { "ROJO", "VERDE", "AZUL", "GRIS" };
+        public static readonly string[] ColorNames = { "ROJO", "VERDE", "AZUL", "GRIS", "NEGRO", "BLANCO", "AMARILLO", "VIOLETA" };
         public static readonly Color[] TeamColors =
         {
             new Color(0.78f, 0.12f, 0.1f), new Color(0.2f, 0.55f, 0.2f), new Color(0.2f, 0.32f, 0.72f), new Color(0.52f, 0.52f, 0.55f),
+            new Color(0.09f, 0.08f, 0.08f), new Color(0.92f, 0.9f, 0.84f), new Color(0.9f, 0.76f, 0.16f), new Color(0.48f, 0.22f, 0.66f),
         };
+
+        // ------------------------------------------------------------------ the waiting room
+        /// <summary>The leader's choices for the next game (sent to everybody with the roster).</summary>
+        public RoomSettings Room { get; private set; } = new RoomSettings();
+        /// <summary>Seconds left before the game starts anyway (-1: the leader has not pressed LISTO).</summary>
+        public float CountdownLeft => countdownEnd < 0f ? -1f : Mathf.Max(0f, countdownEnd - Time.unscaledTime);
+        public bool CountingDown => countdownEnd >= 0f;
+        public const float ReadyWait = 30f;
+        float countdownEnd = -1f;
+
+        /// <summary>The colour of a player's clothes in the game: his team's by teams, else his own.</summary>
+        public int ClothColorOf(NetPlayer p)
+        {
+            if (p == null) return 0;
+            if (Room.ByTeams && p.Team >= 0 && p.Team <= 1) return Room.TeamColors[p.Team];
+            return p.Color;
+        }
+
+        /// <summary>Why the leader cannot start yet (null: he can).</summary>
+        public string StartBlocker()
+        {
+            if (Room.Mode == RoomSettings.Versus && Players.Count < 2) return "HACEN FALTA AL MENOS 2 JUGADORES PARA UN VERSUS";
+            if (Room.Mode == RoomSettings.Campaign && Room.Chapter >= 2 && Players.Count > 4) return "ESE CAPITULO ES PARA 4 JUGADORES COMO MUCHO";
+            if (Room.ByTeams)
+            {
+                if (Players.Exists(p => p.Team < 0)) return "HAY JUGADORES SIN EQUIPO: TODOS TIENEN QUE ESTAR EN A O EN B";
+                if (!Players.Exists(p => p.Team == 0) || !Players.Exists(p => p.Team == 1)) return "LOS DOS EQUIPOS NECESITAN AL MENOS UN JUGADOR";
+            }
+            return null;
+        }
+
+        /// <summary>Leader: change the room's choices (any change calls off a countdown).</summary>
+        public void SetRoom(Action<RoomSettings> change)
+        {
+            if (!IsHost || Phase != PhaseLobby) return;
+            change(Room);
+            Room.Target = Mathf.Clamp(Room.Target, 1, RoomSettings.TargetMax(Room.Kind));
+            for (int t = 0; t < 2; t++)
+            {
+                Room.TeamColors[t] = (Room.TeamColors[t] % ColorNames.Length + ColorNames.Length) % ColorNames.Length;
+                if (string.IsNullOrWhiteSpace(Room.TeamNames[t])) Room.TeamNames[t] = t == 0 ? "EQUIPO A" : "EQUIPO B";
+            }
+            if (Room.TeamColors[0] == Room.TeamColors[1]) Room.TeamColors[1] = (Room.TeamColors[1] + 1) % ColorNames.Length;
+            CancelCountdown(false);
+            BroadcastRoster();
+        }
+
+        /// <summary>Move a player to team A (0), B (1) or unplaced (-1): oneself, or anybody if leader.</summary>
+        public void SetTeam(int id, int team)
+        {
+            team = Mathf.Clamp(team, -1, 1);
+            if (IsHost)
+            {
+                var p = Get(id);
+                if (p == null || Phase != PhaseLobby) return;
+                p.Team = team;
+                CancelCountdown(false);
+                BroadcastRoster();
+            }
+            else if (id == LocalId) hostConn?.Send("TEAM\n" + team);
+        }
+
+        /// <summary>LISTO: the leader's starts the 30 seconds; the others' says they are ready.</summary>
+        public void SetReady(bool ready)
+        {
+            if (!Active || LocalId <= 0 || Phase != PhaseLobby) return;
+            if (IsHost)
+            {
+                if (!ready) { CancelCountdown(true); return; }
+                string why = StartBlocker();
+                if (why != null) { if (!WaitingRoom.Open) Say(why); return; } // the waiting room shows it in its own note
+                var me = Local; if (me != null) me.Ready = true;
+                countdownEnd = Time.unscaledTime + ReadyWait;
+                Debug.Log("[ROOM] the leader is ready: " + ReadyWait + " s");
+                BroadcastRoster();
+                CheckLaunch();
+            }
+            else hostConn?.Send("RDY\n" + (ready ? 1 : 0));
+        }
+
+        void CancelCountdown(bool tell)
+        {
+            if (countdownEnd < 0f) return;
+            countdownEnd = -1f;
+            foreach (var p in Players) p.Ready = false;
+            if (tell) Say("CUENTA ATRAS CANCELADA");
+            Debug.Log("[ROOM] countdown called off");
+            BroadcastRoster();
+        }
+
+        /// <summary>Leader: everybody ready, or the 30 seconds over: the game starts.</summary>
+        void CheckLaunch()
+        {
+            if (!IsHost || countdownEnd < 0f || Phase != PhaseLobby) return;
+            bool all = Players.TrueForAll(p => p.Ready);
+            if (!all && Time.unscaledTime < countdownEnd) return;
+            string why = StartBlocker();
+            if (why != null) { Say(why); CancelCountdown(false); return; }
+            countdownEnd = -1f;
+            foreach (var p in Players) p.Ready = false;
+            Debug.Log($"[ROOM] launch ({(all ? "all ready" : "time up")}): mode={RoomSettings.ModeNames[Room.Mode]} kind={Room.Kind} map={Room.Map} target={Room.Target} upgrades={Room.Upgrades} players={Players.Count}");
+            ResetScore();
+            Launched?.Invoke();
+            var r = Room;
+            if (r.Mode == RoomSettings.Versus) StartArena(r.Kind != RoomSettings.DeathmatchSolo, r.Upgrades, ModePvP);
+            else if (r.Mode == RoomSettings.Waves) StartArena(false, r.Upgrades, ModeWaves);
+            else if (r.Chapter == 0) StartArena(false, true, ModePrologue);
+            else if (r.Chapter == 1) StartArena(false, true, ModeRoad, Gladiator.Arena.Journey.SavedCheckpoint);
+            else if (r.Chapter == 2) StartArena(false, true, ModeChapter1);
+            else
+            {
+                var c2 = ChapterSave.LoadChapter2();
+                int way = Array.IndexOf(Gladiator.Arena.Thebes.Ways, c2 != null ? c2.Way : Gladiator.Arena.Thebes.Way);
+                StartArena(false, true, ModeChapter2, Mathf.Max(0, way));
+            }
+        }
+
+        /// <summary>The game is starting (the waiting room closes).</summary>
+        public event Action Launched;
+
+        // ------------------------------------------------------------------ the versus' score (the host keeps it)
+        /// <summary>Rounds won by team A and team B in this match.</summary>
+        public readonly int[] RoundWins = new int[2];
+        /// <summary>The round being fought (1..); 0 before the first.</summary>
+        public int Round { get; private set; }
+
+        /// <summary>This match's game, as the room set it: everybody against everybody, or by kills.</summary>
+        public bool VersusRounds => ArenaMode == ModePvP && Room.Mode == RoomSettings.Versus && Room.Kind == RoomSettings.Rounds;
+        public bool VersusKills => ArenaMode == ModePvP && Room.Mode == RoomSettings.Versus && Room.Kind != RoomSettings.Rounds;
+
+        void ResetScore()
+        {
+            RoundWins[0] = RoundWins[1] = 0;
+            Round = 1;
+            foreach (var p in Players) p.Kills = 0;
+        }
+
+        /// <summary>Host: a kill for this player (and his team).</summary>
+        public void AddKill(int killerId)
+        {
+            if (!IsHost) return;
+            var p = Get(killerId);
+            if (p == null) return;
+            p.Kills++;
+            BroadcastRoster();
+        }
+
+        /// <summary>Kills of a team (0 A, 1 B), or of one player when nobody is in teams.</summary>
+        public int TeamKills(int team) { int k = 0; foreach (var p in Players) if (p.Team == team) k += p.Kills; return k; }
+
+        /// <summary>Host: the round goes to this team (0 A, 1 B, -1 nobody: everybody fell at once).</summary>
+        public void WinRound(int team)
+        {
+            if (!IsHost) return;
+            if (team == 0 || team == 1) RoundWins[team]++;
+            BroadcastRoster();
+        }
+
+        /// <summary>Host: the same match again for the next round (everybody back on their feet at their places).</summary>
+        public void NextRound()
+        {
+            if (!IsHost || Phase != PhaseArena) return;
+            Round++;
+            Debug.Log($"[ROOM] round {Round}: {RoundWins[0]} - {RoundWins[1]}");
+            StartArena(ArenaTeams, ArenaUpgrades, ArenaMode, ArenaStage);
+        }
 
         /// <summary>Online arena settings (MP2): by teams of colour or everyone for himself; own upgrades or all equal.</summary>
         public bool ArenaTeams { get; private set; }
@@ -295,6 +505,7 @@ namespace Gladiator.Net
             Phase = PhaseLobby;
             Players.Clear();
             Players.Add(new NetPlayer { Id = 1, Host = true, Address = "", G = LocalGladiator(), Color = 0 });
+            countdownEnd = -1f;
             TownSeed = Gladiator.Town.TownBootstrap.LocalSeed();
             var l = listener;
             new Thread(() =>
@@ -327,6 +538,8 @@ namespace Gladiator.Net
         {
             if (!IsHost) return;
             Phase = PhaseLobby;
+            countdownEnd = -1f;
+            foreach (var p in Players) p.Ready = false;
             BroadcastRoster();
             Broadcast("START\n" + Phase);
             Debug.Log("[NET] back to the room, players=" + Players.Count);
@@ -466,6 +679,13 @@ namespace Gladiator.Net
                 case "BYE":
                     c.Close();
                     break;
+                case "TEAM":
+                    if (int.TryParse(body, out int team)) SetTeam(c.Id, team);
+                    break;
+                case "RDY":
+                    var pr = Get(c.Id);
+                    if (pr != null && Phase == PhaseLobby) { pr.Ready = body == "1"; Debug.Log("[ROOM] " + pr.G.Name + (pr.Ready ? " ready" : " not ready")); BroadcastRoster(); CheckLaunch(); }
+                    break;
                 case "COL":
                     var pc = Get(c.Id);
                     if (pc != null && int.TryParse(body, out int col)) { pc.Color = Mathf.Clamp(col, 0, ColorNames.Length - 1); BroadcastRoster(); }
@@ -487,7 +707,7 @@ namespace Gladiator.Net
 
         void BroadcastRoster()
         {
-            var r = new RosterMsg { Phase = Phase, Players = Players, Teams = ArenaTeams, Upgrades = ArenaUpgrades, Mode = ArenaMode, Seed = ArenaSeed, TownSeed = TownSeed, Stage = ArenaStage };
+            var r = new RosterMsg { Phase = Phase, Players = Players, Teams = ArenaTeams, Upgrades = ArenaUpgrades, Mode = ArenaMode, Seed = ArenaSeed, TownSeed = TownSeed, Stage = ArenaStage, Room = Room, Countdown = CountdownLeft, RoundsA = RoundWins[0], RoundsB = RoundWins[1], Round = Round };
             Broadcast("ROSTER\n" + JsonUtility.ToJson(r));
             RosterChanged?.Invoke();
         }
@@ -579,6 +799,9 @@ namespace Gladiator.Net
                     if (r.Players != null) Players.AddRange(r.Players);
                     Phase = string.IsNullOrEmpty(r.Phase) ? PhaseLobby : r.Phase;
                     ArenaTeams = r.Teams; ArenaUpgrades = r.Upgrades; ArenaMode = r.Mode; ArenaSeed = r.Seed; TownSeed = r.TownSeed; ArenaStage = r.Stage;
+                    if (r.Room != null) Room = r.Room;
+                    RoundWins[0] = r.RoundsA; RoundWins[1] = r.RoundsB; Round = r.Round;
+                    countdownEnd = r.Countdown < 0f ? -1f : Time.unscaledTime + r.Countdown;
                     RosterChanged?.Invoke();
                     break;
                 case "START":
@@ -759,7 +982,7 @@ namespace Gladiator.Net
 
         void Update()
         {
-            if (Role == NetRole.Host) HostUpdate();
+            if (Role == NetRole.Host) { HostUpdate(); CheckLaunch(); }
             else if (Role == NetRole.Client) ClientUpdate();
             UpdateToast();
         }

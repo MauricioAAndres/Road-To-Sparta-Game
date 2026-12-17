@@ -50,7 +50,7 @@ namespace Gladiator.Arena
             Fighter.AnyHitResolved += OnHit;
             if (Online || Journey.Active || Chapter1.Active || Thebes.Active) return; // NetArena / the road director show their own messages
             if (Prologue.Active) { Wave = 1; waveEnemies.AddRange(Enemies); UpdateWaveStatus(); return; } // the director tells the story
-            string day = GameManager.Instance != null ? "DIA " + GameManager.Instance.DayCycle.Day + "  -  " : "";
+            string day = GameManager.Instance != null && !SplitScreen.Active ? "DIA " + GameManager.Instance.DayCycle.Day + "  -  " : "";
             string title = encounter == EncounterType.Duel ? "DUELO  -  ¡LUCHA!" : encounter == EncounterType.Champion ? "¡EL CAMPEON TE ESPERA!" :
                            encounter == EncounterType.Waves ? "OLEADAS  -  OLEADA 1" : Encounters.Title(encounter);
             if (hud != null) hud.ShowMessage(day + title, 2.5f);
@@ -74,7 +74,7 @@ namespace Gladiator.Arena
             bool heavy = r.Type == AttackType.Heavy;
             // only the player's own blows shake the screen and freeze time: in a big battle the bots
             // trade hits every frame, and a hit-stop for each one kept the whole game in slow motion
-            bool mine = Player != null && r.Attacker == Player;
+            bool mine = Player != null && (r.Attacker == Player || (SplitScreen.Active && r.Attacker != null && r.Attacker == SplitScreen.Second));
             bool near = Player != null && (r.Attacker == Player || r.Target == Player);
             System.Action<Vector3, Color, int, float> sparks = near ? HitFeedback.Sparks : HitFeedback.SparksFar;
             switch (r.Outcome)
@@ -105,6 +105,8 @@ namespace Gladiator.Arena
         {
             if (MatchOver || Online) return;
             if (f != Player && f.LastAttacker == Player) PlayerKills++;
+            // two together on one screen: the match is lost when both have fallen
+            if (SplitScreen.Active && SplitScreen.Coop && (f == Player || f == SplitScreen.Second)) { if (!SplitScreen.OtherStands(f, Player)) End(false); return; }
             if (Journey.Active || Chapter1.Active || Thebes.Active) { if (f != Player && f.TeamId != Player.TeamId) EnemiesDown++; return; } // the road has no match to win
             if (f != Player && f.TeamId == Player.TeamId) return; // a Spartan of the line fell: not an enemy down
             if (f != Player) EnemiesDown++;
@@ -130,6 +132,7 @@ namespace Gladiator.Arena
             MatchOver = true;
             PlayerWon = won;
             endTime = Time.unscaledTime;
+            if (SplitScreen.Active) { SplitScreen.ShowEnd(won, this); return; } // two players on one screen: nothing for the saved game
             if (Prologue.Active)
             {
                 // the prologue: no purse; won, the story goes on (Leonidas); fallen, the battle starts again
@@ -164,6 +167,7 @@ namespace Gladiator.Arena
             if (continuing || !MatchOver) return;
             continuing = true;
             Time.timeScale = 1f;
+            if (SplitScreen.Active) { Gladiator.UI.ScreenCard.LoadScene(SceneManager.GetActiveScene().buildIndex); return; } // the split screen: another round
             if (Prologue.Active) { Gladiator.UI.ScreenCard.LoadScene(SceneManager.GetActiveScene().buildIndex); return; } // back into the line
             var gm = GameManager.Instance;
             if (gm != null) gm.DayCycle.CompleteArena(PlayerWon);

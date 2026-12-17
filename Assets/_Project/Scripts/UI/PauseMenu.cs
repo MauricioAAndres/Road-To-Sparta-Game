@@ -49,6 +49,7 @@ namespace Gladiator.UI
         string ipText;
         public bool EditingIp { get; private set; }
         int kickId;
+        bool roomNext;
         string pageSig;
         float sigTimer;
 
@@ -365,6 +366,8 @@ namespace Gladiator.UI
                 Add("CANCELAR", () => { ns.Leave(true); Show(Page.Multi); });
                 return true;
             }
+            // a room not started yet: the waiting room (its own screen: teams, choices, LISTO)
+            if (ns.Phase == NetSession.PhaseLobby) { roomNext = true; title.text = "SALA DE ESPERA"; return true; }
             title.text = "SALA  " + ns.Players.Count + "/" + NetSession.MaxPlayers;
             for (int i = 0; i < ns.Players.Count; i++)
             {
@@ -676,9 +679,10 @@ namespace Gladiator.UI
             var mg = Gladiator.Training.TrainingMinigame.PlayerRunning;
             if (mg != null && mg.FreeMode) return true; // Esc ends the free practice
             if (Gladiator.Arena.ThebesEditor.IsOpen) return true; // Thebes' map editor: Esc cancels its drawing
+            if (WaitingRoom.Open) return true; // the waiting room: Esc goes back to the menu from there
             if (TitleScreen.Open || ScreenCard.Showing || LevelPanel.IsOpen) return true; // the title and the painted cards own the screen
             var creator = FindAnyObjectByType<CharacterCreatorMenu>();
-            return creator != null && (creator.Confirming || creator.EditingName);
+            return creator != null; // the creator: Esc goes back to the list of characters (CreatorBootstrap), never the pause
         }
 
         // ------------------------------------------------------------------ input (read directly: GameInput is muted)
@@ -691,6 +695,7 @@ namespace Gladiator.UI
                 if (esc && !AnotherMenuOwnsEscape()) Open();
                 return;
             }
+            if (roomNext) { roomNext = false; Close(); WaitingRoom.Show(); return; }
 
             if (capturing.HasValue)
             {

@@ -20,7 +20,7 @@ namespace Gladiator.UI
         public enum Stage { Cover, Menu, Leaving }
         public Stage Now { get; private set; }
 
-        public class Entry { public string Label; public System.Action Act; }
+        public class Entry { public string Label; public System.Action Act; public int Slot = -1; }
         readonly List<Entry> entries = new List<Entry>();
         readonly List<Text> rows = new List<Text>();
         int sel;
@@ -31,21 +31,29 @@ namespace Gladiator.UI
         Text press, logoA, logoB, help;
         float t, menuT;
 
-        System.Action onContinue, onCreate, onPrologue, onRoad, onOptions;
+        System.Action onContinue, onCreate, onPrologue, onRoad, onOptions, onOnline;
         bool hasSave, confirmNew, confirmNew2;
 
         /// <summary>Puts the title up (once per run; never in the scripted tests unless asked with -titletest).
         /// <paramref name="onRoad"/> starts or continues chapter I (its save decides); <paramref name="onOptions"/>: OPCIONES.</summary>
-        public static TitleScreen Show(bool hasSave, System.Action onContinue, System.Action onCreate, System.Action onPrologue, System.Action onRoad, System.Action onOptions = null)
+        public static TitleScreen Show(bool hasSave, System.Action onContinue, System.Action onCreate, System.Action onPrologue, System.Action onRoad, System.Action onOptions = null, System.Action onOnline = null)
         {
             bool test = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-titletest") >= 0;
-            if (shownThisRun || (ScreenCard.ScriptedTest && !test)) return null;
+            bool slotTest = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-slottest") >= 0;
+            if (shownThisRun || (ScreenCard.ScriptedTest && !test && !slotTest)) return null;
             shownThisRun = true;
+            Gladiator.Arena.SplitScreen.Stop(); // the title is back: one player again
             var go = new GameObject("TitleScreen");
             var ts = go.AddComponent<TitleScreen>();
             ts.hasSave = hasSave;
-            ts.onContinue = onContinue; ts.onCreate = onCreate; ts.onPrologue = onPrologue; ts.onRoad = onRoad; ts.onOptions = onOptions;
+            ts.onContinue = onContinue; ts.onCreate = onCreate; ts.onPrologue = onPrologue; ts.onRoad = onRoad; ts.onOptions = onOptions; ts.onOnline = onOnline;
             ts.Build();
+            if (slotTest && FindAnyObjectByType<SlotAutoTest>() == null)
+            {
+                var sg = new GameObject("SlotAutoTest");
+                DontDestroyOnLoad(sg);
+                sg.AddComponent<SlotAutoTest>();
+            }
             if (test)
             {
                 ScreenCard.NoWait = true;
@@ -67,6 +75,7 @@ namespace Gladiator.UI
             ScreenCard.LoadScene(TitleScene);
         }
         public const string TitleScene = "Creator";
+        const string SplitDuel = "VERSUS", SplitCoop = "OLEADAS";
 
         void Build()
         {
@@ -110,12 +119,116 @@ namespace Gladiator.UI
             mvrt.anchorMin = new Vector2(0, 1); mvrt.anchorMax = new Vector2(1, 1); mvrt.pivot = new Vector2(0.5f, 1f);
             mvrt.sizeDelta = new Vector2(0, 300); mvrt.anchoredPosition = Vector2.zero; mvrt.localScale = new Vector3(1, -1, 1);
             Words(menuGroup.transform, "ROAD TO SPARTA", 72, new Vector2(0.5f, 1f), new Vector2(0, -50), new Color(1f, 0.8f, 0.32f), FontStyle.Bold);
-            var panel = PS2UI.Rect(menuGroup.transform, "Panel", new Color(0.05f, 0.03f, 0.02f, 0.62f));
+            panel = PS2UI.Rect(menuGroup.transform, "Panel", new Color(0.05f, 0.03f, 0.02f, 0.62f));
             PS2UI.Anchored(panel, new Vector2(0.5f, 0.5f), new Vector2(0, -90), new Vector2(620, 0));
             var gold = PS2UI.Rect(panel, "Line", new Color(1f, 0.8f, 0.32f, 0.8f)); PS2UI.Anchored(gold, new Vector2(0.5f, 1f), Vector2.zero, new Vector2(620, 3));
             var gold2 = PS2UI.Rect(panel, "Line", new Color(1f, 0.8f, 0.32f, 0.8f)); PS2UI.Anchored(gold2, new Vector2(0.5f, 0f), Vector2.zero, new Vector2(620, 3));
+            help = Words(menuGroup.transform, "", 24, new Vector2(0.5f, 0f), new Vector2(0, 75), new Color(0.9f, 0.85f, 0.72f), FontStyle.Normal);
+            ShowPage(MenuPage.Main);
+            menuGroup.alpha = 0f;
+            Now = Stage.Cover;
+            Debug.Log($"[TITLE] cover up ({entries.Count} choices, save={hasSave})");
+        }
 
-            // PROLOGO, CAPITULO I, CONTINUAR, CREAR TU ESPARTANO, OPCIONES, SALIR (chapter II once chapter I is over)
+        /// <summary>The menu's pages: the main one (JUGAR SOLO, MULTIJUGADOR, PERSONAJES, OPCIONES, SALIR) and those under it:
+        /// JUGAR SOLO > CONTINUAR, CAPITULOS (> PROLOGO, CAPITULO I, CAPITULO II); MULTIJUGADOR > ONLINE, PANTALLA DIVIDIDA
+        /// (> VERSUS, OLEADAS).</summary>
+        public enum MenuPage { Main, Solo, Chapters, Multi, Split, Characters }
+        public MenuPage Page { get; private set; }
+        RectTransform panel;
+
+        /// <summary>Each page's parent, and the choice on it that opens the page (VOLVER / ESC / (B) goes there).</summary>
+        static (MenuPage page, int choice) Parent(MenuPage p) =>
+            p == MenuPage.Chapters ? (MenuPage.Solo, 1) :
+            p == MenuPage.Split ? (MenuPage.Multi, 1) :
+            p == MenuPage.Multi ? (MenuPage.Main, 1) :
+            p == MenuPage.Characters ? (MenuPage.Main, 2) : (MenuPage.Main, 0);
+
+        /// <summary>Puts a page's choices in the panel (the first one chosen, or <paramref name="select"/>).</summary>
+        public void ShowPage(MenuPage p, int select = 0)
+        {
+            Page = p;
+            foreach (var r in rows) if (r != null) Destroy(r.gameObject);
+            rows.Clear();
+            entries.Clear();
+            switch (p)
+            {
+                case MenuPage.Main:
+                    entries.Add(new Entry { Label = "JUGAR SOLO", Act = () => ShowPage(MenuPage.Solo) });
+                    entries.Add(new Entry { Label = "MULTIJUGADOR", Act = () => ShowPage(MenuPage.Multi) });
+                    entries.Add(new Entry { Label = "PERSONAJES", Act = () => ShowPage(MenuPage.Characters, Gladiator.Character.CharacterSlots.Active) });
+                    if (onOptions != null) entries.Add(new Entry { Label = "OPCIONES", Act = () => Leave(onOptions) });
+                    entries.Add(new Entry { Label = "SALIR", Act = () => { Debug.Log("[TITLE] quit"); Application.Quit(); } });
+                    break;
+                case MenuPage.Solo:
+                    entries.Add(new Entry { Label = "CONTINUAR", Act = () =>
+                    {
+                        if (Gladiator.Progression.ChapterSave.HasChapter2) Leave(() => Gladiator.Arena.Thebes.Continue());
+                        else if (Gladiator.Progression.ChapterSave.HasChapter1) Leave(onRoad);
+                        else help.text = "TODAVIA NO HAY PARTIDA GUARDADA: EMPIEZA EL CAPITULO I";
+                    } });
+                    entries.Add(new Entry { Label = "CAPITULOS", Act = () => ShowPage(MenuPage.Chapters) });
+                    break;
+                case MenuPage.Chapters:
+                    AddChapters();
+                    break;
+                case MenuPage.Multi:
+                    // the room on the net (the host chooses a chapter or the arena there)
+                    entries.Add(new Entry { Label = "ONLINE", Act = () =>
+                    {
+                        if (onOnline != null) Leave(onOnline);
+                        else help.text = "EL MULTIJUGADOR ONLINE NO ESTA DISPONIBLE DESDE AQUI";
+                    } });
+                    entries.Add(new Entry { Label = "PANTALLA DIVIDIDA", Act = () => ShowPage(MenuPage.Split) });
+                    break;
+                case MenuPage.Characters:
+                    // up to four characters: an empty slot is PERSONAJE N, a made one shows his name
+                    for (int i = 0; i < Gladiator.Character.CharacterSlots.Count; i++)
+                    {
+                        int slot = i;
+                        entries.Add(new Entry { Label = Gladiator.Character.CharacterSlots.Label(slot), Slot = slot, Act = () =>
+                        {
+                            Gladiator.Character.CharacterSlots.Editing = slot;
+                            Leave(onCreate);
+                        } });
+                    }
+                    break;
+                case MenuPage.Split:
+                    // two players on one screen, split down the middle: keyboard and mouse on the left, a gamepad on the right
+                    entries.Add(new Entry { Label = SplitDuel, Act = () => Leave(() => Gladiator.Arena.SplitScreen.Start(false)) });
+                    entries.Add(new Entry { Label = SplitCoop, Act = () => Leave(() => Gladiator.Arena.SplitScreen.Start(true)) });
+                    break;
+            }
+            if (p != MenuPage.Main) entries.Add(new Entry { Label = BackLabel, Act = Back });
+            const float rowH = 62f;
+            panel.sizeDelta = new Vector2(620, entries.Count * rowH + 40f);
+            for (int i = 0; i < entries.Count; i++)
+                rows.Add(Words(panel, entries[i].Label, 38, new Vector2(0.5f, 1f), new Vector2(0, -20 - rowH * 0.5f - i * rowH + 22f), Color.white, FontStyle.Bold));
+            sel = Mathf.Clamp(select, 0, entries.Count - 1);
+            Refresh();
+            if (Now == Stage.Menu) Debug.Log($"[TITLE] page {p}: {string.Join(" | ", System.Linq.Enumerable.Select(entries, e => e.Label))}");
+        }
+
+        /// <summary>Straight to the list of characters (back from the creator), on <paramref name="slot"/>.</summary>
+        public void ShowCharacters(int slot)
+        {
+            ToMenu();
+            ShowPage(MenuPage.Characters, slot);
+        }
+
+        /// <summary>From a page under the main one, back to it (on the choice that opened it).</summary>
+        public void Back()
+        {
+            if (Page == MenuPage.Main) return;
+            var up = Parent(Page);
+            ShowPage(up.page, up.choice);
+        }
+
+        const string BackLabel = "VOLVER";
+
+        /// <summary>CAPITULOS: PROLOGO, CAPITULO I, CAPITULO II (CONTINUAR is on the page above).</summary>
+        void AddChapters()
+        {
             entries.Add(new Entry { Label = "PROLOGO", Act = () => Leave(onPrologue) });
             entries.Add(new Entry { Label = "CAPITULO I", Act = () =>
             {
@@ -123,7 +236,7 @@ namespace Gladiator.UI
                 if (Gladiator.Progression.ChapterSave.HasChapter1 && !confirmNew)
                 {
                     confirmNew = true;
-                    help.text = "YA TIENES UNA PARTIDA: PULSA OTRA VEZ PARA EMPEZAR DE CERO (O ELIGE CONTINUAR)";
+                    help.text = "YA TIENES UNA PARTIDA: PULSA OTRA VEZ PARA EMPEZAR DE CERO (O VUELVE Y ELIGE CONTINUAR)";
                     return;
                 }
                 if (Gladiator.Progression.ChapterSave.HasChapter1)
@@ -140,29 +253,11 @@ namespace Gladiator.UI
                 if (Gladiator.Progression.ChapterSave.HasChapter2 && !confirmNew2)
                 {
                     confirmNew2 = true;
-                    help.text = "YA TIENES UNA PARTIDA EN TEBAS: PULSA OTRA VEZ PARA EMPEZAR DESDE LA MURALLA (O ELIGE CONTINUAR)";
+                    help.text = "YA TIENES UNA PARTIDA EN TEBAS: PULSA OTRA VEZ PARA EMPEZAR DESDE LA MURALLA (O VUELVE Y ELIGE CONTINUAR)";
                     return;
                 }
                 Leave(() => Gladiator.Arena.Thebes.FromMenu());
             } });
-            entries.Add(new Entry { Label = "CONTINUAR", Act = () =>
-            {
-                if (Gladiator.Progression.ChapterSave.HasChapter2) Leave(() => Gladiator.Arena.Thebes.Continue());
-                else if (Gladiator.Progression.ChapterSave.HasChapter1) Leave(onRoad);
-                else help.text = "TODAVIA NO HAY PARTIDA GUARDADA: EMPIEZA EL CAPITULO I";
-            } });
-            entries.Add(new Entry { Label = "CREAR TU ESPARTANO", Act = () => Leave(onCreate) });
-            if (onOptions != null) entries.Add(new Entry { Label = "OPCIONES", Act = () => Leave(onOptions) });
-            entries.Add(new Entry { Label = "SALIR", Act = () => { Debug.Log("[TITLE] quit"); Application.Quit(); } });
-            const float rowH = 62f;
-            panel.sizeDelta = new Vector2(620, entries.Count * rowH + 40f);
-            for (int i = 0; i < entries.Count; i++)
-                rows.Add(Words(panel, entries[i].Label, 38, new Vector2(0.5f, 1f), new Vector2(0, -20 - rowH * 0.5f - i * rowH + 22f), Color.white, FontStyle.Bold));
-            help = Words(menuGroup.transform, "", 24, new Vector2(0.5f, 0f), new Vector2(0, 75), new Color(0.9f, 0.85f, 0.72f), FontStyle.Normal);
-            menuGroup.alpha = 0f;
-            Now = Stage.Cover;
-            Refresh();
-            Debug.Log($"[TITLE] cover up ({entries.Count} choices, save={hasSave})");
         }
 
         static CanvasGroup Layer(RectTransform root, string name, string artKey, out RawImage pic, out RectTransform picRt)
@@ -206,7 +301,16 @@ namespace Gladiator.UI
                 rows[i].fontSize = on ? 40 : 36;
             }
             confirmNew = false; confirmNew2 = false;
-            help.text = GameInput.UsingGamepad ? "(CRUCETA) ELEGIR      (A) ACEPTAR" : "W / S  ELEGIR      ENTER  ACEPTAR";
+            help.text = GameInput.UsingGamepad ? "(CRUCETA) ELEGIR      (A) ACEPTAR" + (Page != MenuPage.Main ? "      (B) VOLVER" : "") : "W / S  ELEGIR      ENTER  ACEPTAR" + (Page != MenuPage.Main ? "      ESC  VOLVER" : "");
+            if (sel < entries.Count && entries[sel].Slot >= 0)
+            {
+                int s = entries[sel].Slot;
+                help.text = Gladiator.Character.CharacterSlots.Has(s)
+                    ? "ENTER  CAMBIAR A " + entries[sel].Label.Split(new[] { "   NV " }, System.StringSplitOptions.None)[0] + (s == Gladiator.Character.CharacterSlots.Active ? "   (EL QUE JUEGAS AHORA)" : "") + "      ESC  VOLVER"
+                    : "ENTER  CREAR UN PERSONAJE NUEVO      ESC  VOLVER";
+            }
+            if (sel < entries.Count && (entries[sel].Label == SplitDuel || entries[sel].Label == SplitCoop))
+                help.text = (entries[sel].Label == SplitDuel ? "2 JUGADORES, UNO CONTRA OTRO" : "2 JUGADORES CONTRA LAS OLEADAS") + ":  JUGADOR 1 TECLADO Y RATON (IZQUIERDA),  JUGADOR 2 MANDO (DERECHA)";
         }
 
         /// <summary>The cover gives way to the menu.</summary>
@@ -237,7 +341,7 @@ namespace Gladiator.UI
 
         IEnumerator LeaveRoutine(System.Action then)
         {
-            bool toCreator = then == onCreate;
+            bool toCreator = then == onCreate || then == onOnline; // these stay in this scene: fade out first
             if (!toCreator)
             {
                 // a scene is coming: its card takes over from here
@@ -282,6 +386,7 @@ namespace Gladiator.UI
             if (GameInput.MenuUpPressed) { sel = (sel + entries.Count - 1) % entries.Count; Refresh(); Audio.AudioManager.Flat2D("ui_move", 0.5f); }
             if (GameInput.MenuDownPressed) { sel = (sel + 1) % entries.Count; Refresh(); Audio.AudioManager.Flat2D("ui_move", 0.5f); }
             if (GameInput.ConfirmPressed) { Audio.AudioManager.Flat2D("ui_select", 0.7f); Accept(); }
+            else if (Page != MenuPage.Main && GameInput.BackPressed) { Audio.AudioManager.Flat2D("ui_move", 0.5f); Back(); }
         }
 
         static bool Any()
@@ -313,6 +418,23 @@ namespace Gladiator.UI
 
         static IEnumerator Wait(float s) { for (float t = 0f; t < s; t += Time.unscaledDeltaTime) yield return null; }
 
+        int Pick(string label)
+        {
+            for (int i = 0; i < ts.Entries.Count; i++) if (ts.Entries[i].Label.Contains(label)) return i;
+            Log("FAIL no choice " + label);
+            return 0;
+        }
+
+        /// <summary>Chooses <paramref name="label"/> (a page under it opens) and photographs the page.</summary>
+        IEnumerator Open(string label, string shot)
+        {
+            ts.Select(Pick(label));
+            ts.Accept();
+            yield return Wait(0.3f);
+            Log($"{label} > page {ts.Page}: {string.Join(" | ", System.Linq.Enumerable.Select(ts.Entries, e => e.Label))}");
+            yield return Shot(shot);
+        }
+
         IEnumerator Run()
         {
             yield return Wait(2.5f);
@@ -322,9 +444,19 @@ namespace Gladiator.UI
             yield return Wait(1.5f);
             Log($"menu: {string.Join(" | ", System.Linq.Enumerable.Select(ts.Entries, e => e.Label))}");
             yield return Shot("02_titulo");
-            int pick = 0;
-            for (int i = 0; i < ts.Entries.Count; i++) if (ts.Entries[i].Label.Contains("PROLOGO")) pick = i;
-            ts.Select(pick);
+            // MULTIJUGADOR > PANTALLA DIVIDIDA, then back twice
+            yield return Open("MULTIJUGADOR", "02b_multijugador");
+            yield return Open("PANTALLA DIVIDIDA", "02c_pantalla_dividida");
+            ts.Back();
+            yield return null;
+            Log($"back: page={ts.Page} selected={ts.Entries[ts.Selected].Label}");
+            ts.Back();
+            yield return null;
+            Log($"back: page={ts.Page} selected={ts.Entries[ts.Selected].Label}");
+            // JUGAR SOLO > CAPITULOS > PROLOGO
+            yield return Open("JUGAR SOLO", "02d_jugar_solo");
+            yield return Open("CAPITULOS", "02e_capitulos");
+            ts.Select(Pick("PROLOGO"));
             ts.Accept();
             // the prologue's card (in the tests it does not wait for Enter)
             yield return Wait(0.5f);
@@ -359,6 +491,91 @@ namespace Gladiator.UI
             yield return Shot("05_sin_retrato");
             Log("DONE");
             Application.Quit(0);
+        }
+    }
+
+    /// <summary>
+    /// "-slottest": TITLE > PERSONAJES: the four slots; an empty one opened in the creator and left with Esc (nothing
+    /// kept), then made with a name: the list shows it. Uses slots of its own (the player's are not touched).
+    /// Lines start with "[SLOTTEST]".
+    /// </summary>
+    public class SlotAutoTest : MonoBehaviour
+    {
+        static void Log(string s) => Debug.Log("[SLOTTEST] " + s);
+        static IEnumerator Wait(float s) { for (float t = 0f; t < s; t += Time.unscaledDeltaTime) yield return null; }
+        int fails;
+        void Check(bool ok, string what) { if (!ok) fails++; Log((ok ? "ok   " : "FAIL ") + what); }
+
+        IEnumerator Shot(string name)
+        {
+            yield return new WaitForEndOfFrame();
+            string path = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Application.dataPath), "autotest_slots_" + name + ".png");
+            var tex = ScreenCapture.CaptureScreenshotAsTexture();
+            System.IO.File.WriteAllBytes(path, tex.EncodeToPNG());
+            Destroy(tex);
+            Log("SCREENSHOT " + path);
+        }
+
+        static string List(TitleScreen ts) => string.Join(" | ", System.Linq.Enumerable.Select(ts.Entries, e => e.Label));
+
+        IEnumerator Start()
+        {
+            Gladiator.Character.CharacterSlots.ClearTestSlots();
+            yield return Wait(2.5f);
+            var ts = FindAnyObjectByType<TitleScreen>();
+            if (ts == null) { Log("FAIL no title"); Application.Quit(1); yield break; }
+            ts.ToMenu();
+            yield return Wait(1.5f);
+            for (int i = 0; i < ts.Entries.Count; i++) if (ts.Entries[i].Label == "PERSONAJES") ts.Select(i);
+            ts.Accept();
+            yield return Wait(0.4f);
+            Log("list: " + List(ts));
+            Check(ts.Page == TitleScreen.MenuPage.Characters && ts.Entries.Count == 5 && ts.Entries[1].Label == "PERSONAJE 2", "four empty slots and VOLVER");
+            yield return Shot("01_lista");
+
+            // PERSONAJE 2: into the creator, then Esc (nothing kept)
+            ts.Select(1);
+            ts.Accept();
+            yield return Wait(1.5f);
+            var creator = FindAnyObjectByType<Gladiator.Character.CreatorBootstrap>();
+            Check(creator != null && !TitleScreen.Open && Gladiator.Character.CharacterSlots.Editing == 1, "slot 2 open in the creator");
+            yield return Shot("02_creador");
+            creator.SendMessage("CancelEdit");
+            yield return Wait(1.5f);
+            ts = FindAnyObjectByType<TitleScreen>();
+            Check(ts != null && ts.Page == TitleScreen.MenuPage.Characters && !Gladiator.Character.CharacterSlots.Has(1), "Esc: back to the list, slot 2 still empty");
+            Check(PauseMenu.Instance == null || !PauseMenu.Instance.IsOpen, "no pause menu over the creator");
+
+            // again, and this time made with a name
+            ts.Select(1);
+            ts.Accept();
+            yield return Wait(1.5f);
+            creator.Look.Name = "Leonidas";
+            creator.Finish();
+            yield return Wait(1.5f);
+            ts = FindAnyObjectByType<TitleScreen>();
+            Log("list: " + (ts != null ? List(ts) : "-"));
+            int lvl = Gladiator.Progression.Experience.Level; // (the gathered experience goes with the first one made)
+            Check(ts != null && ts.Page == TitleScreen.MenuPage.Characters && ts.Entries[1].Label == "LEONIDAS   NV " + lvl && ts.Selected == 1, $"slot 2 now says LEONIDAS   NV {lvl}");
+            Check(Gladiator.Character.CharacterSlots.Active == 1, "LEONIDAS is the one played");
+            yield return Shot("03_lista_con_nombre");
+
+            // a second character: he starts at level 1, and Leonidas keeps his
+            ts.Select(2);
+            ts.Accept();
+            yield return Wait(1.5f);
+            creator.Look.Name = "Gorgo";
+            creator.Finish();
+            yield return Wait(1.5f);
+            ts = FindAnyObjectByType<TitleScreen>();
+            Log("list: " + (ts != null ? List(ts) : "-"));
+            Check(ts != null && ts.Entries[2].Label == "GORGO   NV 1" && ts.Entries[1].Label == "LEONIDAS   NV " + lvl, "GORGO at level 1, LEONIDAS keeps his level");
+            Check(Gladiator.Progression.Experience.Level == 1, "the level in play is Gorgo's");
+            yield return Shot("04_dos_personajes");
+
+            Gladiator.Character.CharacterSlots.ClearTestSlots();
+            Log(fails == 0 ? "DONE PASS" : "DONE FAIL " + fails);
+            Application.Quit(fails == 0 ? 0 : 1);
         }
     }
 }

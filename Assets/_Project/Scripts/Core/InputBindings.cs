@@ -145,9 +145,9 @@ namespace Gladiator.Core
             int colon = path.IndexOf(':');
             if (colon < 0) return null;
             string kind = path.Substring(0, colon);
-            if (kind == "kb") dev = Keyboard.current;
-            else if (kind == "mouse") dev = Mouse.current;
-            else if (kind == "pad") dev = Gamepad.current;
+            if (kind == "kb") dev = GameInput.SeatKeyboard;
+            else if (kind == "mouse") dev = GameInput.SeatMouse;
+            else if (kind == "pad") dev = GameInput.SeatGamepad;
             else return null;
             if (dev == null) return null;
             if (cache.TryGetValue(path, out var c) && c.Device == dev) return c.Control;

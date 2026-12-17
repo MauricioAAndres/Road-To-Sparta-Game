@@ -52,17 +52,26 @@ namespace Gladiator.Arena
         bool orbitInit, cursorLocked;
         Transform marker;
 
-        void Awake() { Instance = this; }
+        /// <summary>Whose devices turn this camera: All (one player), or a seat of the split screen.</summary>
+        public GameInput.Seat Seat = GameInput.Seat.All;
+        /// <summary>Every follow camera in the scene (split screen: one per player).</summary>
+        static readonly System.Collections.Generic.List<ArenaCamera> all = new System.Collections.Generic.List<ArenaCamera>();
+
+        void Awake() { Instance = this; all.Add(this); }
+        /// <summary>Split screen: the first player's camera is the one the rest of the game asks for.</summary>
+        public void MakeMain() => Instance = this;
         void OnDestroy()
         {
-            if (Instance == this) Instance = null;
+            all.Remove(this);
+            if (Instance == this) Instance = all.Count > 0 ? all[0] : null;
             if (cursorLocked) { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
             if (marker != null) Destroy(marker.gameObject);
         }
 
         public static void Shake(float amount)
         {
-            if (Instance != null) Instance.shake = Mathf.Max(Instance.shake, amount);
+            if (all.Count == 0 && Instance != null) Instance.shake = Mathf.Max(Instance.shake, amount);
+            foreach (var c in all) c.shake = Mathf.Max(c.shake, amount);
         }
 
         public void SnapToTarget()
@@ -103,8 +112,15 @@ namespace Gladiator.Arena
         void LateUpdate()
         {
             if (Player == null) return;
+            var prev = GameInput.Enter(Seat);
+            try { Follow(); }
+            finally { GameInput.Leave(prev); }
+        }
+
+        void Follow()
+        {
             focus = Vector3.SmoothDamp(focus, DesiredFocus(), ref velocity, SmoothTime);
-            UpdateCursor();
+            if (Seat != GameInput.Seat.Pad) UpdateCursor(); // the mouse is the first player's
             if (ShoulderActive) PlaceShoulder();
             else
             {

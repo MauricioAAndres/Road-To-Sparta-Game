@@ -14,6 +14,26 @@ namespace Gladiator.Combat
     {
         public Camera AimCamera;
         public float SoftLockRange = 4f;
+        /// <summary>Whose devices move this man: All (one player), or a seat of the split screen.</summary>
+        public GameInput.Seat Seat = GameInput.Seat.All;
+
+        /// <summary>The camera this player sees through (split screen: his own), else the arena's.</summary>
+        Gladiator.Arena.ArenaCamera Orbit
+        {
+            get
+            {
+                if (AimCamera != null && AimCamera.TryGetComponent<Gladiator.Arena.ArenaCamera>(out var own)) return own;
+                return Gladiator.Arena.ArenaCamera.Instance;
+            }
+        }
+
+        /// <summary>The ray under the mouse cursor, through this player's own low-res camera.</summary>
+        Ray MouseRay()
+        {
+            var rs = AimCamera != null ? AimCamera.GetComponent<PS2RenderSetup>() : null;
+            if (rs == null) rs = PS2RenderSetup.Instance;
+            return rs != null ? rs.ScreenPointToRay(GameInput.MouseScreenPosition) : AimCamera.ScreenPointToRay(GameInput.MouseScreenPosition);
+        }
 
         Fighter fighter;
         public Fighter Fighter => fighter;
@@ -117,6 +137,13 @@ namespace Gladiator.Combat
         }
 
         void Update()
+        {
+            var prev = GameInput.Enter(Seat);
+            try { Tick(); }
+            finally { GameInput.Leave(prev); }
+        }
+
+        void Tick()
         {
             GameInput.UpdateDeviceMode();
             NearbyWeapon = null;
@@ -273,7 +300,7 @@ namespace Gladiator.Combat
             }
 
             Vector3 face = Vector3.zero;
-            var orbit = Gladiator.Arena.ArenaCamera.Instance;
+            var orbit = Orbit;
             if (orbit != null && orbit.ShoulderActive)
             {
                 // Souls style: face where you walk; locked on, always face the rival.
@@ -301,9 +328,7 @@ namespace Gladiator.Combat
             }
             else
             {
-                Ray ray = PS2RenderSetup.Instance != null
-                    ? PS2RenderSetup.Instance.ScreenPointToRay(GameInput.MouseScreenPosition)
-                    : AimCamera.ScreenPointToRay(GameInput.MouseScreenPosition);
+                Ray ray = MouseRay();
                 var plane = new Plane(Vector3.up, transform.position + Vector3.up * 1f);
                 if (plane.Raycast(ray, out float d)) face = ray.GetPoint(d) - transform.position;
             }
@@ -412,7 +437,7 @@ namespace Gladiator.Combat
         Vector3 PillionAim(Vector3 fwd, Vector3 right)
         {
             Vector3 face = Vector3.zero;
-            var orbit = Gladiator.Arena.ArenaCamera.Instance;
+            var orbit = Orbit;
             if (orbit != null && orbit.ShoulderActive)
                 face = orbit.LockTarget != null ? orbit.LockTarget.transform.position - transform.position : fwd;
             else if (GameInput.UsingGamepad)
@@ -423,9 +448,7 @@ namespace Gladiator.Combat
             }
             else
             {
-                Ray ray = PS2RenderSetup.Instance != null
-                    ? PS2RenderSetup.Instance.ScreenPointToRay(GameInput.MouseScreenPosition)
-                    : AimCamera.ScreenPointToRay(GameInput.MouseScreenPosition);
+                Ray ray = MouseRay();
                 var plane = new Plane(Vector3.up, transform.position);
                 if (plane.Raycast(ray, out float d)) face = ray.GetPoint(d) - transform.position;
             }

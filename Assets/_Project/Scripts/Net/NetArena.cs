@@ -73,7 +73,10 @@ namespace Gladiator.Net
         }
 
         /// <summary>Team id in the arena: the colour (teams), the player (everyone for himself), or all one side (co-op).</summary>
-        public static int TeamOf(NetSession s, NetPlayer p) => s.ArenaCoop ? 100 : s.ArenaTeams ? 100 + p.Color : 100 + p.Id;
+        public static int TeamOf(NetSession s, NetPlayer p) => s.ArenaCoop ? 100 : s.ArenaTeams ? 100 + (s.Room.ByTeams && p.Team >= 0 ? s.Room.TeamColors[p.Team] : p.Color) : 100 + p.Id;
+        /// <summary>A team's name in the words of the end: the waiting room's name for it, or its colour.</summary>
+        public static string TeamLabel(NetSession s, NetPlayer p) =>
+            s.Room.ByTeams && p.Team >= 0 ? "EL EQUIPO " + s.Room.TeamNames[p.Team].ToUpperInvariant() : "EL EQUIPO " + NetSession.ColorNames[p.Color];
 
         /// <summary>Where each player starts: around the sand facing the centre; co-op side by side on the south half.</summary>
         public static Vector3 SpawnFor(int slot, int count, bool coop = false)
@@ -115,16 +118,20 @@ namespace Gladiator.Net
             avatars.RemoteSpawned += _ => RefreshBars();
             string mode = coop ? "CONTRA BOTS: " + NetSession.ModeNames[session.ArenaMode]
                                : session.ArenaTeams ? "POR EQUIPOS" : "TODOS CONTRA TODOS";
+            if (session.VersusRounds) mode = "RONDA " + session.Round + "  -  GANA QUIEN SE LLEVE " + session.Room.Target;
+            if (VersusField.Endless(session)) mode = "OLEADAS SIN FIN  -  AGUANTAD TODO LO QUE PODAIS";
+            else if (session.VersusKills) { mode = "POR BAJAS  -  GANA QUIEN LLEGUE A " + session.Room.Target; local.Health.Unkillable = true; } // a fall is not the end: back on one's feet
             hud?.ShowMessage("ARENA ONLINE  -  " + mode + (session.ArenaUpgrades ? "  -  CON MEJORAS" : "  -  SIN MEJORAS (TODOS IGUALES)"), 3.5f);
             if (coop && session.IsHost && boot != null)
             {
                 foreach (var e in boot.Enemies) RegisterBot(e);
                 foreach (var e in boot.Allies) RegisterBot(e); // the Spartans: on the players' side
-                if (WaveMode) { wave = 1; waveTotal = ArenaBootstrap.WaveSizesNow.Length; }
+                if (WaveMode) { wave = 1; waveTotal = VersusField.Endless(session) ? 0 : ArenaBootstrap.WaveSizesNow.Length; } // 0: endless
                 foreach (var id in bots.Keys) SendSpawn(id);
                 RefreshBars();
                 UpdateCoopStatus();
             }
+            UpdateVersusStatus();
             Debug.Log($"[NETARENA] start mode={session.ArenaMode} teams={session.ArenaTeams} upgrades={session.ArenaUpgrades} me={session.LocalId} team={local.TeamId} hp={local.Health.Max:0} bots={bots.Count}");
         }
 
@@ -402,6 +409,20 @@ namespace Gladiator.Net
                 case "AEND":
                     ShowEnd(payload);
                     break;
+                case "RND": // the host: a round is over
+                    ShowRound(payload);
+                    break;
+                case "DMK": // a match by kills: a player fell (and comes back in a moment)
+                {
+                    int.TryParse(payload, out int killer);
+                    if (session.IsHost) session.AddKill(killer);
+                    var p = session.Get(from);
+                    string who = p != null ? p.G.Name.ToUpperInvariant() : "UN GLADIADOR";
+                    string by = killer == session.LocalId ? "  -  ¡LO HAS VENCIDO TU!" : killer > 0 && session.Get(killer) != null ? "  -  LO VENCIO " + session.Get(killer).G.Name.ToUpperInvariant() : "";
+                    hud?.ShowMessage("¡" + who + " CAE!" + by, 2.5f);
+                    Debug.Log("[NETARENA] player " + from + " down (kills), killer=" + killer);
+                    break;
+                }
 
                 // ---- co-op rivals
                 case "PLW": // the host: the last Persian wave broke
@@ -460,7 +481,7 @@ namespace Gladiator.Net
                 {
                     if (session.IsHost || a.Length < 2) return;
                     int.TryParse(a[0], out int w); int.TryParse(a[1], out waveTotal);
-                    if (w > wave && w > 1) hud?.ShowMessage($"OLEADA {w}  -  ¡MAS RIVALES!", 2.5f);
+                    if (w > wave && w > 1) hud?.ShowMessage(waveTotal == 0 ? WaveLine(w, 0) : $"OLEADA {w}  -  ¡MAS RIVALES!", 2.5f);
                     wave = w;
                     UpdateCoopStatus();
                     break;
@@ -553,7 +574,7 @@ namespace Gladiator.Net
             }
         }
 
-        void OnRoster() { if (!ended) CheckEnd(); } // somebody left: they are out
+        void OnRoster() { if (!ended) { CheckEnd(); CheckKills(); } UpdateVersusStatus(); } // somebody left: they are out
 
         void SendHp(bool force)
         {
@@ -570,23 +591,23 @@ namespace Gladiator.Net
             foreach (var f in Rivals) { total++; if (f.IsAlive) alive++; }
             if (session.ArenaMode == NetSession.ModePrologue && prologueWon) return; // the director's objective now
             if (session.ArenaMode == NetSession.ModePrologue) { hud.SetStatus($"PERSAS EN PIE {alive}    CAIDOS {total - alive}"); return; }
-            hud.SetStatus((wave > 0 ? $"OLEADA {wave}/{waveTotal}    " : "") + (session.ArenaMode == NetSession.ModePrologue ? "PERSAS EN PIE " : "RIVALES EN PIE ") + $"{alive}/{total}");
+            hud.SetStatus((wave > 0 ? (waveTotal > 0 ? $"OLEADA {wave}/{waveTotal}    " : $"OLEADA {wave}    ") : "") + (session.ArenaMode == NetSession.ModePrologue ? "PERSAS EN PIE " : "RIVALES EN PIE ") + (waveTotal == 0 && wave > 0 ? alive.ToString() : $"{alive}/{total}"));
         }
 
         // ------------------------------------------------------------------ the end (the host decides)
         void CheckEnd()
         {
-            if (ended || session == null || !session.IsHost || RoadMode) return; // the road has no end here
+            if (ended || roundOver || session == null || !session.IsHost || RoadMode) return; // the road has no end here
             var standing = new List<NetPlayer>();
             foreach (var p in session.Players) if (!dead.Contains(p.Id)) standing.Add(p);
             string text;
             if (coop)
             {
-                if (standing.Count == 0) text = "DERROTA  -  LOS RIVALES GANAN";
+                if (standing.Count == 0) text = waveTotal == 0 && wave > 0 ? "DERROTA  -  CAISTEIS EN LA OLEADA " + wave : "DERROTA  -  LOS RIVALES GANAN";
                 else
                 {
                     foreach (var b in bots.Values) if (b != null && b.IsAlive && b.TeamId != local.TeamId) return;
-                    if (WaveMode && wave < waveTotal)
+                    if (WaveMode && (waveTotal == 0 || wave < waveTotal))
                     {
                         if (nextWaveAt < 0f)
                         {
@@ -614,12 +635,158 @@ namespace Gladiator.Net
                 var sides = new HashSet<int>();
                 foreach (var p in standing) sides.Add(TeamOf(session, p));
                 if (sides.Count > 1) return;
+                if (session.VersusRounds && session.Players.Count > 1 && BothTeamsHere())
+                {
+                    // a round: to the side left standing; the match goes on until one has won enough of them
+                    roundOver = true; // first: the score's roster comes back here (OnRoster)
+                    int team = standing.Count > 0 ? standing[0].Team : -1;
+                    session.WinRound(team);
+                    int wa = session.RoundWins[0], wb = session.RoundWins[1];
+                    string score = $"{session.Room.TeamNames[0]} {wa} - {wb} {session.Room.TeamNames[1]}";
+                    if (team < 0 || (wa < session.Room.Target && wb < session.Room.Target))
+                    {
+                        string line = (team < 0 ? "RONDA " + session.Round + " NULA: CAEN TODOS" : "RONDA " + session.Round + " PARA " + TeamLabel(session, standing[0])) + "|" + score;
+                        session.Send("RND", line);
+                        ShowRound(line);
+                        return;
+                    }
+                    text = "GANA " + TeamLabel(session, standing[0]) + "  (" + score + ")";
+                    session.Send("AEND", text);
+                    ShowEnd(text);
+                    return;
+                }
                 if (standing.Count == 0) text = "EMPATE";
-                else if (session.ArenaTeams) text = "GANA EL EQUIPO " + NetSession.ColorNames[standing[0].Color];
+                else if (session.ArenaTeams) text = "GANA " + TeamLabel(session, standing[0]);
                 else text = "GANA " + standing[0].G.Name.ToUpperInvariant();
             }
             session.Send("AEND", text);
             ShowEnd(text);
+        }
+
+        /// <summary>The words for a new wave: how many, and the archers and champions in it (endless waves).</summary>
+        string WaveLine(int w, int count)
+        {
+            if (waveTotal > 0) return $"OLEADA {w}  -  {count} RIVALES";
+            var plan = VersusField.WavePlan(w, session != null ? session.Players.Count : 1);
+            string s = $"OLEADA {w}  -  {plan.soldiers + plan.archers + plan.bosses} RIVALES";
+            if (plan.archers > 0) s += $"  -  {plan.archers} ARQUEROS";
+            if (plan.bosses > 0) s += plan.bosses == 1 ? "  -  ¡UN CAMPEON!" : $"  -  ¡{plan.bosses} CAMPEONES!";
+            return s;
+        }
+
+        // ------------------------------------------------------------------ the versus: rounds and kills
+        public const float RoundPause = 4.5f, RespawnSeconds = 3f;
+        float nextRoundAt = -1f, respawnAt = -1f, statusTimer;
+        bool roundOver, roundShown, down;
+        /// <summary>A match by kills: times this player fell and came back (tests).</summary>
+        public int Respawns { get; private set; }
+
+        bool BothTeamsHere() => session.Players.Exists(p => p.Team == 0) && session.Players.Exists(p => p.Team == 1);
+
+        /// <summary>"what happened|the score": the banner between rounds (the host loads the next one).</summary>
+        void ShowRound(string line)
+        {
+            if (roundShown || ended) return;
+            roundShown = true;
+            roundOver = true;
+            var parts = line.Split('|');
+            bool mine = session.Local != null && parts[0].Contains(TeamLabel(session, session.Local));
+            hud?.ShowBanner(parts[0], (parts.Length > 1 ? parts[1] + "   " : "") + "SIGUIENTE RONDA EN UNOS SEGUNDOS",
+                            mine ? new Color(1f, 0.8f, 0.25f) : new Color(0.85f, 0.15f, 0.1f));
+            if (session.IsHost) nextRoundAt = Time.unscaledTime + RoundPause;
+            Debug.Log("[NETARENA] round over: " + line.Replace('|', ' '));
+        }
+
+        /// <summary>A match by kills: fallen (one's health down to the last point): on the ground a moment, the kill to whoever did it.</summary>
+        void GoDown()
+        {
+            down = true;
+            respawnAt = Time.time + RespawnSeconds;
+            local.KnockDown(local.LastAttacker != null ? local.transform.position - local.LastAttacker.transform.position : -local.transform.forward, RespawnSeconds + 1f);
+            var rf = local.LastAttacker != null ? local.LastAttacker.GetComponent<RemoteFighter>() : null;
+            int killer = rf != null && rf.PlayerId < BotIdBase ? rf.PlayerId : 0;
+            session.Send("DMK", killer.ToString());
+            if (session.IsHost) session.AddKill(killer);
+            var kp = session.Get(killer);
+            hud?.ShowMessage("HAS CAIDO" + (kp != null ? "  -  TE VENCIO " + kp.G.Name.ToUpperInvariant() : "") + "  -  VUELVES EN " + (int)RespawnSeconds + " s", 2.5f);
+            Debug.Log("[NETARENA] down (kills), killer=" + killer);
+            SendHp(true);
+        }
+
+        /// <summary>Back on one's feet, whole, at the place farthest from the foes.</summary>
+        void Respawn()
+        {
+            down = false;
+            respawnAt = -1f;
+            local.WakeUp(0f);
+            Vector3 at = VersusField.RespawnSpot(session, local);
+            var cc = local.Controller;
+            if (cc != null) cc.enabled = false;
+            local.transform.SetPositionAndRotation(at, VersusField.StartFacing(session, at));
+            if (cc != null) cc.enabled = true;
+            local.Health.Heal(local.Health.Max);
+            Respawns++;
+            SendHp(true);
+            Debug.Log($"[NETARENA] respawn at {at}");
+        }
+
+        /// <summary>Host: someone reached the kills: the match is over.</summary>
+        void CheckKills()
+        {
+            if (ended || session == null || !session.IsHost || !session.VersusKills) return;
+            int n = session.Room.Target;
+            string text = null;
+            if (session.Room.Kind == RoomSettings.DeathmatchTeams)
+            {
+                int a = session.TeamKills(0), b = session.TeamKills(1);
+                string score = $"{session.Room.TeamNames[0]} {a} - {b} {session.Room.TeamNames[1]}";
+                var best = session.Players.Find(p => p.Team == (a >= b ? 0 : 1));
+                if ((a >= n || b >= n) && best != null) text = "GANA " + TeamLabel(session, best) + "  (" + score + ")";
+            }
+            else
+            {
+                NetPlayer best = null;
+                foreach (var p in session.Players) if (best == null || p.Kills > best.Kills) best = p;
+                if (best != null && best.Kills >= n) text = "GANA " + best.G.Name.ToUpperInvariant() + "  (" + best.Kills + " BAJAS)";
+            }
+            if (text == null) return;
+            session.Send("AEND", text);
+            ShowEnd(text);
+        }
+
+        /// <summary>The score in the HUD's status line.</summary>
+        void UpdateVersusStatus()
+        {
+            if (hud == null || coop || session == null) return;
+            var r = session.Room;
+            if (session.VersusRounds)
+                hud.SetStatus($"RONDA {session.Round}    {r.TeamNames[0]} {session.RoundWins[0]} - {session.RoundWins[1]} {r.TeamNames[1]}    (A {r.Target})");
+            else if (session.VersusKills && r.Kind == RoomSettings.DeathmatchTeams)
+                hud.SetStatus($"BAJAS    {r.TeamNames[0]} {session.TeamKills(0)} - {session.TeamKills(1)} {r.TeamNames[1]}    (A {r.Target})");
+            else if (session.VersusKills)
+            {
+                NetPlayer best = null;
+                foreach (var p in session.Players) if (best == null || p.Kills > best.Kills) best = p;
+                var me = session.Local;
+                hud.SetStatus($"TUS BAJAS {(me != null ? me.Kills : 0)}    PRIMERO: {(best != null ? best.G.Name.ToUpperInvariant() + " " + best.Kills : "-")}    (A {r.Target})");
+            }
+        }
+
+        void UpdateVersus()
+        {
+            if (coop || session == null) return;
+            statusTimer -= Time.unscaledDeltaTime;
+            if (statusTimer <= 0f) { statusTimer = 0.5f; UpdateVersusStatus(); }
+            if (session.VersusKills && !ended && local != null)
+            {
+                if (!down && local.IsAlive && local.Health.Current <= 1.01f) GoDown();
+                else if (down && Time.time >= respawnAt) Respawn();
+            }
+            if (session.IsHost && nextRoundAt > 0f && Time.unscaledTime >= nextRoundAt && !ended)
+            {
+                nextRoundAt = -1f;
+                session.NextRound();
+            }
         }
 
         void ShowEnd(string text)
@@ -636,7 +803,7 @@ namespace Gladiator.Net
             }
             Debug.Log("[NETARENA] end: " + text);
             bool iWon = coop ? text.StartsWith("VICTORIA")
-                             : text.Contains(session.ArenaTeams && session.Local != null ? NetSession.ColorNames[session.Local.Color]
+                             : text.Contains(session.ArenaTeams && session.Local != null ? TeamLabel(session, session.Local)
                                                                                         : (session.Local != null ? session.Local.G.Name.ToUpperInvariant() : "#"));
             // the purse: one for the whole match, split between the players (co-op: everybody; versus: the winners
             // collect their part, the rest a consolation). Only the first arena of the day pays.
@@ -678,6 +845,7 @@ namespace Gladiator.Net
         void Update()
         {
             if (session == null || !session.Active) return;
+            UpdateVersus();
             hpTimer -= Time.deltaTime;
             if (hpTimer <= 0f) { hpTimer = 1f; SendHp(true); } // also tells late joiners
             else SendHp(false);
@@ -706,7 +874,7 @@ namespace Gladiator.Net
                         var fresh = boot.SpawnWave(wave);
                         foreach (var f in fresh) { RegisterBot(f); SendSpawn(botIds[f]); }
                         session.Send("BWV", wave + "|" + waveTotal);
-                        hud?.ShowMessage($"OLEADA {wave}  -  {fresh.Count} RIVALES", 2.5f);
+                        hud?.ShowMessage(WaveLine(wave, fresh.Count), 2.5f);
                         RefreshBars();
                         UpdateCoopStatus();
                         Debug.Log($"[NETARENA] wave {wave}: {fresh.Count} rivals");

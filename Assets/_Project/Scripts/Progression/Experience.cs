@@ -103,6 +103,28 @@ namespace Gladiator.Progression
             Changed?.Invoke();
         }
 
+        /// <summary>The save as text: each character of the title's PERSONAJES keeps his own (CharacterSlots).</summary>
+        public static string Export() => JsonUtility.ToJson(S);
+
+        /// <summary>Another character's save becomes the one in play (empty: a new one, level 1).</summary>
+        public static void Import(string json)
+        {
+            s = null;
+            if (!string.IsNullOrEmpty(json)) { try { s = JsonUtility.FromJson<Save>(json); } catch { s = null; } }
+            if (s == null) s = new Save();
+            s.Level = Mathf.Clamp(s.Level, 1, MaxLevel);
+            Store();
+            Changed?.Invoke();
+        }
+
+        /// <summary>The level written in a save made by <see cref="Export"/> (1 if there is none).</summary>
+        public static int LevelIn(string json)
+        {
+            if (string.IsNullOrEmpty(json)) return 1;
+            try { var x = JsonUtility.FromJson<Save>(json); return x != null ? Mathf.Clamp(x.Level, 1, MaxLevel) : 1; }
+            catch { return 1; }
+        }
+
         /// <summary>For the tests: a clean start that is never saved.</summary>
         public static void ResetForTest() { s = new Save(); Changed?.Invoke(); }
 

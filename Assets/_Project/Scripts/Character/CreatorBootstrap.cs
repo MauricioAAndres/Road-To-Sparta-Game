@@ -94,11 +94,37 @@ namespace Gladiator.Character
         /// <summary>The title over the creator: the campaign's chapters, the room, or the creator itself.</summary>
         TitleScreen ShowTitle()
         {
-            return TitleScreen.Show(CharacterAppearance.HasSaved, null, null,
+            return TitleScreen.Show(CharacterAppearance.HasSaved, null, EditSlot,
                 () => { KeepLook(); Gladiator.Arena.Prologue.StartOffline(); },
                 () => { KeepLook(); Gladiator.Arena.Chapter1.StartOffline(); },
-                OpenOptions);
+                OpenOptions, OpenRoom); // MULTIJUGADOR > ONLINE: the room
         }
+
+        /// <summary>PERSONAJES > a slot: his look on the plinth (a new one if the slot is empty), to make or change.
+        /// ENTER (FINALIZAR) keeps him in the slot; Esc goes back to the list without keeping anything.</summary>
+        void EditSlot()
+        {
+            int i = CharacterSlots.Editing;
+            if (i < 0) return;
+            lookBeforeEdit = Look.Clone();
+            CopyInto(CharacterSlots.Load(i) ?? new CharacterAppearance(), Look);
+            editingSlot = true;
+            Rebuild();
+            Debug.Log($"[CREATOR] editing character {i + 1} ({(CharacterSlots.Has(i) ? Look.Name : "new")})");
+        }
+
+        void CancelEdit()
+        {
+            int i = CharacterSlots.Editing;
+            editingSlot = false;
+            CharacterSlots.Editing = -1;
+            if (lookBeforeEdit != null) { CopyInto(lookBeforeEdit, Look); Rebuild(); }
+            Debug.Log($"[CREATOR] character {i + 1}: left without keeping");
+            TitleScreen.AllowAgain();
+            ShowTitle()?.ShowCharacters(i);
+        }
+        bool editingSlot, menuBusyBefore;
+        CharacterAppearance lookBeforeEdit;
 
         /// <summary>OPCIONES from the title: the settings pages over the creator; closing them brings the title back.</summary>
         void OpenOptions()
@@ -199,21 +225,33 @@ namespace Gladiator.Character
             var gm = GameManager.Ensure();
             gm.Profile.Appearance = Look.Clone();
             gm.Profile.Name = Look.Name;
-            if (!GameManager.AutoTest) Look.Save();
+            if (!GameManager.AutoTest && !CharacterSlots.Testing) Look.Save();
             Debug.Log("[CREATOR] finished: " + JsonUtility.ToJson(Look));
             // the hoplite made: back to the title's menu to choose a chapter (no ludus in Road to Sparta)
             if (GameManager.AutoTest) { ScreenCard.LoadScene(NextScene); return; }
+            // made from a slot (PERSONAJES): kept there, and the list shows his name
+            int slot = CharacterSlots.Editing;
+            if (slot >= 0) CharacterSlots.Store(slot, Look.Clone());
+            CharacterSlots.Editing = -1;
+            editingSlot = false;
             TitleScreen.AllowAgain();
-            ShowTitle()?.ToMenu();
+            var ts = ShowTitle();
+            if (ts != null) { if (slot >= 0) ts.ShowCharacters(slot); else ts.ToMenu(); }
         }
 
         void Update()
         {
             if (dirty) Rebuild();
+            // making a character: Esc (or (B)) goes back to the list of characters, keeping nothing
+            bool menuBusy = Menu != null && (Menu.Confirming || Menu.EditingName);
+            if (editingSlot && !menuBusy && !menuBusyBefore && !TitleScreen.Open && GameInput.BackPressed &&
+                (Gladiator.UI.PauseMenu.Instance == null || !Gladiator.UI.PauseMenu.Instance.IsOpen))
+                CancelEdit();
+            menuBusyBefore = menuBusy;
             // the room closed and no chapter is loading: the title again, on its menu
             var room = Gladiator.Net.NetSession.Instance;
             bool starting = room != null && room.Active && room.Phase != Gladiator.Net.NetSession.PhaseLobby; // the host started a chapter
-            if (titleAgain && !starting && !TitleScreen.Open && !ScreenCard.Showing && (Gladiator.UI.PauseMenu.Instance == null || !Gladiator.UI.PauseMenu.Instance.IsOpen))
+            if (titleAgain && !starting && !TitleScreen.Open && !ScreenCard.Showing && !Gladiator.UI.WaitingRoom.Open && (Gladiator.UI.PauseMenu.Instance == null || !Gladiator.UI.PauseMenu.Instance.IsOpen))
             {
                 titleAgain = false;
                 TitleScreen.AllowAgain();
