@@ -225,6 +225,16 @@ namespace Gladiator.UI
 
         /// <summary>Split screen: the other player's HUD, which shows the same status line (the waves, the score).</summary>
         [System.NonSerialized] public GameHUD Mirror;
+        /// <summary>Split screen, chapter I: the second player's HUD also shows this one's story (the lines at the foot,
+        /// the banners, the talking box). What is about this HUD's own player goes by <see cref="ShowOwn"/>.</summary>
+        [System.NonSerialized] public GameHUD Echo;
+
+        /// <summary>The HUD of <paramref name="f"/> (split screen: each player has his own); else any.</summary>
+        public static GameHUD For(Fighter f)
+        {
+            foreach (var h in FindObjectsByType<GameHUD>(FindObjectsSortMode.None)) if (f != null && h.player == f) return h;
+            return FindAnyObjectByType<GameHUD>();
+        }
 
         /// <summary>Split screen: the HUD has half the width; the status line goes to the top right, clear of the name and bars.</summary>
         public void FitHalf()
@@ -241,6 +251,8 @@ namespace Gladiator.UI
             Fit(promptText, 13, 74f, 36f);
             if (bannerTitle != null) { Fit(bannerTitle, 26, 0f, 40f, true); bannerTitle.rectTransform.anchoredPosition = new Vector2(0f, 10f); }
             if (bannerSub != null) { Fit(bannerSub, 12, 0f, 30f, true); bannerSub.rectTransform.anchoredPosition = new Vector2(0f, -26f); }
+            // the compass (chapter I): under the bars and the hints, a little smaller, not over the life and the stamina
+            if (Compass != null) { var c = (RectTransform)Compass.transform; c.anchoredPosition = new Vector2(0f, -122f); c.localScale = Vector3.one * 0.85f; }
         }
 
         /// <summary>A text across its parent's width (less a margin), wrapping: <paramref name="y"/> up from the foot, or
@@ -269,6 +281,13 @@ namespace Gladiator.UI
 
         public void ShowMessage(string s, float duration = 1.5f)
         {
+            if (Echo != null && Echo != this && !(Dialogue != null && Dialogue.Echo != null && DialogueBox.Split(s, out _, out _))) Echo.ShowMessage(s, duration);
+            ShowOwn(s, duration);
+        }
+
+        /// <summary>A line at the foot for this HUD's player only (split screen: not echoed to the other half).</summary>
+        public void ShowOwn(string s, float duration = 1.5f)
+        {
             s = Gladiator.Character.PlayerVoice.Adapt(s);
             if (msgText == null) return;
             if (Dialogue != null && DialogueBox.Split(s, out var who, out var said)) { Dialogue.Say(who, said, duration); return; }
@@ -276,15 +295,20 @@ namespace Gladiator.UI
             msgTimer = duration;
         }
 
+        /// <summary>The big banner for this HUD's player only (split screen: not on the other half).</summary>
+        public void ShowOwnBanner(string title, string sub, Color color) { var e = Echo; Echo = null; ShowBanner(title, sub, color); Echo = e; }
+        public void HideOwnBanner() { if (banner != null) banner.SetActive(false); }
+
         public void ShowBanner(string title, string sub, Color color)
         {
+            if (Echo != null && Echo != this) Echo.ShowBanner(title, sub, color);
             banner.SetActive(true);
             bannerTitle.text = Gladiator.Character.PlayerVoice.Adapt(title);
             bannerTitle.color = color;
             bannerSub.text = Gladiator.Character.PlayerVoice.Adapt(sub);
         }
 
-        public void HideBanner() { if (banner != null) banner.SetActive(false); }
+        public void HideBanner() { if (banner != null) banner.SetActive(false); if (Echo != null && Echo != this) Echo.HideBanner(); }
         static string BodyNoun(Fighter f) => f.DisplayName.ToUpperInvariant() + (f.IsAlive ? " (DESMAYADO)" : "");
 
         // ---- stamina
@@ -295,8 +319,8 @@ namespace Gladiator.UI
         void OnExhausted(Fighter f)
         {
             if (f == null || player == null) return;
-            if (f == player) { ShowMessage("¡SIN RESISTENCIA!  BAJA LA GUARDIA UN MOMENTO", 1.8f); staminaFlash = 1f; }
-            else if (Vector3.Distance(f.transform.position, player.transform.position) < 8f) ShowMessage("¡" + f.DisplayName.ToUpper() + " SE QUEDA SIN RESISTENCIA!", 1.6f);
+            if (f == player) { ShowOwn("¡SIN RESISTENCIA!  BAJA LA GUARDIA UN MOMENTO", 1.8f); staminaFlash = 1f; }
+            else if (Vector3.Distance(f.transform.position, player.transform.position) < 8f) ShowOwn("¡" + f.DisplayName.ToUpper() + " SE QUEDA SIN RESISTENCIA!", 1.6f);
         }
 
         void OnDestroy() { Fighter.AnyExhausted -= OnExhausted; }

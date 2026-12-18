@@ -61,12 +61,12 @@ namespace Gladiator.Progression
         public static int Bonus(StatType stat) => stat == StatType.Strength ? S.Str : stat == StatType.Agility ? S.Agi : S.Res;
 
         /// <summary>Experience is earned only in the campaign (its missions and the foes brought down there): never in
-        /// the waves or a versus, on one screen split in two or online.</summary>
+        /// the waves or a versus, on one screen split in two or online. Chapter I for two on one screen is the campaign: player 1 earns.</summary>
         public static bool Earning
         {
             get
             {
-                if (Gladiator.Arena.SplitScreen.Active) return false;
+                if (Gladiator.Arena.SplitScreen.Active && !Gladiator.Arena.SplitScreen.Campaign) return false; // (chapter I for two: player 1 earns, as alone)
                 var ns = Gladiator.Net.NetSession.Instance;
                 if (ns != null && ns.InGame && ns.ArenaMode < Gladiator.Net.NetSession.ModePrologue) return false; // versus, duel, waves...
                 return true;

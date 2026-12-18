@@ -112,6 +112,7 @@ namespace Gladiator.Arena
         void Stream()
         {
             var pts = new List<Vector3> { player.transform.position };
+            if (SplitScreen.Second != null) pts.Add(SplitScreen.Second.transform.position);
             var av = online ? GetComponent<Gladiator.Net.NetAvatars>() : null;
             if (av != null) foreach (var r in av.Remotes) if (r != null && r.Fighter != null) pts.Add(r.Fighter.transform.position);
             bool sit = false;

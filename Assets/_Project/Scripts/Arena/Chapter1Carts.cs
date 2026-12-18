@@ -512,6 +512,7 @@ namespace Gladiator.Arena
         IEnumerable<Fighter> Players()
         {
             yield return player;
+            if (SplitScreen.Second != null) yield return SplitScreen.Second;
             var av = Gladiator.Net.NetAvatars.Instance;
             if (av != null) foreach (var r in av.Remotes) if (r != null && r.Fighter != null) yield return r.Fighter;
         }

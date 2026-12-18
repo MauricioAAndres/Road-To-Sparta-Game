@@ -133,13 +133,14 @@ namespace Gladiator.UI
         /// <summary>The menu's pages: the main one (CAMPAÑA, MULTIJUGADOR, PERSONAJES, OPCIONES, SALIR) and those under it:
         /// CAMPAÑA > SOLITARIO or PANTALLA DIVIDIDA > CONTINUAR, CAPITULOS (> PROLOGO, CAPITULO I, CAPITULO II), TUTORIAL;
         /// MULTIJUGADOR > ONLINE, PANTALLA DIVIDIDA (> VERSUS, OLEADAS).</summary>
-        public enum MenuPage { Main, Campaign, Solo, SplitCampaign, Chapters, Multi, Split, Characters }
+        public enum MenuPage { Main, Campaign, Solo, SplitCampaign, Chapters, Multi, Split, Characters, SplitChapters }
         public MenuPage Page { get; private set; }
         RectTransform panel;
 
         /// <summary>Each page's parent, and the choice on it that opens the page (VOLVER / ESC / (B) goes there).</summary>
         static (MenuPage page, int choice) Parent(MenuPage p) =>
             p == MenuPage.Chapters ? (MenuPage.Solo, 1) :
+            p == MenuPage.SplitChapters ? (MenuPage.SplitCampaign, 1) :
             p == MenuPage.Solo ? (MenuPage.Campaign, 0) :
             p == MenuPage.SplitCampaign ? (MenuPage.Campaign, 1) :
             p == MenuPage.Split ? (MenuPage.Multi, 1) :
@@ -168,9 +169,34 @@ namespace Gladiator.UI
                     entries.Add(new Entry { Label = "PANTALLA DIVIDIDA", Act = () => ShowPage(MenuPage.SplitCampaign) });
                     break;
                 case MenuPage.SplitCampaign:
-                    // the campaign for two on one screen is still to come: the same choices, each one says so
-                    foreach (var label in new[] { "CONTINUAR", "CAPITULOS", "TUTORIAL" })
-                        entries.Add(new Entry { Label = label, Act = () => help.text = label == "TUTORIAL" ? "EL TUTORIAL LLEGA PRONTO" : "LA CAMPAÑA EN PANTALLA DIVIDIDA LLEGA PRONTO" });
+                    // the campaign for two on one screen (chapter I for now): player 1 on the keyboard and mouse, player 2 on a gamepad
+                    entries.Add(new Entry { Label = "CONTINUAR", Act = () =>
+                    {
+                        if (Gladiator.Progression.ChapterSave.HasChapter1) Leave(() => Gladiator.Arena.SplitScreen.StartChapter1(onRoad));
+                        else help.text = "TODAVIA NO HAY PARTIDA DEL CAPITULO I: EMPIEZALO DESDE CAPITULOS";
+                    } });
+                    entries.Add(new Entry { Label = "CAPITULOS", Act = () => ShowPage(MenuPage.SplitChapters) });
+                    entries.Add(new Entry { Label = "TUTORIAL", Act = () => help.text = "EL TUTORIAL LLEGA PRONTO" });
+                    break;
+                case MenuPage.SplitChapters:
+                    // two on one screen: chapter I; the others still to come
+                    entries.Add(new Entry { Label = "PROLOGO", Act = () => help.text = "EL PROLOGO EN PANTALLA DIVIDIDA LLEGA PRONTO" });
+                    entries.Add(new Entry { Label = "CAPITULO I", Act = () =>
+                    {
+                        if (Gladiator.Progression.ChapterSave.HasChapter1 && !confirmNew)
+                        {
+                            confirmNew = true;
+                            help.text = "YA TIENES UNA PARTIDA: PULSA OTRA VEZ PARA EMPEZAR DE CERO (O VUELVE Y ELIGE CONTINUAR)";
+                            return;
+                        }
+                        if (Gladiator.Progression.ChapterSave.HasChapter1)
+                        {
+                            Gladiator.Progression.ChapterSave.ClearChapter1();
+                            Gladiator.Progression.Blessings.ForgetArtemis();
+                        }
+                        Leave(() => Gladiator.Arena.SplitScreen.StartChapter1(onRoad));
+                    } });
+                    entries.Add(new Entry { Label = "CAPITULO II", Act = () => help.text = "EL CAPITULO II EN PANTALLA DIVIDIDA LLEGA PRONTO" });
                     break;
                 case MenuPage.Solo:
                     entries.Add(new Entry { Label = "CONTINUAR", Act = () =>

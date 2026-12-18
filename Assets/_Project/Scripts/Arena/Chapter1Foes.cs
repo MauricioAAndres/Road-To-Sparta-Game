@@ -78,6 +78,7 @@ namespace Gladiator.Arena
         {
             players.Clear();
             players.Add(player);
+            if (SplitScreen.Second != null) players.Add(SplitScreen.Second); // split screen: the second player
             var av = Online ? GetComponent<Gladiator.Net.NetAvatars>() : null;
             if (av != null) foreach (var r in av.Remotes) if (r != null && r.Fighter != null) players.Add(r.Fighter);
             return players;
@@ -186,7 +187,7 @@ namespace Gladiator.Arena
         {
             Set(f, at, face);
             var ai = f.GetComponent<EnemyAI>();
-            if (ai != null) { ai.OnlyTarget = Online ? null : player; ai.enabled = !sleeping; }
+            if (ai != null) { ai.OnlyTarget = Online || SplitScreen.Second != null ? null : player; ai.enabled = !sleeping; }
             g.Foes.Add(f);
             hp[f] = f.Health.Current;
             lives[f] = new Life { G = g, Home = at, Face = face, Idle = sleeping, Last = at };
@@ -880,7 +881,7 @@ namespace Gladiator.Arena
                 if (f == null || !f.IsAlive) continue;
                 if (f.InActivity) f.StopActivity();
                 var ai = f.GetComponent<EnemyAI>();
-                if (ai != null) { ai.OnlyTarget = Online || g.Raid ? null : player; ai.enabled = true; } // raiders: the carter as much as the players
+                if (ai != null) { ai.OnlyTarget = Online || g.Raid || SplitScreen.Second != null ? null : player; ai.enabled = true; } // raiders: the carter as much as the players
                 var gh = f.GetComponent<Ghost>();
                 if (gh != null) gh.Rouse(true);
                 f.WalkMode = false; // a patrol walked: it runs to fight
@@ -1236,7 +1237,7 @@ namespace Gladiator.Arena
             WatchCollapse();
             // online: the others' copies of them, and the ground under them where the other players are
             if (fresh.Count > 0) { Gladiator.Net.NetArena.Instance?.AddBots(new List<Fighter>(fresh)); fresh.Clear(); }
-            if (Online && (othersT -= 0.25f) <= 0f && Chapter1Land.Instance != null)
+            if ((Online || SplitScreen.Second != null) && (othersT -= 0.25f) <= 0f && Chapter1Land.Instance != null)
             {
                 othersT = 1f;
                 Chapter1Land.Instance.Others.Clear();

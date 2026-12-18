@@ -162,8 +162,8 @@ namespace Gladiator.Combat
             {
                 fighter.WalkMode = !fighter.WalkMode;
                 string msg = fighter.WalkMode ? "CAMINANDO" : "CORRIENDO";
-                var gh = FindAnyObjectByType<Gladiator.UI.GameHUD>();
-                if (gh != null) gh.ShowMessage(msg, 1f);
+                var gh = Gladiator.UI.GameHUD.For(fighter);
+                if (gh != null) gh.ShowOwn(msg, 1f);
                 var th = FindAnyObjectByType<Gladiator.UI.TrainingHUD>();
                 if (th != null) th.ShowMessage(msg, 1f);
             }
@@ -207,7 +207,7 @@ namespace Gladiator.Combat
                 else if (k == 0 || k == 2)
                 {
                     string said = k == 0 ? Supplies.DrinkPotion(fighter) : Supplies.PutBandage(fighter);
-                    if (said != null) FindAnyObjectByType<Gladiator.UI.GameHUD>()?.ShowMessage(said, 2.5f);
+                    if (said != null) Gladiator.UI.GameHUD.For(fighter)?.ShowMessage(said, 2.5f);
                 }
             }
             Supplies.Tick(fighter, Time.deltaTime);
@@ -257,8 +257,8 @@ namespace Gladiator.Combat
                         bool tries = GameInput.LightAttackPressed || GameInput.HeavyAttackPressed;
                         if (tries && !bow)
                         {
-                            var ghb = FindAnyObjectByType<Gladiator.UI.GameHUD>();
-                            if (ghb != null) ghb.ShowMessage("DESDE EL ASIENTO SOLO PUEDES USAR EL ARCO", 2f);
+                            var ghb = Gladiator.UI.GameHUD.For(fighter);
+                            if (ghb != null) ghb.ShowOwn("DESDE EL ASIENTO SOLO PUEDES USAR EL ARCO", 2f);
                         }
                         Vector3 aimB = PillionAim(fwd, right);
                         bool shooting = bow && (tries || GameInput.HeavyAttackHeld || fighter.IsAttacking);
@@ -345,8 +345,8 @@ namespace Gladiator.Combat
                 var sw = GetComponent<WeaponSwap>();
                 if (sw != null && sw.Swap())
                 {
-                    var gh = FindAnyObjectByType<Gladiator.UI.GameHUD>();
-                    if (gh != null && fighter.CurrentWeapon != null) gh.ShowMessage(fighter.CurrentWeapon.Stats.Name.ToUpper(), 1f);
+                    var gh = Gladiator.UI.GameHUD.For(fighter);
+                    if (gh != null && fighter.CurrentWeapon != null) gh.ShowOwn(fighter.CurrentWeapon.Stats.Name.ToUpper(), 1f);
                 }
             }
             if (!Supplies.Here && GameInput.PhalanxPressed && Phalanx.Instance != null) Phalanx.Instance.Request(fighter); // V: form up with the companions / break (chapter I: a tap of the healing wheel)
@@ -396,8 +396,8 @@ namespace Gladiator.Combat
             if (!picked && NearbyHorse != null && GameInput.InteractPressed && fighter.TryMount(NearbyHorse))
             {
                 picked = true;
-                var gh = FindAnyObjectByType<Gladiator.UI.GameHUD>();
-                if (gh != null) gh.ShowMessage(NearbyHorse.Wagon ? (fighter.Pillion ? "¡AL CARRO!   VAS DE ACOMPAÑANTE: SOLO PUEDES MIRAR O USAR EL ARCO   [E] BAJAR" : "¡AL CARRO!   W / A / D: GUIAR A LOS CABALLOS   [E] BAJAR")
+                var gh = Gladiator.UI.GameHUD.For(fighter);
+                if (gh != null) gh.ShowOwn(NearbyHorse.Wagon ? (fighter.Pillion ? "¡AL CARRO!   VAS DE ACOMPAÑANTE: SOLO PUEDES MIRAR O USAR EL ARCO   [E] BAJAR" : "¡AL CARRO!   W / A / D: GUIAR A LOS CABALLOS   [E] BAJAR")
                                                : fighter.Pillion ? "¡A LA GRUPA!   TU COMPAÑERO LLEVA EL CABALLO   CLIC: ATACAR / DISPARAR   [E] BAJAR"
                                                                : "¡A CABALLO!   CLIC: GOLPEAR A LOS LADOS   [E] BAJAR", 3f);
             }
@@ -480,22 +480,22 @@ namespace Gladiator.Combat
 
         void HorseOrder()
         {
-            var gh = FindAnyObjectByType<Gladiator.UI.GameHUD>();
+            var gh = Gladiator.UI.GameHUD.For(fighter);
             var claim = ClaimableHere();
             var mine = HorseRide.OwnedBy(fighter);
             if (claim != null)
             {
                 claim.Claim(fighter, ClothColour(), true);
-                gh?.ShowMessage(mine != null && mine != claim ? "CABALLO RECLAMADO (EL ANTERIOR QUEDA LIBRE): SOLO TU LO LLEVAS"
+                gh?.ShowOwn(mine != null && mine != claim ? "CABALLO RECLAMADO (EL ANTERIOR QUEDA LIBRE): SOLO TU LO LLEVAS"
                                                               : "CABALLO RECLAMADO: SOLO TU LO LLEVAS.  [T] MANTENIDO: LLAMARLO", 3.5f);
                 return;
             }
-            if (mine == null) { gh?.ShowMessage("AUN NO TIENES CABALLO: ACERCATE A UNO LIBRE (O SUBETE) Y RECLAMALO CON [T]", 3.5f); return; }
-            if (fighter.Mounted == mine) { gh?.ShowMessage("YA VAS EN TU CABALLO", 2f); return; }
-            if (fighter.Mounted != null) { gh?.ShowMessage("BAJA DEL CABALLO PARA LLAMAR AL TUYO", 2.5f); return; }
-            if (mine.Rider != null) { gh?.ShowMessage("TU CABALLO VA OCUPADO", 2f); return; }
+            if (mine == null) { gh?.ShowOwn("AUN NO TIENES CABALLO: ACERCATE A UNO LIBRE (O SUBETE) Y RECLAMALO CON [T]", 3.5f); return; }
+            if (fighter.Mounted == mine) { gh?.ShowOwn("YA VAS EN TU CABALLO", 2f); return; }
+            if (fighter.Mounted != null) { gh?.ShowOwn("BAJA DEL CABALLO PARA LLAMAR AL TUYO", 2.5f); return; }
+            if (mine.Rider != null) { gh?.ShowOwn("TU CABALLO VA OCUPADO", 2f); return; }
             mine.CallTo(fighter, true);
-            gh?.ShowMessage("LLAMAS A TU CABALLO...", 2f);
+            gh?.ShowOwn("LLAMAS A TU CABALLO...", 2f);
         }
 
         Fighter ClosestEnemy(float range)

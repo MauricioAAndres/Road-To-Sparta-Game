@@ -150,7 +150,7 @@ namespace Gladiator.Arena
             if (Down)
             {
                 if (!player.KnockedOut) player.KnockDown(-player.transform.forward, 1e5f);
-                if (!GameInput.Paused && GameInput.InteractPressed) Respawn();
+                if (SplitMate.FirstPressed()) Respawn(); // (split screen: the first player's E only)
                 // together: when all are down, all come back
                 if (nt != null && nt.IsHost && downIds.Count >= nt.Players.Count - 1)
                 {
@@ -252,6 +252,8 @@ namespace Gladiator.Arena
             f.Controller.enabled = false;
             f.transform.position = at + Vector3.up * f.RideLift;
             f.Controller.enabled = true;
+            // split screen: the second player comes along when the first one is put far (a door, his last rest)
+            if (SplitScreen.Second != null && f != SplitScreen.Second && Instance != null && f == Instance.player) SplitMate.Follow(f, at);
         }
 
         void Gate(Vector3 p)
@@ -298,9 +300,9 @@ namespace Gladiator.Arena
             // fallen in the fort under the ruins after its way in broke: one comes back inside it, by the fallen stones
             Trapped = Chapter1Foes.Instance != null ? Chapter1Foes.Instance.TrappedSpot(player.transform.position) : null;
             string where = Trapped.HasValue ? "A LA ENTRADA DERRUMBADA DEL FUERTE" : "EN TU ULTIMO DESCANSO";
-            string sub = Net != null ? "PULSA E PARA REAPARECER " + where + ", O ESPERA A QUE UN COMPAÑERO TE LEVANTE"
+            string sub = Net != null || SplitScreen.Second != null ? "PULSA E PARA REAPARECER " + where + ", O ESPERA A QUE UN COMPAÑERO TE LEVANTE"
                                      : "PULSA E PARA REAPARECER " + where;
-            hud?.ShowBanner("HAS CAIDO", sub, new Color(1f, 0.4f, 0.3f));
+            hud?.ShowOwnBanner("HAS CAIDO", sub, new Color(1f, 0.4f, 0.3f));
             bannerOff = 0f;
             Net?.Send("C1DN", "1");
             Debug.Log($"[CH1] the player is down ({Downs})");

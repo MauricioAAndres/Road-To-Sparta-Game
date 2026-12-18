@@ -98,7 +98,7 @@ namespace Gladiator.Arena
             if (r.Killed && hud != null && Encounter != EncounterType.Duel && Encounter != EncounterType.Waves && r.Target != Player)
                 hud.ShowMessage("¡" + r.Target.DisplayName.ToUpper() + " CAE!" + (r.Attacker == Player ? "  +15" : ""), 1.6f);
             else if (r.Disarmed && hud != null)
-                hud.ShowMessage(r.Target == Player ? "¡TE HAN DESARMADO!" : "¡" + r.Target.DisplayName.ToUpper() + " PIERDE SU ARMA!", 1.6f);
+                hud.ShowOwn(r.Target == Player ? "¡TE HAN DESARMADO!" : "¡" + r.Target.DisplayName.ToUpper() + " PIERDE SU ARMA!", 1.6f);
         }
 
         void OnDied(Fighter f)
@@ -106,7 +106,7 @@ namespace Gladiator.Arena
             if (MatchOver || Online) return;
             if (f != Player && f.LastAttacker == Player) PlayerKills++;
             // two together on one screen: the match is lost when both have fallen
-            if (SplitScreen.Active && SplitScreen.Coop && (f == Player || f == SplitScreen.Second)) { if (!SplitScreen.OtherStands(f, Player)) End(false); return; }
+            if (SplitScreen.Active && SplitScreen.Coop && !SplitScreen.Campaign && (f == Player || f == SplitScreen.Second)) { if (!SplitScreen.OtherStands(f, Player)) End(false); return; }
             if (Journey.Active || Chapter1.Active || Thebes.Active) { if (f != Player && f.TeamId != Player.TeamId) EnemiesDown++; return; } // the road has no match to win
             if (f != Player && f.TeamId == Player.TeamId) return; // a Spartan of the line fell: not an enemy down
             if (f != Player) EnemiesDown++;

@@ -176,6 +176,7 @@ namespace Gladiator.UI
             if (hd != null) hd.texture = portrait.texture as Texture2D; // a painting (a face photographed in 3D stays in the frame)
             nextMark.enabled = false;
             panel.gameObject.SetActive(true);
+            if (Echo != null && Echo != this) Echo.Say(speaker, text, timer); // split screen: the story on both halves
         }
 
         /// <summary>Takes the "next line" request (true once per press).</summary>
@@ -198,8 +199,13 @@ namespace Gladiator.UI
             }
         }
 
+        /// <summary>Split screen (chapter I): the second player's box says the same lines (only to be read; the first
+        /// box carries the conversation).</summary>
+        [System.NonSerialized] public DialogueBox Echo;
+
         public void Hide()
         {
+            if (Echo != null && Echo != this) Echo.Hide();
             if (panel != null) panel.gameObject.SetActive(false);
             conversation = false;
             // the box's own object goes inactive with it (its LateUpdate stops): the painted portrait goes now

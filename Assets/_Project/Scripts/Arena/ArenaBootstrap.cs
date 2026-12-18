@@ -110,10 +110,11 @@ namespace Gladiator.Arena
             Road = Journey.Active && (!Online || OnlineCoop);
             Open = Chapter1.Active || Thebes.Active;
             bool hoplite = Pass || Road || Open;
-            // two players on one screen (the title's PANTALLA DIVIDIDA): the arena only
-            bool split = SplitScreen.Active && !Online && !hoplite;
+            // two players on one screen (the title's PANTALLA DIVIDIDA): the arena, or chapter I together
+            bool split = SplitScreen.Active && !Online && (SplitScreen.Campaign ? Chapter1.Active && !Thebes.Active : !hoplite);
+            if (SplitScreen.Campaign && !split) SplitScreen.Stop(); // past chapter I (Thebes): one player again
             Fighter.HillStick = Open ? 0.75f : 0f;
-            if (!Online && !split) gm.DayCycle.NotifySceneStarted(DayPhase.Arena);
+            if (!Online && !(split && !Open)) gm.DayCycle.NotifySceneStarted(DayPhase.Arena);
             if (Seed != 0) Random.InitState(Seed);
             PS2Materials.Init(PS2LitShader);
             SetupRenderSettings();
@@ -160,7 +161,7 @@ namespace Gladiator.Arena
             int day = gm.DayCycle.Day;
             if (UseDayCycleEncounter) Encounter = gm.DayCycle.NextEncounter;
             if (hoplite) Encounter = EncounterType.Waves;
-            if (split) { Encounter = SplitScreen.Encounter; if (SplitScreen.Coop) WaveScale = 1.6f; } // two against the waves: more of them
+            if (split && !Open) { Encounter = SplitScreen.Encounter; if (SplitScreen.Coop) WaveScale = 1.6f; } // two against the waves: more of them
             bool ffa = Encounter == EncounterType.FreeForAll;
 
             if (Online)
