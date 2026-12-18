@@ -285,6 +285,22 @@ namespace Gladiator.Arena
                     prev = GameInput.Enter(GameInput.Seat.KeyboardMouse); bool kbSays = GameInput.UsingGamepad; GameInput.Leave(prev);
                     Check(padSays && !kbSays, "coop: hints by seat (player 2 the pad's buttons, player 1 the keys)");
                 }
+                {
+                    // a long line at the foot (the crowd's): inside each half, wrapped, not cut at the middle
+                    var hs = FindObjectsByType<GameHUD>(FindObjectsSortMode.None);
+                    const string longMsg = "¡EL PUBLICO RUGE!  LA MULTITUD CORE TU NOMBRE MIENTRAS CAE EL ULTIMO RIVAL SOBRE LA ARENA";
+                    foreach (var h in hs) h.ShowMessage(longMsg, 4f);
+                    yield return null;
+                    foreach (var h in hs)
+                    {
+                        var t = h.MessageText; if (t == null) continue;
+                        var cs = new Vector3[4]; t.rectTransform.GetWorldCorners(cs);
+                        var canvas = t.canvas; var cam = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
+                        Vector2 a = RectTransformUtility.WorldToScreenPoint(cam, cs[0]), b = RectTransformUtility.WorldToScreenPoint(cam, cs[2]);
+                        float w = (b.x - a.x) / Screen.width;
+                        Check(w < 0.5f && t.horizontalOverflow == HorizontalWrapMode.Wrap, $"{mode}: the line at the foot fits its half ({w:0.00} of the screen, wraps)");
+                    }
+                }
                 yield return Wait(1.5f);
                 yield return Shot(mode);
             }

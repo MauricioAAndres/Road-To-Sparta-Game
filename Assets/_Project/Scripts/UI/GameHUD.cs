@@ -235,12 +235,37 @@ namespace Gladiator.UI
             rt.anchoredPosition = new Vector2(-10f, -8f);
             rt.sizeDelta = new Vector2(440f, 18f);
             statusText.alignment = TextAnchor.UpperRight;
+            // the lines at the foot (the crowd, the prompts) and the banner: as wide as the half, wrapping onto a
+            // second line instead of running off the edge
+            Fit(msgText, 14, 26f, 44f);
+            Fit(promptText, 13, 74f, 36f);
+            if (bannerTitle != null) { Fit(bannerTitle, 26, 0f, 40f, true); bannerTitle.rectTransform.anchoredPosition = new Vector2(0f, 10f); }
+            if (bannerSub != null) { Fit(bannerSub, 12, 0f, 30f, true); bannerSub.rectTransform.anchoredPosition = new Vector2(0f, -26f); }
+        }
+
+        /// <summary>A text across its parent's width (less a margin), wrapping: <paramref name="y"/> up from the foot, or
+        /// round the middle when <paramref name="middle"/>.</summary>
+        static void Fit(Text t, int size, float y, float height, bool middle = false)
+        {
+            if (t == null) return;
+            var rt = t.rectTransform;
+            float ay = middle ? 0.5f : 0f;
+            rt.anchorMin = new Vector2(0f, ay); rt.anchorMax = new Vector2(1f, ay);
+            rt.pivot = new Vector2(0.5f, middle ? 0.5f : 0f);
+            rt.sizeDelta = new Vector2(-24f, height);
+            rt.anchoredPosition = new Vector2(0f, y);
+            t.fontSize = Mathf.Min(t.fontSize, size);
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            t.verticalOverflow = VerticalWrapMode.Overflow;
         }
 
         /// <summary>The talking box with the portrait (the lines "NAME: text" of the characters go there).</summary>
         public DialogueBox Dialogue { get; private set; }
         /// <summary>The compass at the top (off unless a mode turns it on).</summary>
         public CompassBar Compass { get; private set; }
+
+        /// <summary>The line at the foot (tests: does it fit its half?).</summary>
+        public Text MessageText => msgText;
 
         public void ShowMessage(string s, float duration = 1.5f)
         {

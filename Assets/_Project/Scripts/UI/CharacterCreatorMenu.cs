@@ -102,8 +102,17 @@ namespace Gladiator.UI
             }
 
             m.infoText = PS2UI.Text(bg, "", 10, TextAnchor.UpperLeft, new Vector2(0, 0), new Vector2(12, 30), new Vector2(270, 14), PS2UI.Parchment);
-            m.hintText = PS2UI.Text(parent, "W/S elegir   A/D ajustar   TAB pestaña   R aleatorio   V animacion   Z/C girar   ENTER terminar  (en NOMBRE: ENTER para escribir)",
-                10, TextAnchor.LowerCenter, new Vector2(0.5f, 0), new Vector2(0, 6), new Vector2(620, 14), PS2UI.Parchment);
+            m.hintText = PS2UI.Text(parent, "W/S elegir   A/D ajustar   TAB pestaña   R aleatorio   V animacion\nZ/C girar   ENTER terminar  (en NOMBRE: ENTER para escribir)",
+                10, TextAnchor.MiddleRight, new Vector2(1, 0), new Vector2(-12, 8), new Vector2(440, 30), PS2UI.Parchment);
+            {
+                // the controls at the foot, right of the panel (thirteen rows reach down to the foot on the left), on
+                // a dark strip so they read over the sand
+                var hr = m.hintText.rectTransform; hr.pivot = new Vector2(1f, 0f);
+                var strip = PS2UI.Rect(parent, "HintStrip", new Color(0.05f, 0.035f, 0.025f, 0.7f));
+                strip.anchorMin = strip.anchorMax = strip.pivot = new Vector2(1f, 0f);
+                strip.anchoredPosition = new Vector2(-4f, 4f); strip.sizeDelta = new Vector2(Mathf.Min(m.hintText.preferredWidth, 440f) + 20f, 38f);
+                strip.SetSiblingIndex(m.hintText.transform.GetSiblingIndex());
+            }
 
             m.confirmPanel = PS2UI.Rect(parent, "Confirm", new Color(0.05f, 0.035f, 0.025f, 0.92f));
             PS2UI.Anchored(m.confirmPanel, new Vector2(0.5f, 0.5f), new Vector2(0, 0), new Vector2(380, 92));
