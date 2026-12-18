@@ -21,6 +21,10 @@ namespace Gladiator.Character
         public float ShoulderBack = 0.65f;
         /// <summary>Shoulders: 0 = dropped low, 1 = shrugged high (0.5 = as the animations). Default a little low.</summary>
         public float ShoulderHeight = 0.3f;
+        /// <summary>A woman's bust: 0 = low, 1 = high (0.5 = the default). Never drawn by Random: every NPC keeps it.</summary>
+        public float BustHeight = 0.5f;
+        /// <summary>A woman's bust: 0 = narrow (close together), 1 = wide (0.5 = the default). Not drawn by Random either.</summary>
+        public float BustWidth = 0.5f;
         public float Height = 0.5f;
         public float Muscle = 0.5f;
         public float Fat = 0.25f;
@@ -146,6 +150,26 @@ namespace Gladiator.Character
         public CharacterAppearance Clone() => (CharacterAppearance)MemberwiseClone();
 
         public bool IsWoman => Femininity > 0.5f;
+
+        /// <summary>The hair a woman may have (MELENA, COLETA, TRENZAS, MOÑO, TRENZA LARGA), in the creator's order.</summary>
+        public static readonly int[] WomanHair = { 5, 3, 6, 7, 8 };
+
+        /// <summary>A woman never has a beard, and only a woman's hair (anything else becomes the nearest one:
+        /// curls a mane, shaven, short or a crest a ponytail). Applied whenever a body is built, to everyone.</summary>
+        public void ApplyWomanRules()
+        {
+            if (!IsWoman) return;
+            Beard = 0;
+            if (Array.IndexOf(WomanHair, HairStyle) < 0) HairStyle = HairStyle == 2 ? 5 : 3;
+        }
+
+        /// <summary>The next hair in the list this person may have (a woman's only, for a woman).</summary>
+        public int StepHair(int dir)
+        {
+            if (!IsWoman) { int n = HairStyles.Length; return ((HairStyle + dir) % n + n) % n; }
+            int i = Mathf.Max(0, Array.IndexOf(WomanHair, HairStyle)), m = WomanHair.Length;
+            return WomanHair[((i + dir) % m + m) % m];
+        }
         /// <summary>The creator's HOMBRE / MUJER: the whole build at once, and what goes with it (no beard, a woman's
         /// hair and name), keeping everything else. The COMPLEXION slider still fine-tunes it.</summary>
         public void SetWoman(bool woman)
@@ -156,7 +180,7 @@ namespace Gladiator.Character
             {
                 Femininity = 1f;
                 Beard = 0;
-                if (HairStyle == 0 || HairStyle == 1 || HairStyle == 4) HairStyle = 3;   // a ponytail instead of shaven, short or a crest
+                ApplyWomanRules();   // no beard, a woman's hair (a ponytail instead of shaven, short or a crest)
                 if (string.IsNullOrEmpty(Name) || (ni >= 0 && (ni < 8 || ni > 12))) Name = "Achillia";
             }
             else
@@ -185,7 +209,7 @@ namespace Gladiator.Character
             a.Jaw = Mid(1f);
             a.Nose = Mid(1f);
             a.Neck = Mid(0.8f);
-            a.HairStyle = fem ? new[] { 1, 2, 3, 5, 6, 7, 8 }[rng.Next(7)] : rng.Next(6);   // (the men's draw stays among the first six)
+            a.HairStyle = fem ? WomanHair[rng.Next(WomanHair.Length)] : rng.Next(6);   // (the men's draw stays among the first six)
             a.Beard = fem ? 0 : rng.Next(Beards.Length);
             a.HairColor = rng.Next(HairColors.Length - 1);
             a.SkinTone = rng.Next(SkinTones.Length);

@@ -56,6 +56,10 @@ namespace Gladiator.Character
             public float SideDrop;
             /// <summary>How far the back of the ring drops (cloth lying on the upper back behind the neck): most at the back.</summary>
             public float BackDip;
+            /// <summary>Two rounds in front, one each side of the middle (a bust): how far they stand out past the ellipse.</summary>
+            public float Lobes;
+            /// <summary>Where across the front each round is fullest (|cos| of the angle: 0 = the middle, 1 = the side).</summary>
+            public float LobeX;
             /// <summary>One side of the ring (AltSide: +1 = +U, -1 = -U) moves to another ellipse (AltC/AltRU/AltRV*),
             /// fully past the side's middle, none on the other side: a cloth cut on a diagonal (an exomis).</summary>
             public float AltK, AltSide;
@@ -64,7 +68,7 @@ namespace Gladiator.Character
             public BW W;
             public Ring(Vector3 c, Vector3 u, Vector3 v, float ru, float rvPos, float rvNeg, BW w)
             {
-                C = c; U = u; V = v; RU = ru; RVPos = rvPos; RVNeg = rvNeg; W = w; Dip = 0f; SideDrop = 0f; BackDip = 0f;
+                C = c; U = u; V = v; RU = ru; RVPos = rvPos; RVNeg = rvNeg; W = w; Dip = 0f; SideDrop = 0f; BackDip = 0f; Lobes = 0f; LobeX = 0.48f;
                 AltK = 0f; AltSide = 1f; AltC = c; AltRU = ru; AltRVPos = rvPos; AltRVNeg = rvNeg;
             }
 
@@ -79,7 +83,7 @@ namespace Gladiator.Character
             public Ring Inflated(float mul, float add)
             {
                 var r = this;
-                r.RU = RU * mul + add; r.RVPos = RVPos * mul + add; r.RVNeg = RVNeg * mul + add;
+                r.RU = RU * mul + add; r.RVPos = RVPos * mul + add; r.RVNeg = RVNeg * mul + add; r.Lobes = Lobes * mul;
                 return r;
             }
 
@@ -87,6 +91,15 @@ namespace Gladiator.Character
             {
                 float c = Mathf.Cos(a), s = Mathf.Sin(a);
                 var p = C + U * (c * RU) + V * (s * (s >= 0f ? RVPos : RVNeg));
+                if (Lobes != 0f && s > 0f)
+                {
+                    // each round fullest a little off the middle, the cleft between them shallower
+                    // a round top (flat for a little, then falling smoothly), not a peak
+                    float d = Mathf.Max(0f, Mathf.Abs(Mathf.Abs(c) - LobeX) - 0.12f) / 0.5f;
+                    float l = d >= 1f ? 0f : 1f - d * d * (3f - 2f * d);
+                    l = Mathf.Sqrt(l);
+                    p += V * (Lobes * s * l) + U * (Lobes * 0.4f * Mathf.Sign(c) * s * l);
+                }
                 if (Dip != 0f && s > 0f) p.y -= Dip * s;
                 if (BackDip != 0f && s < 0f) p.y += BackDip * s;
                 if (SideDrop != 0f) p.y -= SideDrop * c * c;

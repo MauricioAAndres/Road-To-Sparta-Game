@@ -37,6 +37,7 @@ namespace Gladiator.UI
             public Action<float> Set;
             public Func<float, string> Format;
             public int Count;                  // options
+            public Func<int, int> StepF;       // options whose list depends on the look (a woman's hair, no beard)
             public Func<int> GetIndex;
             public Action<int> SetIndex;
             public Func<int, string> Name;
@@ -57,12 +58,12 @@ namespace Gladiator.UI
         Text hintText, infoText, confirmText, titleText;
         RectTransform confirmPanel;
         float holdTime;
-        const int MaxRows = 11;
+        const int MaxRows = 13;
 
         public static CharacterCreatorMenu Create(RectTransform parent, CharacterAppearance look)
         {
             var bg = PS2UI.Rect(parent, "CreatorMenu", PS2UI.PanelBg);
-            PS2UI.Anchored(bg, new Vector2(0, 1), new Vector2(10, -10), new Vector2(292, 411));
+            PS2UI.Anchored(bg, new Vector2(0, 1), new Vector2(10, -10), new Vector2(292, 434));
             var top = PS2UI.Rect(bg, "Top", new Color(0.6f, 0.45f, 0.2f));
             top.anchorMin = new Vector2(0, 1); top.anchorMax = new Vector2(1, 1); top.pivot = new Vector2(0.5f, 1);
             top.sizeDelta = new Vector2(0, 3); top.anchoredPosition = Vector2.zero;
@@ -83,7 +84,7 @@ namespace Gladiator.UI
             for (int i = 0; i < MaxRows; i++)
             {
                 var r = PS2UI.Rect(bg, "Row" + i, new Color(0, 0, 0, 0));
-                PS2UI.Anchored(r, new Vector2(0, 1), new Vector2(8, -64 - i * 27), new Vector2(276, 25));
+                PS2UI.Anchored(r, new Vector2(0, 1), new Vector2(8, -64 - i * 25), new Vector2(276, 23));   // (thirteen rows: a little closer, the panel clears the hints at the foot)
                 var ui = new RowUI { Bg = r.GetComponent<Image>() };
                 ui.Label = PS2UI.Text(r, "", 12, TextAnchor.MiddleLeft, new Vector2(0, 0.5f), new Vector2(8, 0), new Vector2(110, 18), Color.white);
                 var barBg = PS2UI.Rect(r, "BarBg", new Color(0.02f, 0.015f, 0.01f, 0.95f));
@@ -121,6 +122,8 @@ namespace Gladiator.UI
         RowDef Option(string label, int count, Func<int> get, Action<int> set, Func<int, string> name, Func<int, Color?> swatch = null) =>
             new RowDef { Label = label, Count = count, GetIndex = get, SetIndex = set, Name = name, Swatch = swatch };
 
+        static RowDef WithStep(RowDef d, Func<int, int> step) { d.StepF = step; return d; }
+
         void DefineRows()
         {
             tabs[0] = new List<RowDef>
@@ -140,6 +143,10 @@ namespace Gladiator.UI
                     v => v < 0.25f ? "ADELANTE" : v > 0.8f ? "MUY ATRAS" : v < 0.45f ? "NORMAL" : "ATRAS " + Mathf.RoundToInt(v * 100f) + "%"),
                 Slider("ALTURA HOMBROS", () => Look.ShoulderHeight, v => Look.ShoulderHeight = v,
                     v => v < 0.15f ? "MUY BAJOS" : v < 0.42f ? "BAJOS" : v < 0.58f ? "NORMAL" : v < 0.85f ? "ALTOS" : "MUY ALTOS"),
+                Slider("ALTURA BUSTO", () => Look.BustHeight, v => Look.BustHeight = v,
+                    v => !Look.IsWoman ? "-" : v < 0.15f ? "MUY BAJO" : v < 0.42f ? "BAJO" : v < 0.58f ? "NORMAL" : v < 0.85f ? "ALTO" : "MUY ALTO"),
+                Slider("ANCHO BUSTO", () => Look.BustWidth, v => Look.BustWidth = v,
+                    v => !Look.IsWoman ? "-" : v < 0.15f ? "MUY JUNTO" : v < 0.42f ? "JUNTO" : v < 0.58f ? "NORMAL" : v < 0.85f ? "ANCHO" : "MUY ANCHO"),
             };
             tabs[1] = new List<RowDef>
             {
@@ -148,8 +155,12 @@ namespace Gladiator.UI
                 Slider("NARIZ", () => Look.Nose, v => Look.Nose = v),
                 Slider("GROSOR CUELLO", () => Look.Neck, v => Look.Neck = v),
                 Slider("LARGO CUELLO", () => Look.NeckLength, v => Look.NeckLength = v),
-                Option("PEINADO", CharacterAppearance.HairStyles.Length, () => Look.HairStyle, i => Look.HairStyle = i, i => CharacterAppearance.HairStyles[i]),
-                Option("BARBA", CharacterAppearance.Beards.Length, () => Look.Beard, i => Look.Beard = i, i => CharacterAppearance.Beards[i]),
+                WithStep(Option("PEINADO", CharacterAppearance.HairStyles.Length, () => Look.HairStyle, i => Look.HairStyle = i, i => CharacterAppearance.HairStyles[i]),
+                    dir => Look.StepHair(dir)),
+                // a woman has no beard: the row shows a dash and does not move
+                WithStep(Option("BARBA", CharacterAppearance.Beards.Length, () => Look.IsWoman ? 0 : Look.Beard, i => { if (!Look.IsWoman) Look.Beard = i; },
+                    i => Look.IsWoman ? "-" : CharacterAppearance.Beards[i]),
+                    dir => Look.IsWoman ? 0 : ((Look.Beard + dir) % CharacterAppearance.Beards.Length + CharacterAppearance.Beards.Length) % CharacterAppearance.Beards.Length),
                 Option("COLOR PELO", CharacterAppearance.HairColors.Length, () => Look.HairColor, i => Look.HairColor = i,
                     i => CharacterAppearance.HairColorNames[i], i => CharacterAppearance.HairColors[i]),
             };
@@ -195,6 +206,7 @@ namespace Gladiator.UI
         {
             var d = tabs[Tab][Row];
             if (d.IsSlider) d.Set(Mathf.Clamp01(Mathf.Round((d.Get() + dir * 0.05f) * 20f) / 20f));
+            else if (d.StepF != null) d.SetIndex(d.StepF(dir));
             else d.SetIndex(((d.GetIndex() + dir) % d.Count + d.Count) % d.Count);
             Changed?.Invoke();
             Refresh();

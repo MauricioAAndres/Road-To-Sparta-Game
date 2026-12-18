@@ -65,6 +65,8 @@ namespace Gladiator.Character
         public static bool ClothSkirt = true;
         /// <summary>The back of the neck and the trapezius under it slimmer (it read as a turtle's neck from the side).</summary>
         public static bool SlimNape = true;
+        /// <summary>The bust in seven rings on a round profile (false: the old three, which came to a point in front).</summary>
+        public static bool RoundBust = true;
         /// <summary>Under a tunic's skirt the short bracae are smooth, tight briefs (they hung out under the skirt).</summary>
         public static bool Briefs = true;
         /// <summary>The skin under a tunic and its sleeves is made of its cloth (it showed through in slivers at the shoulders).</summary>
@@ -94,7 +96,10 @@ namespace Gladiator.Character
         public static HumanoidRig Build(Transform parent, CharacterAppearance a, Color sky, Color ground, ArmorSet armor = null, bool heroDetail = false)
         {
             hero = heroDetail;
-            TorsoSeg = heroDetail ? 20 : 12; LimbSeg = heroDetail ? 12 : 8; HeadSeg = heroDetail ? 20 : 12;
+            a?.ApplyWomanRules();   // every woman, NPCs included: no beard, a woman's hair
+            TorsoSeg = heroDetail ? 20 : 12;
+            if (a != null && a.Femininity > 0.5f) TorsoSeg = heroDetail ? 36 : 20;   // a bust needs more sides to be round
+            LimbSeg = heroDetail ? 12 : 8; HeadSeg = heroDetail ? 20 : 12;
             try { return BuildNow(parent, a, sky, ground, armor); }
             finally { hero = false; TorsoSeg = 12; LimbSeg = 8; HeadSeg = 12; }
         }
@@ -300,11 +305,56 @@ namespace Gladiator.Character
                 T(M.LegTopY, M.HipHalf, hipFront, hipBack, SK.Hips, -0.01f * S);
                 T(Ty(0.18f), M.WaistHalf * 1.05f + fat * 0.03f * S, M.BellyFront, S * 0.085f, new BW(SK.Hips, SK.Spine1, 0.5f));
                 T(Ty(0.33f), M.WaistHalf, S * 0.09f + fat * 0.08f * S, S * 0.08f, new BW(SK.Spine1, SK.Spine2, 0.5f));
-                T(Ty(0.52f), Mathf.Lerp(M.WaistHalf, M.ChestHalf, 0.7f), S * (0.1f + mus * 0.02f + fat * 0.03f) + fem * 0.02f * S, backDepth, new BW(SK.Spine2, SK.Chest, 0.5f));
+                bool domes = RoundBust && Mathf.InverseLerp(0.35f, 1f, fem) > 0.01f;   // the bust's own rings reach lower than this one
+                if (!domes) T(Ty(0.52f), Mathf.Lerp(M.WaistHalf, M.ChestHalf, 0.7f), S * (0.1f + mus * 0.02f + fat * 0.03f) + fem * 0.02f * S, backDepth, new BW(SK.Spine2, SK.Chest, 0.5f));
                 // Bust: grows with a feminine build (complexion slider), from nothing at 35% to full at 100%.
                 // It is part of the torso rings, so tunics, shirts and armour (built over the same rings) follow it.
                 float bust = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.35f, 1f, fem));
-                if (bust > 0.01f)
+                if (bust > 0.01f && RoundBust)
+                {
+                    // Two round domes (Lobes, see Ring.Point) over a gentle middle, in twenty close steps: under the
+                    // fullest line a half circle (a round underside with its crease), above it a long soft slope up to
+                    // the collarbones. (Three rings came to a point in front; a few more still showed their steps.)
+                    float P = bust * 0.036f * S;   // (small and high: a soft rise on the chest, as the user drew it)
+                    // ALTURA BUSTO moves its fullest line up or down (a few cm each way); the slope above always ends at
+                    // the collarbones. Underneath it eases out of the body (no slope where it starts, none at its fullest).
+                    float tMid = 0.612f + (Mathf.Clamp01(A.BustHeight) - 0.5f) * 0.12f;
+                    // Under the fullest line the front runs down in one long, nearly straight slope to the waist (the
+                    // user's drawing): no step back under the bust, no hollow above the belly. The two rounds (Lobes) stay
+                    // up near the fullest line.
+                    const float tWaist = 0.33f, tTop = 0.842f;
+                    float waistF = S * 0.09f + fat * 0.08f * S, waistB = S * 0.08f;
+                    const int steps = 26;
+                    for (int i = 0; i < steps; i++)
+                    {
+                        float t = Mathf.Lerp(tWaist + 0.015f, 0.83f, i / (steps - 1f));
+                        float front, lobe;
+                        if (t < tMid)
+                        {
+                            float v = Mathf.InverseLerp(tWaist, tMid, t);
+                            float ramp = 1f - Mathf.Pow(1f - v, 1.8f);   // round near the top, straight lower down
+                            front = Mathf.Lerp(waistF, M.ChestFront + P * 0.6f, ramp);
+                            float d = Mathf.InverseLerp(tMid - 0.15f, tMid, t);
+                            lobe = d * d * (3f - 2f * d);
+                        }
+                        else
+                        {
+                            float u = (t - tMid) / (tTop - tMid);
+                            lobe = Mathf.Pow(Mathf.Max(0f, 1f - u * u), 1.6f);
+                            front = M.ChestFront + P * 0.6f * lobe;
+                        }
+                        float w = Mathf.InverseLerp(tWaist, 0.66f, t);
+                        // ANCHO BUSTO: the rounds closer together or further apart, the chest a little narrower or wider with them
+                        float bw = Mathf.Clamp01(A.BustWidth);
+                        float halfW = Mathf.Lerp(M.WaistHalf, M.ChestHalf, w * w * (3f - 2f * w)) * (1f + (bw - 0.5f) * 0.14f * lobe * bust);
+                        float back = Mathf.Lerp(waistB, backDepth, Mathf.InverseLerp(tWaist, 0.5f, t)) * Mathf.Lerp(1f, 1.05f, Mathf.InverseLerp(0.5f, 0.82f, t));
+                        T(Ty(t), halfW, front, back,
+                            t < 0.42f ? new BW(SK.Spine1, SK.Spine2, 0.8f) : t < 0.52f ? new BW(SK.Spine2, SK.Chest, 0.5f) : t < 0.575f ? new BW(SK.Spine2, SK.Chest, 0.7f) : (BW)SK.Chest);
+                        // (more of it in the two rounds than in the middle: from the front they read as a bust)
+                        var tl = torso[torso.Count - 1]; tl.r.Lobes = P * lobe * 0.6f; tl.r.LobeX = Mathf.Lerp(0.28f, 0.7f, bw); torso[torso.Count - 1] = tl;
+                    }
+                }
+                else if (bust > 0.01f)
                 {
                     T(Ty(0.59f), Mathf.Lerp(M.WaistHalf, M.ChestHalf, 0.85f), M.ChestFront * 0.95f + bust * 0.04f * S, backDepth, new BW(SK.Spine2, SK.Chest, 0.7f));
                     T(Ty(0.665f), M.ChestHalf, M.ChestFront + fem * 0.015f * S + bust * 0.075f * S, backDepth * 1.03f, SK.Chest);
@@ -806,6 +856,8 @@ namespace Gladiator.Character
                     r.C = Vector3.Lerp(a.r.C, b.r.C, k);
                     r.RU = Mathf.Lerp(a.r.RU, b.r.RU, k);
                     r.RVPos = Mathf.Lerp(a.r.RVPos, b.r.RVPos, k);
+                    r.Lobes = Mathf.Lerp(a.r.Lobes, b.r.Lobes, k);
+                    r.LobeX = Mathf.Lerp(a.r.LobeX, b.r.LobeX, k);
                     r.RVNeg = Mathf.Lerp(a.r.RVNeg, b.r.RVNeg, k);
                     r.W = k < 0.5f ? a.r.W : b.r.W;
                     return r;
@@ -1511,7 +1563,7 @@ namespace Gladiator.Character
                         {
                             // in close steps, so it follows the bust's round (in three it cut straight across under it
                             // and the skin came through in the middle); the skin under it is its cloth too
-                            float b0 = Ty(0.57f), b1 = Ty(0.8f);
+                            float b0 = Ty(RoundBust ? 0.47f + (Mathf.Clamp01(A.BustHeight) - 0.5f) * 0.12f : 0.57f), b1 = Ty(RoundBust ? 0.82f : 0.8f);
                             B.Loft(TorsoBand(b0, b1, 8, 1.05f, add), TorsoSeg, Cloth, false, false);
                             if (SkinAsCloth) CoverTrunk(Cloth, p => Mathf.Min(p.y - b0, b1 - p.y) - 0.006f * S);
                         }
@@ -1616,6 +1668,8 @@ namespace Gladiator.Character
                 r.Dip = Mathf.Lerp(a.Dip, b.Dip, k);
                 r.SideDrop = Mathf.Lerp(a.SideDrop, b.SideDrop, k);
                 r.BackDip = Mathf.Lerp(a.BackDip, b.BackDip, k);
+                r.Lobes = Mathf.Lerp(a.Lobes, b.Lobes, k);
+                r.LobeX = Mathf.Lerp(a.LobeX, b.LobeX, k);
                 r.AltK = Mathf.Lerp(a.AltK, b.AltK, k);
                 r.AltC = Vector3.Lerp(a.AltC, b.AltC, k);
                 r.AltRU = Mathf.Lerp(a.AltRU, b.AltRU, k);

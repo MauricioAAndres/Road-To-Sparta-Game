@@ -160,8 +160,8 @@ namespace Gladiator.UI
                 case 2: a.Pants = W(a.Pants + dir, Character.CharacterAppearance.PantsChoices); break;
                 case 3: a.PantsColor = W(a.PantsColor + dir, Character.CharacterAppearance.ClothColors.Length); break;
                 case 4: a.Shoes = W(a.Shoes + dir, Character.CharacterAppearance.ShoesNames.Length); break;
-                case 5: a.HairStyle = W(a.HairStyle + dir, Character.CharacterAppearance.HairStyles.Length); break;
-                case 6: a.Beard = W(a.Beard + dir, Character.CharacterAppearance.Beards.Length); break;
+                case 5: a.HairStyle = a.StepHair(dir); break;
+                case 6: if (!a.IsWoman) a.Beard = W(a.Beard + dir, Character.CharacterAppearance.Beards.Length); break;   // a woman has no beard
                 case 7: a.HairColor = W(a.HairColor + dir, Character.CharacterAppearance.HairColors.Length); break;
                 default: a.ShieldColor = W(a.ShieldColor + dir, Character.CharacterAppearance.ShieldColorNames.Length); break;
             }

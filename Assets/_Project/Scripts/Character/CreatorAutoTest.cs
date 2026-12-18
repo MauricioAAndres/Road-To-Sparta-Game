@@ -397,7 +397,40 @@ namespace Gladiator.Character
                         yield return Wait(1.0f);
                         yield return Shot("c21_pelo_" + hs + "_" + (int)yaw);
                     }
+                // ALTURA BUSTO: low and high, from the side and the front (short tunic)
+                look.Shirt = 1; look.HairStyle = 3;
+                foreach (float bh in new[] { 0f, 1f })
+                    foreach (float yaw in new[] { 90f, 20f })
+                    {
+                        look.BustHeight = bh; boot.Rebuild(); boot.Yaw = yaw;
+                        yield return Wait(1.0f);
+                        yield return Shot("c22_busto_" + (int)(bh * 100) + "_" + (int)yaw);
+                    }
+                look.BustHeight = 0.5f;
+                // ANCHO BUSTO: narrow and wide, from the front
+                foreach (float bw in new[] { 0f, 1f })
+                {
+                    look.BustWidth = bw; boot.Rebuild(); boot.Yaw = 20f;
+                    yield return Wait(1.0f);
+                    yield return Shot("c22_ancho_" + (int)(bw * 100));
+                }
+                look.BustWidth = 0.5f; look.Shirt = 6; boot.Rebuild();
                 Log($"CHITON tris={boot.Rig.Triangles}");
+                {
+                    // a woman: only a woman's hair, no beard (the creator's rows and any look built)
+                    var seen = new System.Collections.Generic.List<int>();
+                    look.HairStyle = 5;
+                    for (int s = 0; s < 6; s++) { seen.Add(look.HairStyle); look.HairStyle = look.StepHair(1); }
+                    look.Beard = 3; look.HairStyle = 0; boot.Rebuild();
+                    Log($"WOMAN RULES hair cycle={string.Join(",", seen)} after build: beard={look.Beard} hair={look.HairStyle}");
+                    int bad = 0;
+                    for (int k = 0; k < 200; k++)
+                    {
+                        var r = CharacterAppearance.Random(new System.Random(900 + k));
+                        if (r.IsWoman && (r.Beard != 0 || System.Array.IndexOf(CharacterAppearance.WomanHair, r.HairStyle) < 0)) bad++;
+                    }
+                    Log($"WOMAN RULES random NPC women breaking the rules: {bad}");
+                }
                 for (int i = 0; i < CreatorBootstrap.PreviewNames.Length; i++)
                 {
                     string n = CreatorBootstrap.PreviewNames[i].ToLowerInvariant();
