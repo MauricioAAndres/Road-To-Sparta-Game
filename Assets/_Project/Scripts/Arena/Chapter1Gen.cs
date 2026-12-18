@@ -80,6 +80,8 @@ namespace Gladiator.Arena
             // the messenger's camp before the gates of Boeotia (between the wall and the village), and the Persians' big camp (their naphtha)
             P("msgcamp", "", 628, 575, 5, float.NaN, false),
             P("pcampbig", "", 712, 428, 9, float.NaN, false),
+            // the Persians' great camp: a stockade between the watchtowers and the wall, their naphtha in it
+            P("pfort", "EL GRAN CAMPAMENTO PERSA", FortX, FortY, 13, float.NaN),
             P("mesa2", "", 505, 352, 6, 74, false),
             // the hunters' camp by the mountain road, under the pass; and the altar of Hermes where the old cave path began
             P("hunters", "CAMPAMENTO DE CAZADORES", HuntersX, HuntersY, 5, float.NaN),
@@ -87,6 +89,9 @@ namespace Gladiator.Arena
             // the old silver mine at the foot of the western hills, by the wall: its galleries pass under it (a secret way over)
             P("mine", "LA MINA ABANDONADA", MineX, MineY, 4, float.NaN, false),
         };
+
+        /// <summary>The Persians' great camp (pixels): between the watchtower, the cliff tower and the wall, by the river's grate.</summary>
+        public const float FortX = 950f, FortY = 552f;
 
         /// <summary>The frontier wall of Boeotia (pixels): from the mountains in the west, through the gates, down to
         /// the sea. The gates' own towers close the gap between 584 and 592.</summary>
@@ -140,6 +145,9 @@ namespace Gladiator.Arena
             new Road { Id = "refway", Blend = 6f, Pts = new float[] { 492,486, 510,492, 530,498, 545,505, 560,514, 575,520 } },
             new Road { Id = "refway2", Blend = 6f, Pts = new float[] { 492,486, 506,510, 522,532, 543,552, 560,565, 577,577, 587,582 } },
             new Road { Id = "towerway", Blend = 7f, Pts = new float[] { 812,470, 840,474, 868,480, 897,491, 925,472, 950,446, 972,428, 986,419 } },
+            // from the watchtower down to the great camp's gate, and from its back gate to the river's grate
+            new Road { Id = "fortway", Blend = 6f, Pts = new float[] { 897,491, 908,505, 920,519, 930,531, 936,538 } },
+            new Road { Id = "fortback", Blend = 5f, Pts = new float[] { 932,567, 920,580, 908,594, 898,606 } },
         };
 
         // the land's heights (x, y, metres)

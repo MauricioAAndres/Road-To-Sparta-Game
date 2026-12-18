@@ -22,6 +22,8 @@ namespace Gladiator.Arena
         public readonly List<Fighter> Folk = new List<Fighter>();
         readonly Dictionary<Fighter, string> said = new Dictionary<Fighter, string>();
         readonly Dictionary<Fighter, string> kinds = new Dictionary<Fighter, string>();
+        /// <summary>What kind of person ("spartan", "refugee", "fisher"...) one of the map's people is.</summary>
+        public string KindOf(Fighter f) => f != null && kinds.TryGetValue(f, out var k) ? k : "-";
         /// <summary>Lysias, the hunter the wolves dragged into their cave (lying there, for the quest).</summary>
         public Fighter Body { get; private set; }
         public int Slept { get; private set; }
@@ -489,6 +491,8 @@ namespace Gladiator.Arena
                     break;
                 case "refugee":
                 case "villager":
+                    // Lykos dead: whoever of them one tells first (Nicias too, whom the quest sends one back to) thanks him
+                    if (Q != null && Q.Stage("bandits") == 2 && kind == "refugee") { say = new[] { "¿LYKOS HA MUERTO? ¡LOS DIOSES TE BENDIGAN, ESPARTANO!", "PODREMOS VOLVER A NUESTRAS CASAS. CONTAREMOS A NUESTROS HIJOS LO QUE HICISTE." }; Q.Set("refugees_told"); break; }
                     if (IsNicias(man) && NiciasTopic() != null) return NiciasAnswer(man);
                     if (man.DisplayName == "Cleon" && Q != null && Q.Has("village_rebuilt") && !Q.Has("wall_crossed"))
                     {
@@ -600,7 +604,7 @@ namespace Gladiator.Arena
                 return new[] { "ME HAN CONTADO COMO PELEASTE. UN ESPARTANO QUE AYUDA A UNOS MERCENARIOS... LOS DIOSES SE RIEN.",
                                "TOMA: CAPAS GRISES Y TUNICAS REMENDADAS, PARA TI Y PARA ESOS CUATRO QUE TE ESPERAN. CON ESO, EN TEBAS NADIE OS MIRARA DOS VECES.",
                                had ? "Y SI VAS A POR LA NAFTA DE LOS PERSAS, TRAEMELA ANTES DE USARLA: TE ENSEÑARE COMO, SIN QUE TE ABRASES."
-                                   : "Y OTRA COSA: ¿QUIERES PASAR LA MURALLA? LOS PERSAS GUARDAN NAFTA EN SU GRAN CAMPAMENTO DE LAS COLINAS DEL ESTE. TRAEMELA Y TE ENSEÑO A USARLA: CON ELLA SE DERRITE LA REJA DEL RIO, BAJO LA MURALLA." };
+                                   : "Y OTRA COSA: ¿QUIERES PASAR LA MURALLA? LOS PERSAS GUARDAN NAFTA EN SU GRAN CAMPAMENTO, UNA EMPALIZADA ENTRE LA TORRE VIGIA Y LA MURALLA. LA MANDA ARSAMES, UN CAPITAN DE LOS INMORTALES. TRAEMELA Y TE ENSEÑO A USARLA: CON ELLA SE DERRITE LA REJA DEL RIO, BAJO LA MURALLA." };
             }
         }
 

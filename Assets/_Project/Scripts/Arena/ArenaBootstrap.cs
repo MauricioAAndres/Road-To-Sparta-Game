@@ -954,6 +954,30 @@ namespace Gladiator.Arena
             return chief;
         }
 
+        /// <summary>The captain of the Persians' great camp: an Immortal's purple, iron on his shoulders and arms, the
+        /// akinakes and a wicker shield; a champion's strength.</summary>
+        public Fighter SpawnPersianCommander(Vector3 pos)
+        {
+            pos.y = 0.05f;
+            var look = Prologue.PersianLook("Arsames", 7911);
+            look.ClothOverride = new Color(0.32f, 0.08f, 0.45f);
+            look.Muscle = 0.9f; look.Height = 0.85f; look.Shoulders = 0.8f; look.Fat = 0.15f; look.Femininity = 0f; look.Beard = 3;
+            var armor = Gladiator.Character.ArmorSet.FromIds(new[] { "pectoral_cuero", "hombreras_hierro", "manica_hierro", "grebas", "botas_cuero" });
+            var f = CharacterFactory.Create("Arsames, capitan de los Inmortales", look, pos, Quaternion.LookRotation(Vector3.left), 1, armor);
+            BotLooks[f] = look;
+            f.Equip(WeaponFactory.Create(WeaponLibrary.Akinakes));
+            Sidearm.Give(f, WeaponLibrary.PersianDagger);
+            var wicker = ShieldLibrary.ById("parma");
+            if (wicker != null) Shield.Attach(f, wicker, new Color(0.55f, 0.42f, 0.12f), 1.3f);
+            StatEffects.ApplyToChampion(f, day0);
+            f.Health.SetMax(f.Health.Max * 1.5f, true);
+            var ai = f.gameObject.AddComponent<EnemyAI>();
+            ai.BlockChance = 0.6f; ai.DodgeChance = 0.3f; ai.DuckChance = 0.2f;
+            ai.Aggression = 1.2f; ai.HeavyChance = 0.5f; ai.KickChance = 0.15f;
+            Enemies.Add(f);
+            return f;
+        }
+
         /// <summary>The temple robber of the catacombs: a bandit chief's strength, the stolen trident of Poseidon in his hands.</summary>
         public Fighter SpawnTridentChief(Vector3 pos)
         {

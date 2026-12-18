@@ -119,6 +119,7 @@ namespace Gladiator.Arena
                     case var bc when bc.StartsWith("bcamp"): BanditCamp(); break;
                     case var mc when mc.StartsWith("mcamp"): MercCamp(); break;
                     case "msgcamp": MsgCamp(); break;
+                    case "pfort": turn = FortTurn; PersianFort(); break;
                     case "hunters": Hunters(); break;
                     case "altar": Altar(); break;
                     case "mine": turn = 180f; MineMouth(); break; // (its mouth to the north, where one comes from)
@@ -946,13 +947,11 @@ namespace Gladiator.Arena
               float cx = Mathf.Sin(a) * 4.6f, cz = Mathf.Cos(a) * 4.6f; Chest(cx, G(cx, cz), cz, a0 + 60f + 180f); }
             if (id == "pcampbig")
             {
-                // the big camp: more tents, a second fire, a captain's tent, and by it their jars of naphtha (to set walls on fire)
+                // the bigger camp in the hills: more tents, a second fire, a captain's tent and his jars (the naphtha is in the great camp now)
                 Fire(10f, -6f, 0.8f);
                 for (int k = 0; k < 3; k++) { float a = (a0 + 60f + k * 120f) * Mathf.Deg2Rad; Tent(Mathf.Sin(a) * 15f, Mathf.Cos(a) * 15f, a * Mathf.Rad2Deg + 180f, R(3.2f, 3.8f), tint, true); }
                 Tent(-12f, 10f, 140f, 5f, J(new Color(1f, 0.85f, 0.7f), 0.04f), true);
                 for (int k = 0; k < 5; k++) Model("greek_amphora", -8.5f + (k % 3) * 0.7f, 6f + (k / 3) * 0.7f, 0.95f, R(0f, 360f), new Color(0.35f, 0.3f, 0.28f), G(-8f, 6.3f));
-                Things.Add(new Ch1Thing { Kind = "naphtha", Where = where, Pos = W(-7.8f, G(-7.8f, 6.3f), 6.3f), Stand = W(-7.8f, G(-7.8f, 6.3f), 6.3f) });
-                Mark("naphtha", -7.8f, G(-7.8f, 6.3f), 6.3f);
             }
             if (id == "pcamp3")
             {
@@ -968,6 +967,135 @@ namespace Gladiator.Arena
         }
 
         /// <summary>A small camp of bandits by the mountain road: a fire, two patched tents, their spoils and a chest.</summary>
+        /// <summary>The great camp's way round: its main gate looks to the watchtower (north-west), its back gate to the
+        /// river's grate (south-west), the breach in its stakes to the cliffs (east).</summary>
+        public const float FortTurn = -40f, FortRad = 44f;
+
+        /// <summary>A ring of stakes with several openings (angle, width), solid stake by stake near them.</summary>
+        static void Stockade(float rad, float tall, float[] gaps)
+        {
+            int n = Mathf.RoundToInt(rad * 2f * Mathf.PI / 1.05f);
+            for (int i = 0; i < n; i++)
+            {
+                float a = i * 360f / n, edge = 1e9f; bool open = false;
+                for (int k = 0; k + 1 < gaps.Length; k += 2)
+                {
+                    float off = Mathf.Abs(Mathf.DeltaAngle(a, gaps[k])) * Mathf.Deg2Rad * rad - gaps[k + 1] * 0.5f;
+                    if (off < 0f) open = true; edge = Mathf.Min(edge, off);
+                }
+                if (open) continue;
+                float x = Mathf.Sin(a * Mathf.Deg2Rad) * rad, z = Mathf.Cos(a * Mathf.Deg2Rad) * rad, y = G(x, z), t = tall * R(0.9f, 1.1f);
+                wood.AddBox(W(x, y + t * 0.5f - 0.4f, z), new Vector3(0.95f, t + 0.8f, 0.6f), Q(a, R(-2f, 2f), R(-2f, 2f)), J(Timber, 0.14f));
+                wood.AddBox(W(x, y + t + 0.1f, z), new Vector3(0.5f, 0.6f, 0.5f), Q(a + 45f), J(Timber * 1.1f, 0.1f));
+                if (edge < 3f) PS2Spawn.BoxCollider(cols, W(x, y + 2f, z), new Vector3(1.1f, 5f, 0.8f), Q(a));
+                else if (i % 4 == 0) PS2Spawn.BoxCollider(cols, W(x, y + 2f, z), new Vector3(4.6f, 5f, 0.8f), Q(a));
+            }
+        }
+
+        /// <summary>A watch post of timber: a platform 3.8 m up on four posts under a cloth roof, a stack of crates on
+        /// the inner side to climb it by. Returns where one stands on it.</summary>
+        static Vector3 WatchPost(float x, float z)
+        {
+            float y = G(x, z);
+            const float H = 3.8f, S = 3.2f;
+            foreach (float a in new[] { -1.45f, 1.45f }) foreach (float b in new[] { -1.45f, 1.45f }) Box(wood, x + a, y + 3.1f, z + b, 0.3f, 6.2f, 0.3f, J(Timber));
+            Box(wood, x, y + H, z, S, 0.25f, S, J(Timber * 1.1f));
+            Box(cloth, x, y + 6.25f, z, S + 0.6f, 0.12f, S + 0.6f, new Color(0.62f, 0.14f, 0.1f), 0f, false);
+            Box(cloth, x, y + 5.6f, z - S * 0.5f - 0.02f, S - 0.6f, 1.1f, 0.05f, new Color(0.42f, 0.12f, 0.5f), 0f, false);
+            // the crates, on the side towards the middle of the camp
+            Vector3 d = new Vector3(-x, 0f, -z).normalized;
+            float cx = x + d.x * 2.35f, cz = z + d.z * 2.35f, yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+            Box(wood, cx, G(cx, cz) + 0.6f, cz, 1.4f, 1.2f, 1.3f, J(new Color(0.55f, 0.42f, 0.28f)), yaw);
+            return W(x, y + H + 0.13f, z);
+        }
+
+        /// <summary>The Persians' great camp: a stockade with two gates and a breach, four watch posts with archers, tents
+        /// in a ring, their horses penned, the captain's great tent with his banners and his chest, and the store of
+        /// naphtha under its lean-to (what the grate under the wall wants).</summary>
+        static void PersianFort()
+        {
+            Mark("pfort", 0f, 0f, 0f);
+            Color tint = J(new Color(1f, 0.92f, 0.9f), 0.06f);
+            Color purple = new Color(0.42f, 0.12f, 0.5f), gold = new Color(0.85f, 0.65f, 0.2f);
+            // the stakes: the main gate (north), the back gate (west), the breach (towards the cliffs)
+            Stockade(FortRad, 4.6f, new[] { 0f, 11f, 270f, 6f, 128f, 2.4f });
+            {
+                // the breach: two stakes fallen outwards
+                float a = 128f * Mathf.Deg2Rad, bx = Mathf.Sin(a) * (FortRad + 1.6f), bz = Mathf.Cos(a) * (FortRad + 1.6f);
+                Box(wood, bx, G(bx, bz) + 0.3f, bz, 0.6f, 0.6f, 4.6f, J(Timber, 0.14f), 128f + 20f, false, 0f, 8f);
+                Box(wood, bx + 0.9f, G(bx + 0.9f, bz) + 0.3f, bz - 0.5f, 0.6f, 0.6f, 4.2f, J(Timber, 0.14f), 128f - 15f, false, 0f, -6f);
+                Mark("pfort_breach", Mathf.Sin(a) * (FortRad + 4f), G(Mathf.Sin(a) * (FortRad + 4f), Mathf.Cos(a) * (FortRad + 4f)), Mathf.Cos(a) * (FortRad + 4f));
+            }
+            // the gates' marks: out in front of them
+            Mark("pfort_gate", 0f, G(0f, FortRad + 6f), FortRad + 6f);
+            Mark("pfort_wgate", -FortRad - 6f, G(-FortRad - 6f, 0f), 0f);
+            for (int k = 0; k < 4; k++) { float x = (k % 2 == 0 ? -1f : 1f) * (k < 2 ? 3f : 6.5f), z = FortRad + (k < 2 ? 4.5f : 3.5f); Mark("pfort_g" + k, x, G(x, z) + 0.6f, z); }
+            // the watch posts: both sides of the main gate, by the back gate, and the one over the wall to the south
+            Vector3[] posts = { WatchPost(-8.5f, FortRad - 3.5f), WatchPost(8.5f, FortRad - 3.5f), WatchPost(-FortRad + 3.5f, 8.5f), WatchPost(0f, -FortRad + 3.5f) };
+            for (int k = 0; k < posts.Length; k++) Marks["pfort_a" + k] = posts[k];
+            foreach (float s in new[] { -1f, 1f })
+            {
+                Model("bronze_brazier", s * 4.2f, FortRad - 6f, 1.5f, 0f, null, G(s * 4.2f, FortRad - 6f));
+                // the King's banners at the gate: purple and gold
+                Box(wood, s * 6f, G(s * 6f, FortRad + 1.5f) + 2.8f, FortRad + 1.5f, 0.14f, 5.6f, 0.14f, J(Timber), 0f, false);
+                Box(cloth, s * 6f + s * 0.6f, G(s * 6f, FortRad + 1.5f) + 4.4f, FortRad + 1.5f, 1.1f, 2.2f, 0.05f, s < 0f ? purple : gold, 0f, false);
+            }
+            // the tents: a ring round the yard, clear of the gates, the captain's place and the store
+            for (float a = 14f; a < 360f; a += 24f)
+            {
+                if (Mathf.Abs(Mathf.DeltaAngle(a, 0f)) < 20f || Mathf.Abs(Mathf.DeltaAngle(a, 270f)) < 18f || Mathf.Abs(Mathf.DeltaAngle(a, 128f)) < 22f || Mathf.Abs(Mathf.DeltaAngle(a, 180f)) < 32f) continue;
+                float r = 31f + (Mathf.RoundToInt(a / 24f) % 2) * 3f, x = Mathf.Sin(a * Mathf.Deg2Rad) * r, z = Mathf.Cos(a * Mathf.Deg2Rad) * r;
+                Tent(x, z, a + 180f, R(3.2f, 3.9f), tint, true);
+            }
+            foreach (float a in new[] { 55f, 305f, 235f }) { float x = Mathf.Sin(a * Mathf.Deg2Rad) * 18f, z = Mathf.Cos(a * Mathf.Deg2Rad) * 18f; Tent(x, z, a + 180f, R(3f, 3.5f), tint, true); }
+            // the fires of the yard
+            Fire(0f, 6f, 1.1f); Fire(-16f, 13f); Fire(17f, 11f);
+            Mark("pfort_f0", 0f, G(0f, 6f), 6f); Mark("pfort_f1", -16f, G(-16f, 13f), 13f); Mark("pfort_f2", 17f, G(17f, 11f), 11f);
+            // the guards standing about the yard
+            Mark("pfort_s0", 0f, G(0f, 31f), 31f); Mark("pfort_s1", -31f, G(-31f, 0f), 0f); Mark("pfort_s2", 12f, G(12f, -10f), -10f);
+            // the captain's great tent at the back, its door to the yard, his banners and his chest inside the door
+            Tent(0f, -22f, 180f, 6.8f, J(new Color(0.95f, 0.8f, 0.95f), 0.03f), true);
+            foreach (float s in new[] { -1f, 1f })
+            {
+                float bx = s * 5.5f, bz = -15f, by = G(bx, bz);
+                Box(wood, bx, by + 3.2f, bz, 0.16f, 6.4f, 0.16f, J(Timber), 0f, false);
+                Box(cloth, bx + s * 0.65f, by + 5f, bz, 1.2f, 2.6f, 0.05f, purple, 0f, false);
+                Box(cloth, bx + s * 0.65f, by + 3.55f, bz, 1.2f, 0.3f, 0.06f, gold, 0f, false);
+                Model("bronze_brazier", s * 3f, -16f, 1.4f, 0f, null, G(s * 3f, -16f));
+            }
+            Chest(0f, G(0f, -19.6f), -19.6f, 0f); Things[Things.Count - 1].Boss = true; // Arsames'
+            Mark("pfort_lord", 0f, G(0f, -14f) + 0.6f, -14f);
+            Mark("pfort_door", 0f, G(0f, -17.5f) + 0.6f, -17.5f);
+            Mark("pfort_i0", -3.5f, G(-3.5f, -13f) + 0.6f, -13f); Mark("pfort_i1", 3.5f, G(3.5f, -13f) + 0.6f, -13f); Mark("pfort_i2", 0f, G(0f, -10.5f) + 0.6f, -10.5f);
+            // the store of naphtha: a lean-to of timber and hides, the jars black with pitch under it
+            {
+                float sx = 19f, sz = -21f, sy = G(sx, sz);
+                foreach (float a in new[] { -2.4f, 2.4f }) foreach (float b in new[] { -1.6f, 1.6f }) Box(wood, sx + a, sy + (b > 0f ? 1.5f : 1.1f), sz + b, 0.2f, b > 0f ? 3f : 2.2f, 0.2f, J(Timber));
+                Box(cloth, sx, sy + 2.45f, sz, 5.4f, 0.08f, 3.8f, J(new Color(0.45f, 0.33f, 0.22f)), 0f, false, -12f);
+                for (int k = 0; k < 12; k++) Model("greek_amphora", sx - 1.8f + (k % 4) * 1.1f, sz - 0.9f + (k / 4) * 0.9f, 0.95f, R(0f, 360f), new Color(0.22f, 0.19f, 0.17f), G(sx - 1.8f + (k % 4) * 1.1f, sz - 0.9f + (k / 4) * 0.9f));
+                Model("supply_cart", sx + 5f, sz + 1f, 2.1f, 100f, null, G(sx + 5f, sz + 1f));
+                Things.Add(new Ch1Thing { Kind = "naphtha", Where = where, Pos = W(sx, sy, sz + 2.2f), Stand = W(sx, sy, sz + 2.4f) });
+                Mark("naphtha", sx, sy, sz + 2.2f);
+            }
+            // the horses' pen by the back gate
+            {
+                float px = -24f, pz = -16f;
+                foreach (float s in new[] { -1f, 1f })
+                {
+                    Box(wood, px + s * 4f, G(px + s * 4f, pz) + 0.75f, pz, 0.12f, 0.12f, 7f, J(Timber), 0f);
+                    Box(wood, px + s * 4f, G(px + s * 4f, pz) + 0.35f, pz, 0.12f, 0.12f, 7f, J(Timber), 0f, false);
+                }
+                Box(wood, px, G(px, pz - 3.5f) + 0.75f, pz - 3.5f, 8f, 0.12f, 0.12f, J(Timber), 0f);
+                Model("haystack", px + 2f, pz - 2f, 1.6f, R(0f, 360f), null, G(px + 2f, pz - 2f));
+                Horse(px - 1.5f, pz, 90f); Horse(px + 1.5f, pz + 1f, 260f);
+            }
+            // supplies about the yard
+            Model("weapon_rack", -6f, 20f, 1.9f, 180f, null, G(-6f, 20f)); Model("weapon_rack", 6f, 20f, 1.9f, 180f, null, G(6f, 20f));
+            Model("crates_sacks", 24f, 2f, 1.4f, 40f, null, G(24f, 2f)); Model("crates_sacks", -22f, 4f, 1.3f, 70f, null, G(-22f, 4f)); Model("crates_sacks", 9f, -28f, 1.3f, 10f, null, G(9f, -28f));
+            Model("supply_cart", -14f, -30f, 2.1f, 60f, null, G(-14f, -30f)); Model("supply_cart", 27f, 18f, 2.1f, 200f, null, G(27f, 18f));
+            { float cx = -20f, cz = 22f; Chest(cx, G(cx, cz), cz, 120f); }
+        }
+
         static void BanditCamp()
         {
             Fire(0f, 0f, 0.8f);
@@ -1004,7 +1132,7 @@ namespace Gladiator.Arena
         static void Refugees()
         {
             Color[] tints = { new Color(0.45f, 0.62f, 0.95f), new Color(1f, 0.97f, 0.9f), new Color(0.92f, 0.85f, 0.72f), new Color(1f, 0.97f, 0.9f), new Color(0.6f, 0.72f, 0.95f), new Color(0.85f, 0.76f, 0.62f), new Color(1f, 0.95f, 0.85f) };
-            for (int k = 0; k < tints.Length; k++) { float a = k * 360f / tints.Length * Mathf.Deg2Rad, d = 23f + (k % 2) * 6f; if (k == 2) continue; Tent(Mathf.Sin(a) * d, Mathf.Cos(a) * d, a * Mathf.Rad2Deg + 180f, R(2.4f, 3.4f), tints[k]); }
+            for (int k = 0; k < tints.Length; k++) { float a = (k * 360f / tints.Length + (k == 3 ? 28f : 0f)) * Mathf.Deg2Rad, d = 23f + (k % 2) * 6f; if (k == 2) continue; /* (the gaps: the two footpaths out of the camp, east and south-east) */ Tent(Mathf.Sin(a) * d, Mathf.Cos(a) * d, a * Mathf.Rad2Deg + 180f, R(2.4f, 3.4f), tints[k]); }
             Fire(8f, 6f, 0.9f); Fire(14f, -13f, 0.6f);
             Model("supply_cart", -12f, 9f, 2f, 25f, null, G(-12f, 9f)); Model("supply_cart", 16f, 12f, 2f, 130f, null, G(16f, 12f)); Model("crates_sacks", 7f, 12f, 1.1f, 60f); Model("crates_sacks", -9f, -12f, 1.1f, 10f); Model("haystack", -17f, -4f, 1.8f);
             for (int k = 0; k < 7; k++) Model("greek_amphora", R(-14f, 14f), R(-14f, 14f), 0.8f, R(0f, 360f));
@@ -1341,7 +1469,7 @@ namespace Gladiator.Arena
         {
             // the fishermen's houses round the little square (their doors look at it), the quay, three piers and the boats.
             // x, z, how many live in it (1 or 2), big
-            float[] h = { -58,8,2,0, -58,-12,1,0, -54,-32,2,0, -30,46,2,1, -8,50,1,0, 12,42,2,0, 4,-44,1,0, 22,-40,2,0, -34,-46,1,0, -38,24,1,0 };
+            float[] h = { -58,8,2,0, -58,-12,1,0, -54,-32,2,0, -30,46,2,1, -8,50,1,0, 12,42,2,0, 4,-44,1,0, 22,-40,2,0, -34,-46,1,0, -64,26,1,0 }; // (the last one clear of the coast road, which comes in from the north-west)
             Vector3 square = new Vector3(-10f, 0f, 0f);
             var doorOut = new List<Vector3>(); var doorAt = new List<Vector3>();
             int men = 0, women = 0;

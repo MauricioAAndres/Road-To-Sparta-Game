@@ -37,7 +37,7 @@ namespace Gladiator.Arena
                 Steps = new[] { "AYUDA A LOS MERCENARIOS QUE PELEAN CON LOS PERSAS JUNTO AL CAMINO DEL CENTRO", "VUELVE CON KLEANDROS, EN SU CAMPAMENTO DE LAS COLINAS" },
                 Facts = new[] { "skirm0_mercs", "mercs_paid" }, Where = new[] { "skirm0", "mcamp2" }, Kill = new[] { 30f, 0f } },
             new Quest { Id = "naphtha", Title = "FUEGO PERSA", Given = "q_naphtha",
-                Steps = new[] { "ROBA LAS VASIJAS DE NAFTA DEL GRAN CAMPAMENTO PERSA, EN LAS COLINAS DEL ESTE", "LLEVALE LA NAFTA A KLEANDROS: EL SABE COMO USARLA", "PON LAS VASIJAS DE NAFTA EN LA REJA DEL RIO, BAJO LA MURALLA", "GOLPEA LAS VASIJAS CON TU ARMA PARA PRENDER LA NAFTA" },
+                Steps = new[] { "ROBA LAS VASIJAS DE NAFTA DEL GRAN CAMPAMENTO PERSA, ENTRE LA TORRE VIGIA Y LA MURALLA", "LLEVALE LA NAFTA A KLEANDROS: EL SABE COMO USARLA", "PON LAS VASIJAS DE NAFTA EN LA REJA DEL RIO, BAJO LA MURALLA", "GOLPEA LAS VASIJAS CON TU ARMA PARA PRENDER LA NAFTA" },
                 Facts = new[] { "naphtha", "naphtha_taught", "naphtha_placed", "way_grate" }, Where = new[] { "naphtha", "mcamp2", "wall_grate0", "wall_grate0" }, Ordered = true, Kill = new[] { 60f, 0f, 0f, 0f } },
             new Quest { Id = "mine", Title = "LA MINA ABANDONADA", Given = "mine_found",
                 Steps = new[] { "ATRAVIESA LAS GALERIAS DE LA MINA HASTA SU SALIDA, AL OTRO LADO DE LA MURALLA" }, Facts = new[] { "way_mine" }, Where = new[] { "mine" } },

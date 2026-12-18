@@ -355,9 +355,124 @@ namespace Gladiator.Arena
                 Join(g, f, at, c - at);
                 sitters.Add(f);
             }
-            g.OnCleared = () => Say(big ? "EL GRAN CAMPAMENTO PERSA HA CAIDO: SUS VASIJAS DE NAFTA ESTAN JUNTO A LA TIENDA DEL CAPITAN" : "CAMPAMENTO PERSA DESTRUIDO", big ? 4.5f : 3f);
+            g.OnCleared = () => Say("CAMPAMENTO PERSA DESTRUIDO", 3f);
             StartCoroutine(SitDown());
             Debug.Log($"[CH1] a Persian camp ({id}): {n} by the fire");
+        }
+
+        // ------------------------------------------------------------------ the Persians' great camp
+        /// <summary>Arsames, captain of the great camp (null till a player comes near it, or once he fell).</summary>
+        public Fighter FortLord { get; private set; }
+        /// <summary>The two Immortals he calls out of his tent when his blood runs (for the tests).</summary>
+        public bool FortCalled { get; private set; }
+        bool fortAlarm;
+        public static bool Night => Chapter1.Hour < 5.5f || Chapter1.Hour > 21f;
+        static readonly string[] FortGroups = { "pfort_gate", "pfort_arch", "pfort_yard", "pfort_guard" };
+
+        /// <summary>The great camp: four spearmen before the gate, four archers on the watch posts, ten in the yard (round
+        /// the fires, and three standing), Arsames and three Immortals before his tent. By day a fight anywhere in it
+        /// raises the whole camp; by night the men by the fires sleep, the gate dozes and nobody sounds the alarm, so
+        /// the breach by the cliffs lets one in to the naphtha unseen.</summary>
+        void PersianFort()
+        {
+            var M = Chapter1Places.Marks;
+            Vector3 c = M["pfort"];
+            bool night = Night;
+            fortAlarm = false; FortCalled = false;
+            var gate = Add("pfort_gate", M["pfort_gate"], night ? 12f : 26f, night ? 5f : 12f);
+            for (int k = 0; k < 4; k++)
+            {
+                Vector3 at = M["pfort_g" + k];
+                var f = boot.SpawnPersian(at, 2, 80 + k);
+                Join(gate, f, at, at - c);
+                if (night) sitters.Add(f);
+            }
+            var arch = Add("pfort_arch", c, night ? 26f : 46f, night ? 14f : 30f);
+            for (int k = 0; k < 4; k++)
+            {
+                if (!M.TryGetValue("pfort_a" + k, out var at)) continue;
+                at += Vector3.up * 0.15f;
+                var f = boot.SpawnPersian(at, 2, 84 + k);
+                f.UnequipAll();
+                f.Equip(WeaponFactory.Create(WeaponLibrary.Bow));
+                f.DisplayName = "Arquero persa";
+                var ai = f.GetComponent<EnemyAI>();
+                if (ai != null) { ai.Rooted = true; ai.DodgeChance = 0f; ai.DuckChance = 0f; }
+                Vector3 out_ = at - c; out_.y = 0f;
+                Join(arch, f, at, out_);
+            }
+            var yard = Add("pfort_yard", c, night ? 14f : 34f, night ? 5f : 10f);
+            for (int k = 0; k < 7; k++)
+            {
+                int fire = k < 3 ? 0 : k < 5 ? 1 : 2, nth = k < 3 ? k : k < 5 ? k - 3 : k - 5, of = k < 3 ? 3 : 2;
+                Vector3 f0 = M["pfort_f" + fire];
+                float a = (nth + 0.5f) / of * Mathf.PI * 2f + fire;
+                Vector3 at = OnGround(f0.x + Mathf.Cos(a) * 2.5f, f0.z + Mathf.Sin(a) * 2.5f);
+                var f = boot.SpawnPersian(at, 2, 88 + k);
+                Join(yard, f, at, f0 - at);
+                sitters.Add(f);
+            }
+            for (int k = 0; k < 3; k++)
+            {
+                Vector3 at = M["pfort_s" + k];
+                var f = boot.SpawnPersian(at, 2, 95 + k);
+                Join(yard, f, at, at - c);
+            }
+            var guard = Add("pfort_guard", M["pfort_lord"], night ? 10f : 18f, night ? 5f : 9f);
+            Vector3 front = M["pfort_lord"] - M["pfort_door"];
+            FortLord = boot.SpawnPersianCommander(M["pfort_lord"]);
+            Join(guard, FortLord, M["pfort_lord"], front);
+            for (int k = 0; k < 3; k++)
+            {
+                Vector3 at = M["pfort_i" + k];
+                var f = boot.SpawnPersian(at, 3, 100 + k, true);
+                Join(guard, f, at, front);
+            }
+            StartCoroutine(SitDown());
+            StartCoroutine(FortLordWatch(FortLord));
+            Debug.Log($"[CH1] the great Persian camp ({(night ? "night" : "day")}): 4 at the gate, 4 archers, 10 in the yard, Arsames and 3 Immortals");
+        }
+
+        /// <summary>By day: a fight in any part of the camp brings all of it (once, with a horn).</summary>
+        void FortTick()
+        {
+            if (fortAlarm || Night) return;
+            Group any = null;
+            foreach (var g in Groups) if (System.Array.IndexOf(FortGroups, g.Id) >= 0 && g.Awake) { any = g; break; }
+            if (any == null) return;
+            fortAlarm = true;
+            foreach (var g in Groups) if (System.Array.IndexOf(FortGroups, g.Id) >= 0 && !g.Cleared) Wake(g);
+            Say("¡ALARMA! ¡TODO EL CAMPAMENTO PERSA SE LEVANTA!", 3f);
+            Gladiator.Audio.AudioManager.Flat2D("horn_start", 0.35f);
+        }
+
+        IEnumerator FortLordWatch(Fighter lord)
+        {
+            var M = Chapter1Places.Marks;
+            while (lord != null && lord.IsAlive)
+            {
+                if (!FortCalled && lord.Health.Current < lord.Health.Max * 0.5f)
+                {
+                    FortCalled = true;
+                    Banner("¡LA GUARDIA DE ARSAMES!", "DOS INMORTALES SALEN DE SU TIENDA", new Color(0.75f, 0.45f, 1f));
+                    building = "pfort";
+                    var more = Add("pfort_more", M["pfort_door"], 0f, 0f);
+                    Vector3 door = M["pfort_door"], fwd = M["pfort_lord"] - door; fwd.y = 0f; fwd.Normalize();
+                    Vector3 side = Vector3.Cross(Vector3.up, fwd);
+                    for (int k = 0; k < 2; k++)
+                    {
+                        Vector3 at = door + side * (k == 0 ? -1.4f : 1.4f);
+                        var f = boot.SpawnPersian(at, 3, 104 + k, true);
+                        Join(more, f, at, fwd, false);
+                    }
+                    Wake(more);
+                }
+                yield return new WaitForSeconds(0.25f);
+            }
+            if (lord == null) yield break; // the camp filled again: he is a new man
+            Banner("ARSAMES HA CAIDO", "EL CAPITAN DE LOS INMORTALES YACE ANTE SU TIENDA", new Color(1f, 0.8f, 0.25f), 4.5f);
+            Chapter1Quests.Instance?.Set("fort_lord_down");
+            Debug.Log("[CH1] Arsames is down");
         }
 
         // ------------------------------------------------------------------ raids on the carts (Chapter1Carts asks)
@@ -1108,6 +1223,7 @@ namespace Gladiator.Arena
             sites.Remove(site);
             lastDeath.Remove(site);
             if (site == "bandits") { if (banditRoutine != null) StopCoroutine(banditRoutine); banditRoutine = null; Waves = 0; Chief = null; }
+            if (site == "pfort") { fortAlarm = false; FortCalled = false; FortLord = null; }
             if (site == "cave_in") Alpha = null;
             if (site == "crypt_in") Lord = null;
             Revived++;
@@ -1210,6 +1326,8 @@ namespace Gladiator.Arena
             var M = Chapter1Places.Marks;
             Site("ruins", SpawnRange, Ghosts);
             Site("bandits", SpawnRange, Bandits);
+            Site("pfort", SpawnRange, PersianFort);
+            FortTick();
             foreach (var pl in Chapter1Gen.Places)
             {
                 string id = pl.Id;

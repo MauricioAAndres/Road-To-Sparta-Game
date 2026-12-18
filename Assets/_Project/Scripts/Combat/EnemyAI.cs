@@ -18,6 +18,8 @@ namespace Gladiator.Combat
         [Range(0f, 1f)] public float KickChance = 0.12f;
         /// <summary>Never kicks (not even a raised guard, not even as an archer).</summary>
         public bool NoKicks;
+        /// <summary>Stays where it stands (an archer up on a platform): turns and shoots, never walks.</summary>
+        [System.NonSerialized] public bool Rooted;
         public float WeaponSearchRadius = 9f;
 
         static readonly System.Collections.Generic.List<EnemyAI> all = new System.Collections.Generic.List<EnemyAI>();
@@ -127,7 +129,7 @@ namespace Gladiator.Combat
             }
 
             // not straight ahead (a wall, a house in between): follow the way round, no fighting meanwhile
-            if (Steer != null && !wantBlock)
+            if (Steer != null && !wantBlock && !Rooted)
             {
                 Vector3? way = Steer(self, target);
                 if (way.HasValue)
@@ -215,6 +217,7 @@ namespace Gladiator.Combat
             Vector3 side = Vector3.Cross(Vector3.up, dir) * strafeSign;
             Vector3 move = dist < 6f ? (-dir + side * 0.5f).normalized : dist > 12f ? (dir + side * 0.3f).normalized : side * 0.6f;
             if (self.Charging) move *= 0.3f;
+            if (Rooted) move = Vector3.zero;
             self.Move(move);
             Traverse(move);
             self.SetCharge(Time.time < chargeUntil);

@@ -468,12 +468,13 @@ namespace Gladiator.Arena
         {
             var T = Chapter1Things.Instance;
             int sitting = 0, men = 0;
-            if (T != null) foreach (var f in T.Folk) if (f != null) { men++; if (f.InActivity) sitting++; }
+            var byKind = new Dictionary<string, int>();
+            if (T != null) foreach (var f in T.Folk) if (f != null) { men++; if (f.InActivity) sitting++; string kd = T.KindOf(f); byKind[kd] = byKind.TryGetValue(kd, out int c) ? c + 1 : 1; }
             var things = Chapter1Places.Things;
             var where = new Dictionary<string, int>();
             foreach (var t in things) { string k = t.Where + ":" + t.Kind; where[k] = where.TryGetValue(k, out int n) ? n + 1 : 1; }
             var keys = new List<string>(where.Keys); keys.Sort();
-            Log($"camp: people {men} (expected 40: 13 of the camp, 3 hunters, 6 refugees, 15 fishermen hiding, the priestess and 2 girls) sitting {sitting} (expected 7: the far ones wait until someone comes); things {things.Count}: {string.Join(", ", keys.ConvertAll(k => k + "=" + where[k]))}");
+            Log($"camp: people {men} (expected 52: 13 of the camp, 3 hunters, 6 refugees, 15 fishermen and 8 villagers hiding, the priestess and 2 girls, Pantites and his 3) [{string.Join(", ", new List<string>(byKind.Keys).ConvertAll(k => k + " " + byKind[k]))}] sitting {sitting} (expected 7: the far ones wait until someone comes); things {things.Count}: {string.Join(", ", keys.ConvertAll(k => k + "=" + where[k]))}");
             if (T == null) yield break;
             // Leonidas' tent: its bed, a chest, a bench
             Vector3 tent = Chapter1Places.Spot("camp") + new Vector3(0f, 0f, 34f);
@@ -822,7 +823,7 @@ namespace Gladiator.Arena
             var hud = FindAnyObjectByType<GameHUD>();
             if (Q == null || T == null) { Log("quests: FAIL no quests"); yield break; }
             string St() { var s = ""; foreach (var q in Chapter1Quests.All) s += q.Id + "=" + Q.Stage(q.Id) + "/" + q.Steps.Length + " "; return s; }
-            Log($"quests: after the foes: facts [{Q.Facts()}]; {St()}(expected ruins 2/2, lord 3/3 done; hunter, bandits not given)");
+            Log($"quests: after the foes: facts [{Q.Facts()}]; {St()}(expected lord 3/3 done; the ruins not given here: nobody asked Dienekes; hunter, bandits not given)");
             Fighter Man(string kind, string name = null) { foreach (var f in T.Folk) if (f != null && (name == null ? f.DisplayName.Contains(kind) : f.DisplayName == name)) return f; return null; }
             // the hunters
             var alk = Man("", "Alkimos el cazador");
@@ -909,7 +910,7 @@ namespace Gladiator.Arena
                     yield return View("61_campo_refugiados", Chapter1Places.Spot("refugees") + new Vector3(16f, 5f, 16f), Chapter1Places.Spot("refugees") + new Vector3(6f, 1f, 4f));
                 }
                 if (nic != null) { T.Talk(nic); yield return Wait(1f); }
-                Log($"quests: told the refugees: done={Q.Done("bandits")} (expected True); all done {Q.Completed} (expected 4) {St()}");
+                Log($"quests: told the refugees: done={Q.Done("bandits")} (expected True); all done {Q.Completed} (expected 3: the lord, the hunter, the bandits) {St()}");
             }
             // the journal (Tab)
             if (hud != null)
@@ -1767,12 +1768,41 @@ namespace Gladiator.Arena
             }
             else Log("main: FAIL no skirmish");
             // the naphtha and the river's grate
-            Chapter1Director.Put(pl, M["pcampbig"] + new Vector3(40f, 0.4f, 0f));
-            yield return Wait(2.5f);
-            var big = G("pcampbig");
-            Log($"main: the big Persian camp: {(big != null ? big.Foes.Count : 0)} men (expected 8)");
-            yield return View("m5_gran_campamento", M["pcampbig"] + new Vector3(22f, 7f, 18f), M["pcampbig"]);
-            if (big != null) Down(big);
+            {
+                // the great camp: from the road down from the watchtower, its gate, its posts, its yard, Arsames
+                Vector3 fc = M["pfort"], fg = M["pfort_gate"], outDir = fg - fc; outDir.y = 0f; outDir.Normalize();
+                Vector3 far = fg + outDir * 60f; far.y = Chapter1Land.HeightAt(far.x, far.z) + 0.4f;
+                Chapter1.Hour = 11f; // by day: the alarm
+                Chapter1Director.Put(pl, far);
+                yield return Wait(2.5f);
+                var fgate = G("pfort_gate"); var farch = G("pfort_arch"); var fyard = G("pfort_yard"); var fguard = G("pfort_guard");
+                var FF = Chapter1Foes.Instance;
+                int rooted = 0; if (farch != null) foreach (var f in farch.Foes) { var ai = f.GetComponent<EnemyAI>(); if (ai != null && ai.Rooted && f.CurrentWeapon != null && f.CurrentWeapon.Stats.IsBow) rooted++; }
+                Log($"fort: gate {(fgate != null ? fgate.Foes.Count : 0)} (expected 4), archers {(farch != null ? farch.Foes.Count : 0)} with bows and rooted {rooted} (expected 4), yard {(fyard != null ? fyard.Foes.Count : 0)} (expected 10), guard {(fguard != null ? fguard.Foes.Count : 0)} (expected 4: Arsames and 3), lord '{(FF.FortLord != null ? FF.FortLord.DisplayName : "-")}' hp {(FF.FortLord != null ? FF.FortLord.Health.Max : 0):0}");
+                yield return View("m5_gran_campamento", fg + outDir * 34f + Vector3.up * 16f + Vector3.Cross(Vector3.up, outDir) * 14f, fc);
+                yield return View("m5b_campamento_puerta", fg + outDir * 14f + Vector3.up * 3f, fc + Vector3.up * 3f);
+                yield return View("m5c_campamento_arriba", fc + Vector3.up * 55f + outDir * 20f, fc);
+                Vector3 door = M["pfort_door"], lord = M["pfort_lord"];
+                yield return View("m5d_arsames", lord + (lord - door).normalized * 7f + Vector3.up * 2.2f, door + Vector3.up * 1.4f);
+                yield return View("m5e_nafta", M["naphtha"] + new Vector3(0f, 2.5f, 0f) + (fc - M["naphtha"]).normalized * 7f, M["naphtha"] + Vector3.up * 0.6f);
+                if (M.TryGetValue("pfort_breach", out var br)) yield return View("m5f_brecha", br + (br - fc).normalized * 9f + Vector3.up * 2.5f, br);
+                // the archers up on their posts, and they stay there once awake
+                Chapter1Director.Put(pl, OnGround(fg.x, fg.z) + Vector3.up * 0.2f);
+                yield return Wait(2.5f);
+                float moved = 0f; if (farch != null) foreach (var f in farch.Foes) if (f != null && f.IsAlive) moved = Mathf.Max(moved, (f.transform.position - FF.HomeOf(f)).magnitude);
+                Log($"fort: at the gate by day: archers awake={farch?.Awake} yard awake={fyard?.Awake} (expected True: the alarm), the archers moved at most {moved:0.0} m from their posts (expected < 1)");
+                yield return Shot("m5g_alarma");
+                // Arsames: at half his blood he calls two more Immortals out of his tent
+                Down(fgate); Down(farch); Down(fyard);
+                foreach (var f in fguard.Foes) if (f != null && f.IsAlive && f != FF.FortLord) f.Health.TakeDamage(f.Health.Current + 10f);
+                if (FF.FortLord != null) FF.FortLord.Health.TakeDamage(FF.FortLord.Health.Max * 0.55f);
+                yield return Wait(0.8f);
+                var more = G("pfort_more");
+                Log($"fort: Arsames at {(FF.FortLord != null ? FF.FortLord.Health.Current / FF.FortLord.Health.Max : 0f):0.00} called={FF.FortCalled} (expected True), Immortals out {(more != null ? more.Foes.Count : 0)} (expected 2)");
+                Down(more); Down(fguard);
+                yield return Wait(1f);
+                Log($"fort: Arsames down: fact={Q.Has("fort_lord_down")} (expected True)");
+            }
             yield return Wait(1f);
             var naph = Chapter1Places.Things.Find(t => t.Kind == "naphtha");
             T.Use(naph); yield return Wait(0.5f);
@@ -2713,7 +2743,7 @@ namespace Gladiator.Arena
             yield return Run(label, roads);
             riding = false;
         }
-        bool riding;
+        bool riding, coastOnly;
 
         IEnumerator Run(string label, params string[] roads)
         {
@@ -2732,6 +2762,35 @@ namespace Gladiator.Arena
             }
             var way = new List<Vector2>();
             foreach (var l in lines) foreach (var q in l) way.Add(new Vector2(Chapter1Gen.WorldX(q[0]), Chapter1Gen.WorldZ(q[1])));
+            {
+                // the gates of Boeotia are shut (one crosses the wall by the chapter's own ways): every road ends before them
+                Vector3 gs = Chapter1Places.Spot("gates");
+                int stop = way.FindIndex(q => Vector2.Distance(q, new Vector2(gs.x, gs.z)) < 14f);
+                if (stop > 0) { way.RemoveRange(stop, way.Count - stop); Log($"{label}: ends before the shut gates of Boeotia"); }
+            }
+            if (way.Count < 2) { Log($"{label}: FAIL nothing to walk"); yield break; }
+            // the ground is what is measured: no enemy on the way (a patrol that knocks him down at 4x leaves him lying
+            // where the stuck check cannot move him), the enemies back as they were after
+            var foes = Chapter1Foes.Instance; var hidden = new List<GameObject>();
+            if (foes != null)
+            {
+                foes.enabled = false;
+                foreach (var g in foes.Groups) foreach (var f in g.Foes) if (f != null && f.gameObject.activeSelf) { f.gameObject.SetActive(false); hidden.Add(f.gameObject); }
+            }
+            // nor the carts: walking behind one he goes at its pace (and the route runs out of time)
+            var carts = Chapter1Carts.Instance;
+            if (carts != null)
+            {
+                carts.enabled = false;
+                foreach (var c in carts.Carts)
+                {
+                    void Hide(GameObject go) { if (go != null && go.activeSelf) { go.SetActive(false); hidden.Add(go); } }
+                    if (c.Root != null) Hide(c.Root.gameObject);
+                    if (c.Driver != null) Hide(c.Driver.gameObject);
+                    foreach (var h in c.Horses) if (h != null) Hide(h.gameObject);
+                }
+            }
+            pl.Health.Heal(pl.Health.Max);
             Vector3 s = new Vector3(way[0].x, 0f, way[0].y); s.y = Chapter1Land.HeightAt(s.x, s.z) + 0.2f;
             Chapter1Director.Put(pl, s);
             yield return Wait(0.5f);
@@ -2756,11 +2815,26 @@ namespace Gladiator.Arena
                 if (!pl.IsGrounded) air += Time.deltaTime;
                 Vector3 m = p - last; m.y = 0f; len += m.magnitude; last = p;
                 if (m.magnitude < Time.deltaTime * 2f) stuck += Time.deltaTime; else stuck = 0f;
+                if (frames % 600 == 0) Log($"{label}: at px ({Chapter1Gen.PixelX(p.x):0},{Chapter1Gen.PixelY(p.z):0}) point {k}/{way.Count}, {Time.time - t0:0} s");
+                if (stuck > 1.5f && coastOnly && stops == 0)
+                {
+                    // what is in the way: the colliders ahead, and a picture from behind
+                    Vector3 fw = to.normalized;
+                    foreach (var h in Physics.OverlapSphere(p + fw * 0.9f + Vector3.up * 0.9f, 0.8f, Ragdoll.WorldMask, QueryTriggerInteraction.Ignore))
+                        Log($"{label}: in the way: {h.name} (parent {(h.transform.parent != null ? h.transform.parent.name : "-")}) at {h.bounds.center}");
+                    Time.timeScale = 1f;
+                    yield return View("stuck_" + label.Replace(' ', '_'), p - fw * 6f + Vector3.up * 3f, p + fw * 2f + Vector3.up * 0.8f);
+                    Time.timeScale = riding ? 3f : 4f;
+                }
                 if (stuck > 1.5f) { stops++; stuck = 0f; Log($"{label}: STUCK at px ({Chapter1Gen.PixelX(p.x):0},{Chapter1Gen.PixelY(p.z):0}) y {p.y:0.0}"); Vector3 n = new Vector3(way[Mathf.Min(k + 2, way.Count - 1)].x, 0f, way[Mathf.Min(k + 2, way.Count - 1)].y); n.y = Chapter1Land.HeightAt(n.x, n.z) + 0.3f; Chapter1Director.Put(pl, n); last = n; k = Mathf.Min(k + 3, way.Count); }
             }
             pl.Move(Vector3.zero);
             Time.timeScale = 1f; pl.MoveSpeed = walkSpeed;
+            foreach (var go in hidden) if (go != null) go.SetActive(true);
+            if (foes != null) foes.enabled = true;
+            if (carts != null) carts.enabled = true;
             if (riding) Log($"{label}: the horse leaned up to {leanMax:0} deg, still mounted={pl.Mounted != null}");
+            if (k < way.Count) { Vector3 e = pl.transform.position; Log($"{label}: FAIL stopped at px ({Chapter1Gen.PixelX(e.x):0},{Chapter1Gen.PixelY(e.z):0}) y {e.y:0.0}, heading for point {k}/{way.Count} at px ({Chapter1Gen.PixelX(way[k].x):0},{Chapter1Gen.PixelY(way[k].y):0}) after {Time.time - t0:0} s"); yield return Shot("coast_stop_" + label.Replace(' ', '_')); }
             Log($"{label}: done={k >= way.Count} {len:0} m, at a run ({speed:0.0} m/s) {len / speed / 60f:0.0} min = {len / speed * Chapter1.MinutesPerSecond / 60f:0.0} h of the day; heights {lo:0}..{hi:0} m; stuck {stops} (expected 0), put back {Chapter1Director.Instance.PutBack - back0} (expected 0), deepest {sink:0.00} m, highest over the ground {off:0.00} m, in the air {air:0.0} s; {frames / Mathf.Max(0.01f, real):0} fps mean, worst frame {worst * 1000f:0} ms");
         }
 
@@ -2780,6 +2854,16 @@ namespace Gladiator.Arena
             Log($"after a while: at {pl.transform.position} grounded={pl.IsGrounded}");
             yield return Shot("01_campamento");
             foreach (var c in FindObjectsByType<PlayerController>(FindObjectsSortMode.None)) c.enabled = false;
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1coast") >= 0)
+            {
+                coastOnly = true;
+                // the coast road alone, on foot and on horseback (quick)
+                Chapter1.Hour = 10f;
+                yield return Run("COSTA", "center", "eastlink", "east", "thebes");
+                var hc = HorseRide.Nearest(Chapter1Places.Spot("camp"), 70f, 1e6f);
+                if (hc != null) { Chapter1Director.Put(pl, hc.transform.position + hc.transform.right * 1.6f + Vector3.up * 0.2f); yield return Wait(0.6f); pl.TryMount(hc); yield return Wait(0.5f); yield return Ride("COSTA A CABALLO", "eastlink", "east", "thebes"); }
+                Log("DONE"); Application.Quit(0); yield break;
+            }
             Chapter1.Hour = 10f;
             Vector3 P(float px, float py, float up) { float x = Chapter1Gen.WorldX(px), z = Chapter1Gen.WorldZ(py); return new Vector3(x, Mathf.Max(0f, Chapter1Land.HeightAt(x, z)) + up, z); }
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1death") >= 0) { yield return DeathRun(); Log("DONE"); Application.Quit(0); yield break; }
