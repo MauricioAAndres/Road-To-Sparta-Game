@@ -145,8 +145,14 @@ namespace Gladiator.Combat
             15f, 32f, 1.6f, 0.95f, 0.95f, new Color(1f, 0.78f, 0.45f), 1f, 0, "La espada de bronce del señor de la fortaleza: larga, de hoja ancha, mas antigua que Esparta.");
         public static readonly WeaponStats Kopis = WeaponStats.Make("kopis", "Kopis", WeaponShape.Sword, Grip.OneHand,
             16f, 34f, 1.35f, 0.9f, 0.9f, Steel, 1f, 0, "Espada griega de hoja curva hacia dentro: corta como un hacha. La guardaban los bandidos de las catacumbas.");
+        /// <summary>Kleandros's reward for three Persian camps: his sellswords' own sword and bow.</summary>
+        public static readonly WeaponStats MercSword = WeaponStats.Make("espada_mercenario", "Espada de mercenario", WeaponShape.Sword, Grip.OneHand,
+            15f, 31f, 1.5f, 1f, 0.95f, new Color(0.62f, 0.62f, 0.66f), 1f, 0, "La espada de los mercenarios de Kleandros: hierro oscuro sin adornos, larga y bien equilibrada.");
+        public static readonly WeaponStats MercBow = WeaponStats.Make("arco_mercenario", "Arco de mercenario", WeaponShape.Bow, Grip.TwoHand,
+            11f, 29f, 0.6f, 1.05f, 1.3f, new Color(0.42f, 0.3f, 0.2f), 1f, 0,
+            "Arco compuesto de cuerno y madera, mas tenso que el de caza: mas daño. Flechas infinitas. Clic izq.: disparo rapido. Mantener clic der.: tensar.");
         /// <summary>The campaign's enemy arms (found by id when another game says what a rival carries).</summary>
-        public static readonly WeaponStats[] Campaign = { Akinakes, PersianSpear, PersianDagger, Club, HuntingSpear, BanditAxe, Knife, PoseidonTrident, MycenaeanSword, Kopis };
+        public static readonly WeaponStats[] Campaign = { Akinakes, PersianSpear, PersianDagger, Club, HuntingSpear, BanditAxe, Knife, PoseidonTrident, MycenaeanSword, Kopis, MercSword, MercBow };
 
         /// <summary>Everything the mercator sells (and the arena racks can hold), in shop order.</summary>
         public static readonly WeaponStats[] Arsenal =

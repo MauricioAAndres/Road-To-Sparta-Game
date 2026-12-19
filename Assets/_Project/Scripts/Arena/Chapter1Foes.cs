@@ -366,6 +366,22 @@ namespace Gladiator.Arena
         /// <summary>The two Immortals he calls out of his tent when his blood runs (for the tests).</summary>
         public bool FortCalled { get; private set; }
         bool fortAlarm;
+        /// <summary>Nobody in the great camp has raised a hand yet (no horn, nobody awake): unseen so far.</summary>
+        public bool FortQuiet
+        {
+            get
+            {
+                if (fortAlarm) return false;
+                foreach (var g in Groups) if ((System.Array.IndexOf(FortGroups, g.Id) >= 0 || g.Id == "pfort_more") && g.Awake) return false;
+                return true;
+            }
+        }
+        /// <summary>No Persian of that camp is still standing (or none was ever put there).</summary>
+        public bool CampClear(string id)
+        {
+            foreach (var g in Groups) if (g.Id == id) foreach (var f in g.Foes) if (f != null && f.IsAlive && f.gameObject.activeInHierarchy) return false;
+            return true;
+        }
         public static bool Night => Chapter1.Hour < 5.5f || Chapter1.Hour > 21f;
         static readonly string[] FortGroups = { "pfort_gate", "pfort_arch", "pfort_yard", "pfort_guard" };
 
@@ -444,6 +460,104 @@ namespace Gladiator.Arena
             foreach (var g in Groups) if (System.Array.IndexOf(FortGroups, g.Id) >= 0 && !g.Cleared) Wake(g);
             Say("¡ALARMA! ¡TODO EL CAMPAMENTO PERSA SE LEVANTA!", 3f);
             Gladiator.Audio.AudioManager.Flat2D("horn_start", 0.35f);
+        }
+
+        // ------------------------------------------------------------------ Kleandros's four, with the player to the great camp
+        /// <summary>The four sellswords Kleandros sends with the player (the great camp, the loud way). They may fall: it
+        /// is their trade. Till the plunder is in Kleandros's hands they keep with the player, and fight whoever is
+        /// awake and close; then they stay at their camp.</summary>
+        public readonly List<Fighter> Band = new List<Fighter>();
+        public int BandLost { get; private set; }
+        bool bandCalled, bandDone;
+        float bandT;
+        readonly Dictionary<Fighter, Fighter> bandOn = new Dictionary<Fighter, Fighter>();
+
+        public void CallBand()
+        {
+            if (bandCalled || player == null || boot == null || !Host) return;
+            bandCalled = true;
+            Vector3 p = player.transform.position, back = -player.transform.forward; back.y = 0f;
+            Vector3 side = Vector3.Cross(Vector3.up, back.normalized);
+            for (int k = 0; k < 4; k++)
+            {
+                Vector3 at = p + back.normalized * (2.5f + (k / 2) * 1.6f) + side * (k % 2 == 0 ? -1.3f : 1.3f);
+                at = OnGround(at.x, at.z);
+                var f = boot.SpawnMercenary(at, 7 + k * 5, 3);
+                boot.Enemies.Remove(f);
+                f.Controller.enabled = false; f.transform.position = at; f.Controller.enabled = true; // (made at the height of the arena floor)
+                f.TeamId = player.TeamId;
+                f.Health.SetMax(f.Health.Max * 1.6f, true);
+                var ai = f.GetComponent<EnemyAI>(); if (ai != null) { ai.enabled = false; ai.Aggression = 1.1f; }
+                Band.Add(f);
+            }
+            Say("CUATRO MERCENARIOS DE KLEANDROS VAN CONTIGO", 3f);
+            Debug.Log("[CH1] Kleandros's four go with the player");
+        }
+
+        /// <summary>The plunder delivered: the four (those still standing) stay at their camp.</summary>
+        public void DismissBand()
+        {
+            bandDone = true;
+            foreach (var f in Band)
+            {
+                if (f == null || !f.IsAlive) continue;
+                var ai = f.GetComponent<EnemyAI>(); if (ai != null) ai.enabled = false;
+                f.Move(Vector3.zero); f.SetBlock(false); f.SetCrouch(false); f.Harmless = true;
+            }
+            Debug.Log($"[CH1] Kleandros's four back at their camp: {BandAlive} standing, {BandLost} fell");
+        }
+        public int BandAlive { get { int n = 0; foreach (var f in Band) if (f != null && f.IsAlive) n++; return n; } }
+
+        void BandTick(float dt)
+        {
+            var Q = Chapter1Quests.Instance;
+            if (Q == null || player == null || !Host) return;
+            // a game loaded on the way there: they come again
+            if (!bandCalled && Q.Has("fort_band") && !Q.Has("naphtha_taught")) CallBand();
+            if (Band.Count == 0 || bandDone) return;
+            bool look = (bandT -= dt) <= 0f;
+            if (look) bandT = 0.4f;
+            int k = 0;
+            for (int i = Band.Count - 1; i >= 0; i--)
+            {
+                var f = Band[i];
+                if (f == null) { Band.RemoveAt(i); continue; }
+                if (!f.IsAlive)
+                {
+                    if (!bandOn.ContainsKey(f) || bandOn[f] != f) { bandOn[f] = f; BandLost++; Say(f.DisplayName.ToUpperInvariant() + ", UNO DE LOS HOMBRES DE KLEANDROS, HA CAIDO", 3f); }
+                    continue;
+                }
+                var ai = f.GetComponent<EnemyAI>();
+                if (look)
+                {
+                    // the nearest enemy awake, close to him or to the player
+                    Fighter best = null; float bd = 26f * 26f;
+                    foreach (var g in Groups)
+                    {
+                        if (!g.Awake || g.Neutral || g.Cleared) continue;
+                        foreach (var e in g.Foes)
+                        {
+                            if (e == null || !e.IsAlive || e.KnockedOut || !e.gameObject.activeInHierarchy || e.TeamId == player.TeamId) continue;
+                            float d = Mathf.Min((e.transform.position - f.transform.position).sqrMagnitude, (e.transform.position - player.transform.position).sqrMagnitude);
+                            if (d < bd) { bd = d; best = e; }
+                        }
+                    }
+                    bandOn[f] = best;
+                    if (ai != null) { ai.OnlyTarget = best; if (ai.enabled != (best != null)) ai.enabled = best != null; }
+                }
+                if (ai != null && ai.enabled) continue;
+                // with the player: a few steps behind, crouching when he does
+                Vector3 to = player.transform.position - f.transform.position; to.y = 0f;
+                float keep = 2.8f + k * 1.3f; k++;
+                f.SetCrouch(player.Crouching);
+                if (to.magnitude > 70f)
+                {
+                    Vector3 s = OnGround(player.transform.position.x - to.normalized.x * keep, player.transform.position.z - to.normalized.z * keep, 0.1f);
+                    f.Controller.enabled = false; f.transform.position = s; f.Controller.enabled = true;
+                }
+                else if (to.magnitude > keep) { f.WalkMode = to.magnitude < keep + 4f || player.Crouching; f.Move(to.normalized); f.SetFacing(to); }
+                else { f.Move(Vector3.zero); f.SetBlock(false); }
+            }
         }
 
         IEnumerator FortLordWatch(Fighter lord)
@@ -757,6 +871,12 @@ namespace Gladiator.Arena
             friends.Awake = false; friends.Neutral = true; friends.Cleared = true; // (they are no foes any more)
             Say(sk.Sided == "mercs" ? "LOS MERCENARIOS: \"¡BUEN BRAZO, ESPARTANO! TE DEBEMOS UNA.\"" : "LOS PERSAS TE MIRAN CON RECELO... Y SE VAN.", 3.5f);
             if (Chapter1Quests.Instance != null) Chapter1Quests.Instance.Set("skirm" + sk.Index + "_" + sk.Sided);
+            // Kleandros's men: they send one to him (the quest, if he had not given it yet)
+            if (sk.Index == 0 && sk.Sided == "mercs" && Chapter1Quests.Instance != null && !Chapter1Quests.Instance.Has("mercs_paid"))
+            {
+                Chapter1Quests.Instance.Set("q_mercs");
+                hud?.Dialogue?.Say("UN MERCENARIO", "NUESTRO JEFE, KLEANDROS, PAGA SUS DEUDAS. BUSCALO EN NUESTRO CAMPAMENTO, EN LAS COLINAS AL OESTE DEL CAMINO.", 5f);
+            }
             sk.Sided = null;
         }
 
@@ -1328,6 +1448,7 @@ namespace Gladiator.Arena
             Site("bandits", SpawnRange, Bandits);
             Site("pfort", SpawnRange, PersianFort);
             FortTick();
+            BandTick(Time.deltaTime);
             foreach (var pl in Chapter1Gen.Places)
             {
                 string id = pl.Id;

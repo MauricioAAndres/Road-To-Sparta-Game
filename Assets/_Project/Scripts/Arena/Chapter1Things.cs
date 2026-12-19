@@ -288,7 +288,7 @@ namespace Gladiator.Arena
                 case "head": TakeHead(); break;
                 case "bar": Chapter1Quests.Instance?.Set("tower2_open"); hud?.ShowMessage("QUITAS LA TRANCA: LA PUERTA DE LA TORRE SE ABRE", 2.5f); Debug.Log("[CH1] the cliff tower's door unbarred"); break;
                 case "barred": hud?.ShowMessage("LA PUERTA NO CEDE: ESTA ATRANCADA POR DENTRO", 2.5f); Gladiator.Audio.AudioManager.At3D("door_open", t.Pos, 0.3f); break;
-                case "naphtha": { var Qn = Chapter1Quests.Instance; Qn?.Set("q_naphtha"); Qn?.Set("naphtha"); hud?.ShowMessage("CARGAS CON DOS VASIJAS DE NAFTA: HUELEN A BREA Y A AZUFRE", 3f); Debug.Log("[CH1] the naphtha taken"); } break;
+                case "naphtha": { var Qn = Chapter1Quests.Instance; bool quiet = Chapter1Foes.Instance != null && Chapter1Foes.Instance.FortQuiet; if (quiet && Qn != null && Qn.Has("fort_stealth")) Qn.Set("fort_unseen"); Qn?.Set("q_naphtha"); Qn?.Set("naphtha"); hud?.ShowMessage("CARGAS CON EL BOTIN DE ARSAMES: PLATA PERSA Y DOS VASIJAS DE NAFTA QUE HUELEN A BREA Y A AZUFRE" + (quiet ? ". NADIE TE HA VISTO... TODAVIA" : ""), 3.5f); Debug.Log($"[CH1] the naphtha taken (unseen {quiet})"); } break;
                 case "grate":
                 {
                     var Qg = Chapter1Quests.Instance;
@@ -355,6 +355,20 @@ namespace Gladiator.Arena
         public void DebugSleep(int h) { if (rest == Rest.Choosing) { hours = h; StartCoroutine(Sleep(h)); } }
         public bool Choosing => rest == Rest.Choosing;
 
+        /// <summary>A Persian camp's chest opened with none of them standing there: plundered (for Kleandros).</summary>
+        void Plunder(Ch1Thing t)
+        {
+            var Q = Chapter1Quests.Instance;
+            if (Q == null || t.Where == null || System.Array.IndexOf(Chapter1Quests.PersianCamps, t.Where) < 0 || Q.Has("raided_" + t.Where)) return;
+            if (Chapter1Foes.Instance != null && !Chapter1Foes.Instance.CampClear(t.Where))
+            {
+                if (Q.Active("raids")) StartCoroutine(Later(2.4f, () => hud?.ShowMessage("QUEDAN PERSAS EN PIE: ACABA CON ELLOS PARA QUE CUENTE EL SAQUEO", 3f)));
+                return;
+            }
+            if (Q.Active("raids")) StartCoroutine(Later(2.4f, () => Q.Plundered(t.Where))); else Q.Plundered(t.Where);
+        }
+        IEnumerator Later(float s, System.Action a) { yield return new WaitForSeconds(s); a(); }
+
         IEnumerator Lid(Ch1Thing t)
         {
             busy = true;
@@ -364,7 +378,7 @@ namespace Gladiator.Arena
             float a0 = open ? 0f : -105f, a1 = open ? -105f : 0f;
             for (float k = 0f; k < 1f; k += Time.deltaTime / 0.45f) { if (t.Lid != null) t.Lid.localRotation = Quaternion.Euler(Mathf.Lerp(a0, a1, Mathf.SmoothStep(0f, 1f, k)), 0f, 0f); yield return null; }
             if (t.Lid != null) t.Lid.localRotation = Quaternion.Euler(a1, 0f, 0f);
-            if (open) { string got = Chapter1Loot.Open(t, player); hud?.ShowMessage(got, got.Length > 40 ? 5f : 2.2f); }
+            if (open) { string got = Chapter1Loot.Open(t, player); hud?.ShowMessage(got, got.Length > 40 ? 5f : 2.2f); Plunder(t); }
             Debug.Log($"[CH1] chest in {t.Where} {(open ? "opened" : "closed")}");
             busy = false;
         }
@@ -541,7 +555,7 @@ namespace Gladiator.Arena
                     say = Q != null && Q.Has("port_free") ? Chat(man, FisherAfter) : new[] { Pick(man, FisherAfter) };
                     break;
                 case "merc":
-                    if (man.DisplayName.StartsWith("Kleandros") && Q != null && KleandrosTopic(Q) != null) return KleandrosAnswer(man);
+                    if (man.DisplayName.StartsWith("Kleandros") && Q != null && KleandrosTopic(Q) != null) { var ka = KleandrosAnswer(man); if (ka != null) return ka; }
                     say = new[] { Pick(man, MercLines) };
                     break;
                 case "messenger":
@@ -565,47 +579,120 @@ namespace Gladiator.Arena
         /// <summary>What the Spartan can bring up with Kleandros now (null: nothing).</summary>
         static string KleandrosTopic(Chapter1Quests Q)
         {
-            if (Q.Has("naphtha") && !Q.Has("naphtha_taught")) return "TRAIGO LA NAFTA DE LOS PERSAS.";
-            if (Q.Has("mercs_paid")) return null;
-            if (!Q.Has("q_mercs")) return Q.Has("disguise") ? null : "¿VENDERIAS ROPA COMO LA VUESTRA?";
-            if (Q.Has("skirm0_mercs")) return "TUS HOMBRES ESTAN A SALVO, KLEANDROS.";
-            if (Q.Has("skirm0_persians")) return Q.Has("disguise") ? null : "¿Y SI TE LA PAGO?";
-            return "SOBRE TUS HOMBRES...";
+            if (Q.Has("naphtha") && !Q.Has("naphtha_taught")) return "TRAIGO EL BOTIN DE ARSAMES.";
+            if (Q.Has("skirm0_persians") && !Q.Has("mercs_paid")) return "¿TIENES TRABAJO PARA UN ESPARTANO?";
+            if (!Q.Has("q_mercs")) return "¿TIENES TRABAJO PARA UN ESPARTANO?";
+            if (!Q.Has("skirm0_mercs")) return "SOBRE TUS HOMBRES...";
+            if (!Q.Has("mercs_paid")) return "TUS HOMBRES ESTAN A SALVO, KLEANDROS.";
+            if (!Q.Has("q_raids")) return "¿QUE TRABAJO TIENES PARA MI?";
+            if (!Q.Has("raids_paid")) return Q.Has("raid3") ? "TRES CAMPAMENTOS PERSAS SAQUEADOS." : "SOBRE LOS CAMPAMENTOS PERSAS...";
+            if (!Q.Has("naphtha")) return "SOBRE EL GRAN CAMPAMENTO PERSA...";
+            return null;
         }
 
-        /// <summary>Kleandros, the mercenaries' chief: his clothes, and where the Persians keep their naphtha, for a hand to
-        /// his men fighting them by the road; and how to use that naphtha, once it is brought to him.</summary>
+        /// <summary>Kleandros waits to hear how the Spartan will go to the great camp (alone or with four of his).</summary>
+        public static bool KleandrosAsks(Chapter1Quests Q) => Q != null && Q.Has("raids_paid") && !Q.Has("naphtha") && !Q.Has("fort_stealth") && !Q.Has("fort_band");
+
+        static readonly string FortBrief = "LOS PERSAS GUARDAN SU BOTIN EN SU GRAN CAMPAMENTO: UNA EMPALIZADA ENTRE LA TORRE VIGIA Y LA MURALLA, TE LA MARCO EN EL MAPA. LA MANDA ARSAMES, UN CAPITAN DE LOS INMORTALES. Y ENTRE EL BOTIN HAY NAFTA, FUEGO PERSA: DERRITE EL HIERRO... COMO EL DE LA REJA DEL RIO, BAJO LA MURALLA. AYUDAME A QUITARSELO.";
+
+        /// <summary>Kleandros, the mercenaries' chief, and his three tasks: his men in a fight by the road (his camp, and
+        /// his word that there is more work); three Persian camps plundered (his men's sword and bow); the great camp's
+        /// plunder, alone and unseen or with four of his men (his clothes, the naphtha and how to use it).</summary>
         string[] KleandrosAnswer(Fighter man)
         {
             var Q = Chapter1Quests.Instance;
+            var foes = Chapter1Foes.Instance;
+            // the third: the plunder brought
             if (Q.Has("naphtha") && !Q.Has("naphtha_taught"))
             {
+                bool unseen = Q.Has("fort_unseen"), band = foes != null && foes.Band.Count > 0;
+                int alive = band ? foes.BandAlive : 0;
+                foes?.DismissBand();
+                bool clothes = !Q.Has("disguise");
                 Q.Set("naphtha_taught");
-                Debug.Log("[CH1] Kleandros taught how to use the naphtha");
-                return new[] { "¡NAFTA PERSA! LA HAS SACADO DE SU PROPIO CAMPAMENTO... ESCUCHA BIEN, ESPARTANO, QUE ESTO NO SE APRENDE DOS VECES.",
-                               "NO LA ENCIENDAS CON UNA ANTORCHA, QUE ARDES TU CON ELLA. PON LAS VASIJAS CONTRA LOS BARROTES DE LA REJA DEL RIO Y ROMPELAS DE UN GOLPE CON EL ARMA: LA CHISPA DEL HIERRO HACE EL RESTO. Y APARTATE: ESO DERRITE HASTA EL BRONCE." };
+                if (clothes) Q.Set("disguise");
+                Gladiator.Progression.Experience.Gain(unseen ? 220 : 160, unseen ? "el botin de Arsames, sin que te vieran" : "el botin de Arsames");
+                Debug.Log($"[CH1] Kleandros got the plunder (unseen={unseen}, his men back {alive}/{(band ? 4 : 0)}) and taught the naphtha");
+                var l = new List<string> { "¡EL BOTIN DE ARSAMES! LO HAS SACADO DE SU PROPIO CAMPAMENTO, BAJO SUS BARBAS." };
+                if (unseen) l.Add("¿Y NADIE TE VIO? NI UN CUERNO, NI UN GRITO... ERES UNA SOMBRA, ESPARTANO.");
+                else if (band) l.Add(alive == 4 ? "Y ME DEVUELVES A MIS CUATRO HOMBRES ENTEROS. NO ES POCA COSA." : alive > 0 ? "VUELVEN " + alive + " DE LOS MIOS. LOS OTROS SABIAN A LO QUE IBAN: ES EL OFICIO." : "NINGUNO DE LOS MIOS HA VUELTO... SABIAN A LO QUE IBAN. ES EL OFICIO.");
+                l.Add(clothes ? "LA PLATA, PARA MIS HOMBRES. LA NAFTA, PARA TI. Y TOMA ESTO: CAPAS GRISES Y TUNICAS REMENDADAS, PARA TI Y PARA ESOS CUATRO QUE TE ESPERAN. CON ESO, EN TEBAS NADIE OS MIRARA DOS VECES."
+                              : "LA PLATA, PARA MIS HOMBRES. LA NAFTA, PARA TI.");
+                l.Add("AHORA ESCUCHA, QUE ESTO NO SE APRENDE DOS VECES: VE A LA REJA DEL RIO, BAJO LA MURALLA, Y PON LAS VASIJAS CONTRA LOS BARROTES (" + (GameInput.UsingGamepad ? "A" : "E") + "). APARTATE UN PASO Y ROMPELAS DE UN GOLPE CON TU ARMA: LA CHISPA DEL HIERRO HACE EL RESTO. NADA DE ANTORCHAS, QUE ARDES TU CON ELLA.");
+                return l.ToArray();
             }
+            // sided with the Persians against his men: no work, only the clothes, for money
+            if (Q.Has("skirm0_persians") && !Q.Has("mercs_paid"))
+                return new[] { "¿TE ATREVES A VOLVER? PELEASTE CON LOS PERSAS CONTRA MIS HOMBRES. NO TENGO TRABAJO PARA TI, NI ROPA DE LOS NUESTROS: ESA NO SE VENDE, SE GANA. SI QUIERES ALGO, MIRA LO QUE VENDO." };
+            // the first: his men by the road
             if (!Q.Has("q_mercs"))
             {
                 Q.Set("q_mercs");
-                if (Q.Has("skirm0_mercs")) return Reward();
-                return new[] { "¿ROPA DE LOS NUESTROS? NO LA VENDEMOS A CUALQUIERA, ESPARTANO.", "PERO TE DIRE UNA COSA: TRES DE MIS HOMBRES ANDAN A GOLPES CON UNOS PERSAS JUNTO AL CAMINO DEL CENTRO, AL SUR. AYUDALOS, Y LA ROPA ES TUYA." };
+                if (Q.Has("skirm0_mercs")) return FirstPaid();
+                return new[] { "¿UN ESPARTANO PIDIENDO TRABAJO A UN MERCENARIO? LOS TIEMPOS CAMBIAN.", "TRES DE MIS HOMBRES ANDAN A GOLPES CON UNOS PERSAS JUNTO AL CAMINO DEL CENTRO, AL SUR. AYUDALOS, Y HABLAREMOS DE TRABAJO." };
             }
-            if (Q.Has("skirm0_mercs")) return Reward();
-            if (Q.Has("skirm0_persians")) return new[] { "¿TE ATREVES A VOLVER? PELEASTE CON LOS PERSAS CONTRA MIS HOMBRES. SI QUIERES ROPA, LA PAGAS: OCHENTA DRACMAS. MIRA LO QUE VENDO." };
-            return new[] { "MIS HOMBRES SIGUEN PELEANDO JUNTO AL CAMINO DEL CENTRO. VE, ESPARTANO." };
-
-            string[] Reward()
+            if (!Q.Has("skirm0_mercs")) return new[] { "MIS HOMBRES SIGUEN PELEANDO JUNTO AL CAMINO DEL CENTRO. VE, ESPARTANO." };
+            if (!Q.Has("mercs_paid")) return FirstPaid();
+            // the second: three Persian camps
+            if (!Q.Has("q_raids"))
             {
-                Q.Set("disguise"); Q.Set("mercs_paid");
-                bool had = Q.Has("q_naphtha");
-                Q.Set("q_naphtha");
-                Debug.Log("[CH1] Kleandros gave the mercenary's clothes and told of the naphtha");
-                return new[] { "ME HAN CONTADO COMO PELEASTE. UN ESPARTANO QUE AYUDA A UNOS MERCENARIOS... LOS DIOSES SE RIEN.",
-                               "TOMA: CAPAS GRISES Y TUNICAS REMENDADAS, PARA TI Y PARA ESOS CUATRO QUE TE ESPERAN. CON ESO, EN TEBAS NADIE OS MIRARA DOS VECES.",
-                               had ? "Y SI VAS A POR LA NAFTA DE LOS PERSAS, TRAEMELA ANTES DE USARLA: TE ENSEÑARE COMO, SIN QUE TE ABRASES."
-                                   : "Y OTRA COSA: ¿QUIERES PASAR LA MURALLA? LOS PERSAS GUARDAN NAFTA EN SU GRAN CAMPAMENTO, UNA EMPALIZADA ENTRE LA TORRE VIGIA Y LA MURALLA. LA MANDA ARSAMES, UN CAPITAN DE LOS INMORTALES. TRAEMELA Y TE ENSEÑO A USARLA: CON ELLA SE DERRITE LA REJA DEL RIO, BAJO LA MURALLA." };
+                Q.Set("q_raids");
+                Debug.Log($"[CH1] Kleandros asked for three Persian camps ({Q.Raided} already)");
+                return new[] { "LOS PERSAS HAN SEMBRADO CAMPAMENTOS POR TODA ESTA TIERRA: TIENDAS ROJAS, UN FUEGO, Y LO QUE ROBAN A LOS GRIEGOS GUARDADO EN UN COFRE.",
+                               "TE LOS HE MARCADO EN EL MAPA. ARRASA TRES, VACIA SUS COFRES Y VUELVE. LO QUE HAYA EN ELLOS ES TUYO; Y LO QUE TE DE YO, TAMBIEN." };
             }
+            if (!Q.Has("raids_paid"))
+            {
+                if (!Q.Has("raid3")) return new[] { "LLEVAS " + Q.Raided + " DE TRES. ACABA CON TODOS LOS DE UN CAMPAMENTO Y VACIA SU COFRE: ESO CUENTA. ESTAN EN TU MAPA, LAS TIENDAS ROJAS." };
+                Q.Set("raids_paid");
+                Gladiator.Progression.Experience.Gain(120, "tres campamentos persas");
+                string got = Give(WeaponLibrary.MercSword, man) + " Y " + Give(WeaponLibrary.MercBow, man);
+                Q.Set("q_naphtha");
+                Debug.Log($"[CH1] Kleandros paid the three camps: {got}");
+                return new[] { "¡TRES CAMPAMENTOS! LOS PERSAS YA HABLAN DE UN DEMONIO ESPARTANO EN LAS COLINAS.",
+                               "TOMA: UNA ESPADA Y UN ARCO DE LOS NUESTROS, LOS MEJORES QUE TENEMOS. " + got + ".",
+                               "Y AHORA, LO GRANDE. " + FortBrief, "¿COMO QUIERES HACERLO? ¿SOLO, EN SILENCIO, O CON CUATRO DE MIS HOMBRES?" };
+            }
+            if (KleandrosAsks(Q)) return new[] { FortBrief, "¿COMO QUIERES HACERLO? ¿SOLO, EN SILENCIO, O CON CUATRO DE MIS HOMBRES?" };
+            if (!Q.Has("naphtha")) return new[] { Q.Has("fort_band") ? "MIS CUATRO VAN CONTIGO. EL GRAN CAMPAMENTO ESTA ENTRE LA TORRE VIGIA Y LA MURALLA: ENTRAD POR LA PUERTA Y QUE NO QUEDE UN PERSA EN PIE." : "DE NOCHE, ESPARTANO: LOS DE LA PUERTA DUERMEN SENTADOS JUNTO AL FUEGO, Y POR EL ESTE HAY UNA BRECHA EN LA EMPALIZADA. AGACHADO, Y LA DAGA POR LA ESPALDA." };
+            return null;
+
+            string[] FirstPaid()
+            {
+                Q.Set("mercs_paid");
+                Gladiator.Progression.Experience.Gain(80, "los mercenarios de Kleandros");
+                Debug.Log("[CH1] Kleandros paid his debt: his camp on the map, more work to come");
+                return new[] { "ME HAN CONTADO COMO PELEASTE. UN ESPARTANO QUE AYUDA A UNOS MERCENARIOS... LOS DIOSES SE RIEN.",
+                               "TE DEBO UNA, Y KLEANDROS PAGA SUS DEUDAS. ESTE CAMPAMENTO ES TU CASA: TE LO MARCO EN EL MAPA.",
+                               "Y VUELVE A VERME: TENGO MAS TRABAJO PARA UN BRAZO COMO EL TUYO, Y LO PAGO BIEN." };
+            }
+        }
+
+        /// <summary>One of Kleandros's arms: into the backpack, or at his feet if it does not fit.</summary>
+        string Give(WeaponStats ws, Fighter man)
+        {
+            string key = Pack.KeyOf(ws);
+            if (Pack.Receive(key)) return ws.Name.ToUpperInvariant() + " (A TU MOCHILA)";
+            var w = WeaponFactory.Create(ws);
+            Vector3 at = player.transform.position + player.transform.forward * 1.2f + Vector3.up * 0.4f;
+            w.transform.position = at; w.gameObject.SetActive(true); w.Drop(Vector3.zero);
+            return ws.Name.ToUpperInvariant() + " (A TUS PIES)";
+        }
+
+        /// <summary>The Spartan's answer about the great camp: alone, unseen (a dagger if he has none), or with four of his.</summary>
+        string ChooseFort(bool band)
+        {
+            var Q = Chapter1Quests.Instance;
+            if (band)
+            {
+                Q.Set("fort_band");
+                Chapter1Foes.Instance?.CallBand();
+                return "CUATRO DE LOS MIOS IRAN CONTIGO. SON BUENOS, Y SABEN A LO QUE VAN: SI ALGUNO CAE, ES SU OFICIO. ENTRAD POR LA PUERTA, DE DIA O DE NOCHE, Y QUE NO QUEDE UN PERSA EN PIE.";
+            }
+            Q.Set("fort_stealth");
+            string dagger = "";
+            if (!Takedown.HasDagger(player)) dagger = " TOMA ESTA DAGA (" + Give(WeaponLibrary.Dagger, null) + "): AGACHADO Y POR LA ESPALDA, [E] LOS DUERME.";
+            return "BIEN PENSADO. ENTRA DE NOCHE: LOS DE LA PUERTA DUERMEN SENTADOS JUNTO AL FUEGO, Y POR EL ESTE HAY UNA BRECHA EN LA EMPALIZADA. AGACHATE, Y SI ALGUIEN SE CRUZA, LA DAGA POR LA ESPALDA. DE DIA, SI SUENA EL CUERNO, SE LEVANTA TODO EL CAMPAMENTO." + dagger;
         }
 
         /// <summary>Where the jars go: against the grate's bars, on the north side (where one stands to use it).</summary>
@@ -745,15 +832,7 @@ namespace Gladiator.Arena
             talkWith = man;
             var Q = Chapter1Quests.Instance;
             var opts = new List<ChoiceMenu.Option>();
-            // the clothes: only Kleandros, and only for money when the Spartan sided against his men
-            if (Q != null && !Q.Has("disguise") && man.DisplayName.StartsWith("Kleandros") && Q.Has("skirm0_persians"))
-                opts.Add(new ChoiceMenu.Option { Label = "ROPA DE MERCENARIO - 80 DRACMAS", OnChoose = () =>
-                {
-                    if (Chapter1Loot.Drachmas < 80) { TradeMerc(man, "SIN DRACMAS NO HAY ROPA, ESPARTANO. TE FALTAN " + (80 - Chapter1Loot.Drachmas) + "."); return; }
-                    Chapter1Loot.Drachmas -= 80; Q.Set("disguise"); Q.Set("mercs_paid"); Bought++;
-                    Debug.Log("[CH1] bought the mercenary's clothes");
-                    TradeMerc(man, "AHI LA TIENES: CAPA GRIS Y TUNICA REMENDADA. CON ESO, NADIE TE MIRARA DOS VECES.");
-                } });
+            // (his clothes are not for sale: only the great camp's plunder earns them)
             // the dagger: what a takedown from behind needs (crouching, E)
             if (!Takedown.HasDagger(player))
                 opts.Add(new ChoiceMenu.Option { Label = "DAGA - " + DaggerPrice + " DRACMAS", OnChoose = () => TradeMerc(man, BuyDagger()) });
@@ -966,7 +1045,14 @@ namespace Gladiator.Arena
             bool seller = (IsMerchant(man) && Chapter1Village.Rebuilt) || kind == "merc";
             if (seller) opts.Add(new ChoiceMenu.Option { Label = "¿QUE VENDES?", OnChoose = () => { if (kind == "merc") TradeMerc(man, "MIRA, PERO NO TOQUES."); else Trade(man, "MIRA LO QUE TENGO."); } });
             string topic = QuestTopic(man);
-            if (topic != null || !seller)
+            // Kleandros waits for an answer: how the Spartan goes to the great camp
+            if (kind == "merc" && man.DisplayName.StartsWith("Kleandros") && KleandrosAsks(Chapter1Quests.Instance))
+            {
+                opts.Add(new ChoiceMenu.Option { Label = "IRE SOLO, EN SILENCIO.", OnChoose = () => Converse(man, ChooseFort(false)) });
+                opts.Add(new ChoiceMenu.Option { Label = "IRE CON TUS HOMBRES.", OnChoose = () => Converse(man, ChooseFort(true)) });
+                topic = null; seller = true;
+            }
+            else if (topic != null || !seller)
                 opts.Add(new ChoiceMenu.Option { Label = topic ?? "¿HAY ALGUNA MISION?", OnChoose = () =>
                 {
                     if (topic == null) { Converse(man, MissionHint(man)); return; }

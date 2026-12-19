@@ -100,6 +100,15 @@ namespace Gladiator.Arena
                     Label(p.Name, p.X, p.Y, below, big ? 12 : 9, big ? FontStyle.Bold : FontStyle.Normal, Ink);
                     Names++;
                 }
+            // what Kleandros marked: his own camp, and the Persians' camps he wants plundered
+            {
+                var Qk = Chapter1Quests.Instance;
+                foreach (var p in Chapter1Gen.Places)
+                {
+                    if (p.Id == "mcamp2" && (Plan || (Qk != null && Qk.Has("mercs_paid")))) { Label("CAMPAMENTO DE KLEANDROS", p.X, p.Y, 6f, 9, FontStyle.Normal, Ink); Names++; }
+                    if (PersiansShown(Qk) && System.Array.IndexOf(Chapter1Quests.PersianCamps, p.Id) >= 0) { Label(Qk.Has("raided_" + p.Id) ? "SAQUEADO" : "PERSAS", p.X, p.Y, 5f, 8, FontStyle.Normal, Qk.Has("raided_" + p.Id) ? Ink : Red); Names++; }
+                }
+            }
             // (the land's own names are not written: a place's name comes once it has been found)
             Label("N", RoseX, RoseY - 38, 0f, 11, FontStyle.Bold, Ink);
             Label("TIERRA DE LAS TERMOPILAS", 300, 96, 0f, 15, FontStyle.Bold, Ink);
@@ -173,6 +182,9 @@ namespace Gladiator.Arena
         }
 
         /// <summary>A place whose name and mark are on the map: Leonidas' camp and Thebes from the start, the others once found.</summary>
+        /// <summary>The Persian camps on the map: from Kleandros's second task till he has paid it.</summary>
+        static bool PersiansShown(Chapter1Quests Q) => Q != null && Q.Has("q_raids") && !Q.Has("raids_paid");
+
         static bool Known(string id) => id == "camp" || id == "thebes" || Plan || (Chapter1Quests.Instance != null && Chapter1Quests.Instance.Has("found_" + id));
 
         static Vector2 OnSheet(Vector3 w) => new Vector2(Chapter1Gen.PixelX(w.x) - Chapter1Gen.PX0, Chapter1Gen.PixelY(w.z) - Chapter1Gen.PY0);
@@ -411,6 +423,21 @@ namespace Gladiator.Arena
                 {
                     Ring(x, y, 3.6f, 1.1f, Red, 0.9f);
                     Dot(x, y, 1f, Red, 0.9f);
+                }
+            }
+
+            // Kleandros's camp (a ring of ink, a dot), the Persian camps (a red tent; crossed out once plundered)
+            {
+                var Qk = Chapter1Quests.Instance;
+                foreach (var p in Chapter1Gen.Places)
+                {
+                    float x = p.X - Chapter1Gen.PX0, y = p.Y - Chapter1Gen.PY0;
+                    if (p.Id == "mcamp2" && Qk != null && Qk.Has("mercs_paid")) { Ring(x, y, 3.6f, 1.1f, Ink, 0.9f); Dot(x, y, 1.4f, Ink, 0.9f); }
+                    if (PersiansShown(Qk) && System.Array.IndexOf(Chapter1Quests.PersianCamps, p.Id) >= 0)
+                    {
+                        Stroke(x - 3f, y + 2.5f, x, y - 3f, 1.6f, 1.6f, Red, 0.9f); Stroke(x, y - 3f, x + 3f, y + 2.5f, 1.6f, 1.6f, Red, 0.9f); Stroke(x - 3f, y + 2.5f, x + 3f, y + 2.5f, 1.6f, 1.6f, Red, 0.9f);
+                        if (Qk.Has("raided_" + p.Id)) { Stroke(x - 4.5f, y - 4.5f, x + 4.5f, y + 4.5f, 1.4f, 1.4f, Ink, 0.95f); Stroke(x - 4.5f, y + 4.5f, x + 4.5f, y - 4.5f, 1.4f, 1.4f, Ink, 0.95f); }
+                    }
                 }
             }
 

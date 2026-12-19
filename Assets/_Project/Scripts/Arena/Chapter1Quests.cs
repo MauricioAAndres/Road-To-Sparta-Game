@@ -33,11 +33,15 @@ namespace Gladiator.Arena
                 Facts = new[] { "main_met", "clothes_got", "clothes_given", "way_found", "wall_crossed" }, Where = new[] { "msgcamp", null, "msgcamp", null, null }, Ordered = true },
             new Quest { Id = "friend", Title = "UN AMIGO EN EL PUERTO", Given = "q_friend",
                 Steps = new[] { "VE AL PUERTO PESQUERO A VER A EUMEO, EL VIEJO AMIGO DE AGIS" }, Facts = new[] { "q_port" }, Where = new[] { "port" } },
+            // Kleandros's three tasks: his men in a fight, three Persian camps, the great camp's plunder (the naphtha)
             new Quest { Id = "mercs", Title = "LA DEUDA DE LOS MERCENARIOS", Given = "q_mercs",
                 Steps = new[] { "AYUDA A LOS MERCENARIOS QUE PELEAN CON LOS PERSAS JUNTO AL CAMINO DEL CENTRO", "VUELVE CON KLEANDROS, EN SU CAMPAMENTO DE LAS COLINAS" },
                 Facts = new[] { "skirm0_mercs", "mercs_paid" }, Where = new[] { "skirm0", "mcamp2" }, Kill = new[] { 30f, 0f } },
+            new Quest { Id = "raids", Title = "TIENDAS ROJAS", Given = "q_raids",
+                Steps = new[] { "ATACA Y SAQUEA TRES CAMPAMENTOS PERSAS (0 DE 3): ESTAN MARCADOS EN EL MAPA", "ATACA Y SAQUEA TRES CAMPAMENTOS PERSAS (1 DE 3): ESTAN MARCADOS EN EL MAPA", "ATACA Y SAQUEA TRES CAMPAMENTOS PERSAS (2 DE 3): ESTAN MARCADOS EN EL MAPA", "VUELVE CON KLEANDROS" },
+                Facts = new[] { "raid1", "raid2", "raid3", "raids_paid" }, Where = new[] { PersianCampNear, PersianCampNear, PersianCampNear, "mcamp2" }, Ordered = true, Kill = new[] { 30f, 30f, 30f, 0f } },
             new Quest { Id = "naphtha", Title = "FUEGO PERSA", Given = "q_naphtha",
-                Steps = new[] { "ROBA LAS VASIJAS DE NAFTA DEL GRAN CAMPAMENTO PERSA, ENTRE LA TORRE VIGIA Y LA MURALLA", "LLEVALE LA NAFTA A KLEANDROS: EL SABE COMO USARLA", "PON LAS VASIJAS DE NAFTA EN LA REJA DEL RIO, BAJO LA MURALLA", "GOLPEA LAS VASIJAS CON TU ARMA PARA PRENDER LA NAFTA" },
+                Steps = new[] { "ROBA EL BOTIN DEL GRAN CAMPAMENTO PERSA, ENTRE LA TORRE VIGIA Y LA MURALLA: ENTRE EL ESTA LA NAFTA", "LLEVALE EL BOTIN A KLEANDROS", "VE A LA REJA DEL RIO, BAJO LA MURALLA, Y PON LAS VASIJAS DE NAFTA CONTRA LOS BARROTES (E)", "GOLPEA LAS VASIJAS CON TU ARMA PARA PRENDER LA NAFTA" },
                 Facts = new[] { "naphtha", "naphtha_taught", "naphtha_placed", "way_grate" }, Where = new[] { "naphtha", "mcamp2", "wall_grate0", "wall_grate0" }, Ordered = true, Kill = new[] { 60f, 0f, 0f, 0f } },
             new Quest { Id = "mine", Title = "LA MINA ABANDONADA", Given = "mine_found",
                 Steps = new[] { "ATRAVIESA LAS GALERIAS DE LA MINA HASTA SU SALIDA, AL OTRO LADO DE LA MURALLA" }, Facts = new[] { "way_mine" }, Where = new[] { "mine" } },
@@ -69,6 +73,38 @@ namespace Gladiator.Arena
 
         public static Quest ById(string id) { foreach (var q in All) if (q.Id == id) return q; return null; }
 
+        /// <summary>A quest step's "where" that is no one mark: the nearest Persian camp not yet plundered.</summary>
+        public const string PersianCampNear = "pcamp_near";
+        /// <summary>The small Persian camps Kleandros wants plundered (the great camp is the third task).</summary>
+        public static readonly string[] PersianCamps = { "pcamp1", "pcamp2", "pcamp3", "pcamp4", "pcamp5", "pcamp6", "pcamp7", "pcamp8", "pcampbig" };
+        public int Raided { get { int n = 0; foreach (var c in PersianCamps) if (Has("raided_" + c)) n++; return n; } }
+
+        /// <summary>A Persian camp cleared and its chest emptied: one more for Kleandros.</summary>
+        public void Plundered(string camp)
+        {
+            if (System.Array.IndexOf(PersianCamps, camp) < 0 || Has("raided_" + camp)) return;
+            Set("raided_" + camp);
+            int n = Raided;
+            for (int k = 1; k <= Mathf.Min(3, n); k++) Set("raid" + k);
+            if (Has("q_raids") && !Has("raids_paid")) hud?.ShowMessage(n >= 3 ? "CAMPAMENTO PERSA SAQUEADO (3 DE 3): VUELVE CON KLEANDROS" : "CAMPAMENTO PERSA SAQUEADO (" + n + " DE 3)", 3.5f);
+            Debug.Log($"[CH1] the Persian camp {camp} plundered ({n})");
+        }
+
+        /// <summary>Where a step's "where" is now (from <paramref name="p"/>).</summary>
+        public Vector3? MarkOf(string where, Vector3 p)
+        {
+            if (where == null) return null;
+            if (where != PersianCampNear) return Chapter1Places.Marks.TryGetValue(where, out var at) ? at : (Vector3?)null;
+            Vector3? best = null; float bd = float.MaxValue;
+            foreach (var c in PersianCamps)
+            {
+                if (Has("raided_" + c) || !Chapter1Places.Marks.TryGetValue(c, out var m)) continue;
+                float d = (m - p).sqrMagnitude;
+                if (d < bd) { bd = d; best = m; }
+            }
+            return best;
+        }
+
         readonly HashSet<string> facts = new HashSet<string>();
         readonly Dictionary<string, int> stage = new Dictionary<string, int>();
         public string Tracked { get; private set; }
@@ -91,7 +127,8 @@ namespace Gladiator.Arena
             Gladiator.Combat.Pack.QuestSource = () =>
             {
                 var l = new List<KeyValuePair<string, string>>();
-                if (c.Has("naphtha") && !c.Has("naphtha_placed") && !c.Has("way_grate")) l.Add(new KeyValuePair<string, string>("Vasijas de nafta", c.Has("naphtha_taught") ? "Fuego persa. Kleandros te enseno: contra los barrotes de la reja del rio, y un golpe con el arma." : "Fuego persa robado del gran campamento. Kleandros sabe como usarla."));
+                if (c.Has("naphtha") && !c.Has("naphtha_placed") && !c.Has("way_grate")) l.Add(c.Has("naphtha_taught") ? new KeyValuePair<string, string>("Vasijas de nafta", "Fuego persa. Kleandros te enseno: en la reja del rio, E para ponerlas contra los barrotes, y un golpe con el arma.")
+                                                                                                         : new KeyValuePair<string, string>("Botin de Arsames", "Plata persa y dos vasijas de nafta, robadas del gran campamento. Llevaselo a Kleandros."));
                 if (c.Has("clothes_got") && !c.Has("clothes_given")) l.Add(new KeyValuePair<string, string>("Fardo de ropa", "Ropa " + (c.Has("disguise") ? "de mercenario" : "de aldeano") + " para Pantites y sus tres hoplitas. Llevasela a su campamento, ante las puertas."));
                 return l;
             };
@@ -151,11 +188,16 @@ namespace Gladiator.Arena
             if (tell) Net?.Send("C1Q", fact);
             Refresh();
             Follows(fact);
+            if (OnMap(fact)) Chapter1Map.Instance?.Rebuild();
         }
 
         /// <summary>What a fact brings with it: clothes got (of either kind), a way over the wall found (of any kind).</summary>
+        /// <summary>The facts that change what the map shows (Kleandros's camp, the Persian camps, the great camp).</summary>
+        static bool OnMap(string fact) => fact == "mercs_paid" || fact == "q_raids" || fact == "raids_paid" || fact.StartsWith("raided_") || fact == "found_pfort";
+
         void Follows(string fact)
         {
+            if (fact == "q_naphtha") Set("found_pfort"); // (Kleandros says where it is: on the map from now on)
             if (fact == "disguise" || fact == "disguise_v") Set("clothes_got");
             if (fact.StartsWith("way_") && fact != "way_found") Set("way_found");
         }
@@ -233,7 +275,7 @@ namespace Gladiator.Arena
             var q = Tracked != null ? ById(Tracked) : null;
             int s = q != null ? Stage(q.Id) : -1;
             if (q == null || s < 0 || s >= q.Steps.Length || q.Where[s] == null) return null;
-            return Chapter1Places.Marks.TryGetValue(q.Where[s], out var at) ? at : (Vector3?)null;
+            return MarkOf(q.Where[s], player != null ? player.transform.position : Vector3.zero);
         }
 
         void MakeLine()
@@ -299,8 +341,9 @@ namespace Gladiator.Arena
             var q = Tracked != null ? ById(Tracked) : null;
             int s = q != null ? Stage(q.Id) : -1;
             if (q == null || q.Kill == null || s < 0 || s >= q.Kill.Length || q.Kill[s] <= 0f || q.Where[s] == null) return;
-            if (Chapter1Foes.Instance == null || !Chapter1Places.Marks.TryGetValue(q.Where[s], out var at)) return;
-            Chapter1Foes.Instance.Hostiles(at, q.Kill[s], list);
+            var at = MarkOf(q.Where[s], player.transform.position);
+            if (Chapter1Foes.Instance == null || !at.HasValue) return;
+            Chapter1Foes.Instance.Hostiles(at.Value, q.Kill[s], list);
         }
 
         /// <summary>For the tests: how many enemies the compass shows.</summary>
@@ -309,7 +352,7 @@ namespace Gladiator.Arena
         string TargetName()
         {
             var q = ById(Tracked); int s = Stage(Tracked);
-            switch (q.Where[s]) { case "ruins": return "RUINAS"; case "crypt_door": return "FUERTE"; case "tomb": case "lord": return "TUMBA"; case "altar": return "ALTAR"; case "hunter_body": return "LISIAS"; case "bandits": return "BANDIDOS"; case "refugees": return "REFUGIADOS"; case "nicias": return "NICIAS"; case "msgcamp": return "PANTITES"; case "skirm0": return "MERCENARIOS"; case "mcamp2": return "KLEANDROS"; case "rope_spot": return "LA SOGA"; case "naphtha": return "NAFTA"; case "wall_grate0": return "LA REJA"; case "mine": return "LA MINA"; case "village": return "ALDEA"; case "hunters": return "CAZADORES"; case "port": return "PUERTO"; case "port_elder": return "EUMEO"; case "statue_loot": return "ESTATUA"; case "artemis_pedestal": return "SANTUARIO"; case "priestess": return "SACERDOTISA"; }
+            switch (q.Where[s]) { case PersianCampNear: return "PERSAS"; case "ruins": return "RUINAS"; case "crypt_door": return "FUERTE"; case "tomb": case "lord": return "TUMBA"; case "altar": return "ALTAR"; case "hunter_body": return "LISIAS"; case "bandits": return "BANDIDOS"; case "refugees": return "REFUGIADOS"; case "nicias": return "NICIAS"; case "msgcamp": return "PANTITES"; case "skirm0": return "MERCENARIOS"; case "mcamp2": return "KLEANDROS"; case "rope_spot": return "LA SOGA"; case "naphtha": return "NAFTA"; case "wall_grate0": return "LA REJA"; case "mine": return "LA MINA"; case "village": return "ALDEA"; case "hunters": return "CAZADORES"; case "port": return "PUERTO"; case "port_elder": return "EUMEO"; case "statue_loot": return "ESTATUA"; case "artemis_pedestal": return "SANTUARIO"; case "priestess": return "SACERDOTISA"; }
             return "";
         }
 

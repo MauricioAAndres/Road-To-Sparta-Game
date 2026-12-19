@@ -1678,6 +1678,20 @@ namespace Gladiator.Arena
             var Q = Chapter1Quests.Instance; var T = Chapter1Things.Instance; var F = Chapter1Foes.Instance; var MM = Chapter1Main.Instance; var M = Chapter1Places.Marks;
             if (Q == null || T == null || F == null || MM == null) { Log("main: FAIL nothing to test"); yield break; }
             Fighter Folk(string start) { foreach (var f in T.Folk) if (f != null && f.DisplayName.StartsWith(start)) return f; return null; }
+            Fighter merc = null;
+            // back to a place: there till its people are there again
+            IEnumerator BackTo(string where)
+            {
+                Chapter1Director.Put(pl, OnGround(M[where].x + 12f, M[where].z + 12f));
+                yield return Wait(1f);
+                for (float t = 0f; t < 10f; t += 0.5f)
+                {
+                    var g = G(where); var k = g != null ? g.Foes.Find(x => x != null && x.DisplayName.StartsWith("Kleandros")) : null;
+                    if (k != null && k.gameObject.activeInHierarchy) { merc = k; break; }
+                    yield return Wait(0.5f);
+                }
+                pl.Health.Heal(pl.Health.Max);
+            }
             IEnumerator TalkTo(Fighter man) { Chapter1Director.Put(pl, man.transform.position + man.transform.forward * 1.8f + Vector3.up * 0.3f); yield return Wait(0.6f); T.OpenTalk(man); yield return Wait(0.3f); }
             // Dienekes: the sword of Mycenae; Agis: his friend in the port
             var dk = Folk("Dienekes"); var ag = Folk("Agis");
@@ -1721,7 +1735,7 @@ namespace Gladiator.Arena
             Chapter1Loot.Drachmas = 60;
             Chapter1Director.Put(pl, M["mcamp2"] + new Vector3(20f, 0.4f, 20f));
             yield return Wait(2.5f);
-            var kg = G("mcamp2"); var merc = kg != null ? kg.Foes.Find(x => x != null && x.DisplayName.StartsWith("Kleandros")) : null;
+            var kg = G("mcamp2"); merc = kg != null ? kg.Foes.Find(x => x != null && x.DisplayName.StartsWith("Kleandros")) : null;
             if (merc != null)
             {
                 Chapter1Director.Put(pl, merc.transform.position + new Vector3(1.6f, 0.3f, 0f)); yield return Wait(0.6f);
@@ -1729,8 +1743,8 @@ namespace Gladiator.Arena
                 Log($"main: by Kleandros E says '{label}'");
                 T.OpenTalk(merc); yield return Wait(0.3f);
                 Log($"main: Kleandros offers: {Chapter1Things.MenuText}");
-                Pick("ROPA"); yield return Wait(0.3f);
-                Log($"main: q_mercs={Q.Has("q_mercs")} disguise={Q.Has("disguise")}: {Chapter1Things.MenuText}");
+                Pick("TRABAJO"); yield return Wait(0.3f);
+                Log($"main: q_mercs={Q.Has("q_mercs")} (expected True) disguise={Q.Has("disguise")} (expected False): {Chapter1Things.MenuText}");
                 Gladiator.UI.ChoiceMenu.Instance?.Close();
             }
             else Log("main: FAIL no Kleandros");
@@ -1754,7 +1768,51 @@ namespace Gladiator.Arena
                 Log($"main: a real fight now: their life {h1:0} -> {h2:0}");
                 Down(sk.Persians); yield return Wait(1.5f);
                 Log($"main: the Persians down: fact skirm0_mercs={Q.Has("skirm0_mercs")}");
-                if (merc != null) { yield return TalkTo(merc); Pick("KLEANDROS"); yield return Wait(0.3f); Log($"main: back with Kleandros: disguise={Q.Has("disguise")} the quest done={Q.Done("mercs")}: {Chapter1Things.MenuText}"); Gladiator.UI.ChoiceMenu.Instance?.Close(); }
+                if (merc != null)
+                {
+                    int xp0 = Gladiator.Progression.Experience.Xp + Gladiator.Progression.Experience.Level * 100000;
+                    yield return TalkTo(merc); Pick("A SALVO"); yield return Wait(0.3f);
+                    int xp1 = Gladiator.Progression.Experience.Xp + Gladiator.Progression.Experience.Level * 100000;
+                    Log($"main: back with Kleandros: the quest done={Q.Done("mercs")} (expected True) xp +{xp1 - xp0} (expected > 0 while earning={Gladiator.Progression.Experience.Earning}) disguise={Q.Has("disguise")} (expected False) his camp on the map={Q.Has("mercs_paid")}: {Chapter1Things.MenuText}");
+                    Gladiator.UI.ChoiceMenu.Instance?.Close();
+                    Chapter1Map.Force = true; yield return Wait(0.6f); Log($"main: map names {Chapter1Map.Instance?.Names}"); yield return Shot("m4b_mapa_kleandros");
+                    Chapter1Map.Force = false; yield return Wait(0.3f);
+                    // the second: three Persian camps, marked on the map
+                    yield return TalkTo(merc); Pick("TRABAJO"); yield return Wait(0.3f);
+                    Log($"main: Kleandros's second: q_raids={Q.Has("q_raids")} stage {Q.Stage("raids")} (expected 0) compass to the nearest camp={Q.Objective().HasValue}: {Chapter1Things.MenuText}");
+                    Gladiator.UI.ChoiceMenu.Instance?.Close();
+                    Chapter1Map.Force = true; yield return Wait(0.6f); Log($"main: map names {Chapter1Map.Instance?.Names}"); yield return Shot("m4c_mapa_persas");
+                    Chapter1Map.Force = false; yield return Wait(0.3f);
+                    foreach (var pc in new[] { "pcamp1", "pcamp2", "pcamp4" })
+                    {
+                        Chapter1Director.Put(pl, OnGround(M[pc].x + 9f, M[pc].z + 9f)); yield return Wait(2.5f);
+                        var chest = Chapter1Places.Things.Find(t => t.Kind == "chest" && t.Where == pc);
+                        if (chest == null) { Log($"main: FAIL no chest at {pc}"); continue; }
+                        // the chest first, with them standing: it does not count
+                        if (pc == "pcamp1") { T.Use(chest); yield return Wait(3.2f); Log($"main: {pc}'s chest with its Persians standing: raided={Q.Has("raided_" + pc)} (expected False)"); T.Use(chest); yield return Wait(0.8f); }
+                        Down(G(pc)); yield return Wait(1f);
+                        T.Use(chest); yield return Wait(3.2f);
+                        if (chest.Open) { T.Use(chest); yield return Wait(0.8f); }
+                        Log($"main: {pc} cleared and its chest emptied: raided={Q.Has("raided_" + pc)} (expected True) count {Q.Raided} stage {Q.Stage("raids")}");
+                    }
+                    Chapter1Map.Force = true; yield return Wait(0.6f); Log($"main: map names {Chapter1Map.Instance?.Names}"); yield return Shot("m4d_mapa_saqueados");
+                    Chapter1Map.Force = false; yield return Wait(0.3f);
+                    yield return BackTo("mcamp2");
+                    yield return TalkTo(merc);
+                    Log($"main: Kleandros offers: {Chapter1Things.MenuText}");
+                    Pick("SAQUEADOS"); yield return Wait(0.3f);
+                    Log($"main: the camps paid={Q.Done("raids")} (expected True) pack has the sword={Pack.Items.Contains("w:espada_mercenario")} the bow={Pack.Items.Contains("w:arco_mercenario")} (expected True), q_naphtha={Q.Has("q_naphtha")} the great camp on the map={Q.Has("found_pfort")} he asks={Chapter1Things.KleandrosAsks(Q)}: {Chapter1Things.MenuText}");
+                    Pick("HOMBRES"); yield return Wait(0.5f);
+                    Log($"main: with his men: fort_band={Q.Has("fort_band")} band {F.Band.Count} (expected 4) on the player's side={F.Band.TrueForAll(f => f.TeamId == pl.TeamId)}: {Chapter1Things.MenuText}");
+                    Gladiator.UI.ChoiceMenu.Instance?.Close();
+                    // they keep with him
+                    Vector3 w0 = pl.transform.position + pl.transform.forward * 30f; w0 = OnGround(w0.x, w0.z);
+                    for (float t = 0f; t < 9f; t += 0.1f) { Vector3 to = w0 - pl.transform.position; to.y = 0f; if (to.magnitude > 1.5f) { pl.Move(to.normalized); pl.SetFacing(to); } else pl.Move(Vector3.zero); yield return Wait(0.1f); }
+                    pl.Move(Vector3.zero); yield return Wait(2f);
+                    float far = 0f; foreach (var f in F.Band) if (f != null) far = Mathf.Max(far, Vector3.Distance(f.transform.position, pl.transform.position));
+                    Log($"main: the four after a walk of 30 m: the farthest {far:0.0} m from him (expected < 15: walking behind a running man)");
+                    yield return Shot("m4e_con_los_mercenarios");
+                }
                 if (merc != null)
                 {
                     // his dagger (the takedowns from behind)
@@ -1775,6 +1833,8 @@ namespace Gladiator.Arena
                 Chapter1.Hour = 11f; // by day: the alarm
                 Chapter1Director.Put(pl, far);
                 yield return Wait(2.5f);
+                for (float t = 0f; t < 10f && G("pfort_gate") == null; t += 0.5f) yield return Wait(0.5f);
+                { float bf = 0f; foreach (var f in Chapter1Foes.Instance.Band) if (f != null) bf = Mathf.Max(bf, Vector3.Distance(f.transform.position, pl.transform.position)); Log($"fort: the four came with him: {Chapter1Foes.Instance.BandAlive} standing, the farthest {bf:0.0} m (expected < 12)"); }
                 var fgate = G("pfort_gate"); var farch = G("pfort_arch"); var fyard = G("pfort_yard"); var fguard = G("pfort_guard");
                 var FF = Chapter1Foes.Instance;
                 int rooted = 0; if (farch != null) foreach (var f in farch.Foes) { var ai = f.GetComponent<EnemyAI>(); if (ai != null && ai.Rooted && f.CurrentWeapon != null && f.CurrentWeapon.Stats.IsBow) rooted++; }
@@ -1790,6 +1850,7 @@ namespace Gladiator.Arena
                 Chapter1Director.Put(pl, OnGround(fg.x, fg.z) + Vector3.up * 0.2f);
                 yield return Wait(2.5f);
                 float moved = 0f; if (farch != null) foreach (var f in farch.Foes) if (f != null && f.IsAlive) moved = Mathf.Max(moved, (f.transform.position - FF.HomeOf(f)).magnitude);
+                { int fighting = 0; foreach (var f in FF.Band) { var ai = f != null ? f.GetComponent<EnemyAI>() : null; if (ai != null && ai.enabled && ai.Target != null) fighting++; } Log($"fort: the four fighting {fighting} (expected > 0)"); }
                 Log($"fort: at the gate by day: archers awake={farch?.Awake} yard awake={fyard?.Awake} (expected True: the alarm), the archers moved at most {moved:0.0} m from their posts (expected < 1)");
                 yield return Shot("m5g_alarma");
                 // Arsames: at half his blood he calls two more Immortals out of his tent
@@ -1810,14 +1871,14 @@ namespace Gladiator.Arena
             var grate = Chapter1Places.Things.Find(t => t.Kind == "grate");
             Chapter1Director.Put(pl, grate.Pos + Vector3.up * 0.5f); yield return Wait(0.6f);
             Log($"main: at the grate before Kleandros's lesson E says '{T.Near().label ?? "(nothing)"}' (expected nothing)");
+            // Kleandros: the plunder for his clothes, and how to use the naphtha
+            if (merc != null) { yield return BackTo("mcamp2"); yield return TalkTo(merc); Pick("BOTIN"); yield return Wait(0.3f); Log($"main: Kleandros taught={Q.Has("naphtha_taught")} quest stage {Q.Stage("naphtha")} (expected 2) disguise={Q.Has("disguise")} (expected True) his men back {Chapter1Foes.Instance.BandAlive}, lost {Chapter1Foes.Instance.BandLost}: {Chapter1Things.MenuText}"); Gladiator.UI.ChoiceMenu.Instance?.Close(); }
             // the clothes to Pantites: the ways open only after it
             yield return TalkTo(pan);
             Log($"main: Pantites offers: {Chapter1Things.MenuText}");
             Pick("ROPA"); yield return Wait(0.3f);
             Log($"main: clothes given={Q.Has("clothes_given")} (expected True), the main quest at step {Q.Stage("main")} (expected 3): {Chapter1Things.MenuText}");
             Gladiator.UI.ChoiceMenu.Instance?.Close();
-            // Kleandros: how to use the naphtha
-            if (merc != null) { yield return TalkTo(merc); Pick("NAFTA"); yield return Wait(0.3f); Log($"main: Kleandros taught={Q.Has("naphtha_taught")} quest stage {Q.Stage("naphtha")} (expected 2): {Chapter1Things.MenuText}"); Gladiator.UI.ChoiceMenu.Instance?.Close(); }
             Chapter1Director.Put(pl, grate.Pos + Vector3.up * 0.5f); yield return Wait(0.6f);
             Log($"main: at the grate E says '{T.Near().label}'");
             T.Use(grate); yield return Wait(1f);
