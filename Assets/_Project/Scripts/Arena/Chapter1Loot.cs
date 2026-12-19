@@ -32,31 +32,31 @@ namespace Gladiator.Arena
             // Leonidas' camp: a few coins and the soldiers' bread
             ["camp"] = new Table { First = new[] { Item.Coins(2, 6), Item.Food("PAN Y QUESO") }, Again = new[] { Item.Coins(1, 3), Item.Food("PAN Y QUESO") } },
             // the Persians: darics and their arms; the Immortal's camp a breastplate too
-            ["pcamp1"] = new Table { First = new[] { Item.Coins(10, 18, "DARICOS PERSAS"), Item.Weapon("akinakes") }, Again = new[] { Item.Coins(5, 9, "DARICOS PERSAS") } },
-            ["pcamp2"] = new Table { First = new[] { Item.Coins(10, 18, "DARICOS PERSAS"), Item.Weapon("daga_persa") }, Again = new[] { Item.Coins(5, 9, "DARICOS PERSAS") } },
-            ["pcamp3"] = new Table { First = new[] { Item.Coins(18, 26, "DARICOS PERSAS"), Item.Armor("pectoral_cuero") }, Again = new[] { Item.Coins(6, 10, "DARICOS PERSAS") } },
-            ["pcamp4"] = new Table { First = new[] { Item.Coins(10, 18, "DARICOS PERSAS"), Item.Weapon("akinakes") }, Again = new[] { Item.Coins(5, 9, "DARICOS PERSAS") } },
-            ["pcamp5"] = new Table { First = new[] { Item.Coins(12, 20, "DARICOS PERSAS"), Item.Weapon("daga_persa") }, Again = new[] { Item.Coins(5, 9, "DARICOS PERSAS") } },
+            ["pcamp1"] = new Table { First = new[] { Item.Coins(6, 12, "DARICOS PERSAS"), Item.Weapon("akinakes") }, Again = new[] { Item.Coins(3, 6, "DARICOS PERSAS") } },
+            ["pcamp2"] = new Table { First = new[] { Item.Coins(6, 12, "DARICOS PERSAS"), Item.Weapon("daga_persa") }, Again = new[] { Item.Coins(3, 6, "DARICOS PERSAS") } },
+            ["pcamp3"] = new Table { First = new[] { Item.Coins(10, 16, "DARICOS PERSAS"), Item.Armor("pectoral_cuero") }, Again = new[] { Item.Coins(3, 6, "DARICOS PERSAS") } },
+            ["pcamp4"] = new Table { First = new[] { Item.Coins(6, 12, "DARICOS PERSAS"), Item.Weapon("akinakes") }, Again = new[] { Item.Coins(3, 6, "DARICOS PERSAS") } },
+            ["pcamp5"] = new Table { First = new[] { Item.Coins(8, 14, "DARICOS PERSAS"), Item.Weapon("daga_persa") }, Again = new[] { Item.Coins(3, 6, "DARICOS PERSAS") } },
             // the small bandit camps on the mountain road
-            ["bcamp1"] = new Table { First = new[] { Item.Coins(8, 15), Item.Food("PAN Y VINO") }, Again = new[] { Item.Coins(3, 7) } },
-            ["bcamp2"] = new Table { First = new[] { Item.Coins(10, 18), Item.Weapon("kopis") }, Again = new[] { Item.Coins(3, 7) } },
+            ["bcamp1"] = new Table { First = new[] { Item.Coins(5, 10), Item.Food("PAN Y VINO") }, Again = new[] { Item.Coins(2, 5) } },
+            ["bcamp2"] = new Table { First = new[] { Item.Coins(6, 12), Item.Weapon("kopis") }, Again = new[] { Item.Coins(2, 5) } },
             // Lykos and his bandits
-            ["bandits"] = new Table { First = new[] { Item.Coins(40, 40), Item.Armor("musleras_cuero"), Item.Armor("hombreras_cuero") } },
+            ["bandits"] = new Table { First = new[] { Item.Coins(30, 30), Item.Armor("musleras_cuero"), Item.Armor("hombreras_cuero") } },
             // the alpha wolf's cave: its pelt, Lisias' hunting spear and his arm guards
             ["caves_under"] = new Table { First = new[] { Item.Armor("piel_lobo"), Item.Weapon("venablo"), Item.Armor("manica_lino") } },
             // the lord of the Mycenaean fort
-            ["ruins_under"] = new Table { First = new[] { Item.Weapon("espada_micenica"), Item.Armor("casco_micenico"), Item.Coins(120, 120, "ORO MICENICO") } },
+            ["ruins_under"] = new Table { First = new[] { Item.Weapon("espada_micenica"), Item.Armor("casco_micenico"), Item.Coins(70, 70, "ORO MICENICO") } },
             // the towers
-            ["tower1"] = new Table { First = new[] { Item.Weapon("arco"), Item.Coins(10, 10) } },
-            ["pcampbig"] = new Table { First = new[] { Item.Coins(30, 45, "DARICOS PERSAS"), Item.Armor("pectoral_cuero") }, Again = new[] { Item.Coins(8, 14, "DARICOS PERSAS") } },
+            ["tower1"] = new Table { First = new[] { Item.Weapon("arco"), Item.Coins(8, 8) } },
+            ["pcampbig"] = new Table { First = new[] { Item.Coins(20, 30, "DARICOS PERSAS"), Item.Armor("pectoral_cuero") }, Again = new[] { Item.Coins(4, 8, "DARICOS PERSAS") } },
             // the Persians' great camp: its captain's chest
-            ["pfort"] = new Table { First = new[] { Item.Coins(90, 90, "DARICOS PERSAS"), Item.Armor("hombreras_hierro"), Item.Weapon("lanza_persa"), Item.Jewel("EL SELLO DE ARSAMES", 60) }, Again = new[] { Item.Coins(10, 18, "DARICOS PERSAS") } },
-            ["tower2"] = new Table { First = new[] { Item.Coins(25, 25), Item.Armor("botas_hierro") } },
-            ["falls_cave"] = new Table { First = new[] { Item.Coins(55, 55, "MONEDAS ANTIGUAS"), Item.Jewel("UNA COPA DE PLATA", 40), Item.Weapon("kopis") }, Again = new[] { Item.Coins(4, 9) } },
+            ["pfort"] = new Table { First = new[] { Item.Coins(60, 60, "DARICOS PERSAS"), Item.Armor("hombreras_hierro"), Item.Weapon("lanza_persa"), Item.Jewel("EL SELLO DE ARSAMES", 40) }, Again = new[] { Item.Coins(6, 12, "DARICOS PERSAS") } },
+            ["tower2"] = new Table { First = new[] { Item.Coins(15, 15), Item.Armor("botas_hierro") } },
+            ["falls_cave"] = new Table { First = new[] { Item.Coins(35, 35, "MONEDAS ANTIGUAS"), Item.Jewel("UNA COPA DE PLATA", 25), Item.Weapon("kopis") }, Again = new[] { Item.Coins(2, 6) } },
             // the bandits' den in the catacombs
             // the old silver mine: what the miners left when it fell on them
-            ["mine_under"] = new Table { First = new[] { Item.Coins(30, 30, "PLATA EN BRUTO"), Item.Jewel("UNA PEPITA DE PLATA", 35) }, Again = null },
-            ["catacombs"] = new Table { First = new[] { Item.Coins(80, 80), Item.Jewel("UN COLLAR DE ORO", 50), Item.Weapon("kopis") } },
+            ["mine_under"] = new Table { First = new[] { Item.Coins(20, 20, "PLATA EN BRUTO"), Item.Jewel("UNA PEPITA DE PLATA", 25) }, Again = null },
+            ["catacombs"] = new Table { First = new[] { Item.Coins(50, 50), Item.Jewel("UN COLLAR DE ORO", 30), Item.Weapon("kopis") } },
         };
 
         public const float RefillHours = 24f;
@@ -163,7 +163,7 @@ namespace Gladiator.Arena
             {
                 // not better than what is on: into the backpack if it fits (I), else sold for half
                 if (Pack.Receive(Pack.KeyOf(a))) return a.Name.ToUpperInvariant() + " (A LA MOCHILA)";
-                int v = Mathf.Max(5, a.Price / 2);
+                int v = Mathf.Max(3, a.Price / 4); // (a quarter, as the sellers pay)
                 coins += v;
                 return a.Name.ToUpperInvariant() + " (NO CABE EN LA MOCHILA: " + v + " DRACMAS)";
             }
@@ -176,7 +176,7 @@ namespace Gladiator.Arena
             if (cur != null)
             {
                 if (Pack.Receive(Pack.KeyOf(cur))) off = ", " + cur.Name.ToUpperInvariant() + " A LA MOCHILA";
-                else { int v = Mathf.Max(5, cur.Price / 2); coins += v; off = ", " + cur.Name.ToUpperInvariant() + " VENDIDA: " + v + " DRACMAS"; }
+                else { int v = Mathf.Max(3, cur.Price / 4); coins += v; off = ", " + cur.Name.ToUpperInvariant() + " VENDIDA: " + v + " DRACMAS"; }
             }
             return a.Name.ToUpperInvariant() + " (TE LA PONES" + off + ")";
         }

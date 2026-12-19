@@ -59,7 +59,7 @@ namespace Gladiator.Combat
         }
         readonly HoldWheel tauntWheel = new HoldWheel(), actWheel = new HoldWheel(), kitWheel = new HoldWheel();
         /// <summary>The healing wheel (held V in chapter I): up the potion, down the bandage.</summary>
-        static readonly string[] KitLabels = { "POCION DE VIDA", null, "VENDAJE", null };
+        static readonly string[] KitLabels = { "POCION DE VIDA", "PIEDRA DE AFILAR", "VENDAJE", null };
         int lastActivity = 2, pendingActivity = -1;
 
         /// <summary>True while a wheel is open (movement and attacks are paused).</summary>
@@ -102,7 +102,7 @@ namespace Gladiator.Combat
                 {
                     if (h.Wheel == null) h.Wheel = Gladiator.UI.TauntWheel.Create(title, labels);
                     if (h == tauntWheel) h.Wheel.SetLabel(Gladiator.UI.TauntWheel.HorseSlot, HorseLabel());
-                    if (h == kitWheel) { h.Wheel.SetLabel(0, Supplies.PotionLabel); h.Wheel.SetLabel(2, Supplies.BandageLabel); }
+                    if (h == kitWheel) { h.Wheel.SetLabel(0, Supplies.PotionLabel); h.Wheel.SetLabel(2, Supplies.BandageLabel); h.Wheel.SetLabel(1, Supplies.StoneLabel + (fighter.CurrentWeapon != null && WeaponWear.Wears(fighter.CurrentWeapon) ? "  FILO " + WeaponWear.Percent(fighter.CurrentWeapon) : "")); }
                     var view = AimCamera != null ? AimCamera.GetComponent<PS2RenderSetup>() : null;
                     h.Wheel.CenterOn(view != null ? view.ScreenRect.center : new Vector2(0.5f, 0.5f)); // split screen: in this player's half
                     h.Mouse = Vector2.zero;
@@ -204,9 +204,9 @@ namespace Gladiator.Combat
                 // held V: the healing wheel; a tap is still the phalanx's call
                 int k = UpdateWheel(kitWheel, GameInput.PhalanxHeld, "CURARSE", KitLabels, out busyK);
                 if (k == -1 && Phalanx.Instance != null) Phalanx.Instance.Request(fighter);
-                else if (k == 0 || k == 2)
+                else if (k == 0 || k == 1 || k == 2)
                 {
-                    string said = k == 0 ? Supplies.DrinkPotion(fighter) : Supplies.PutBandage(fighter);
+                    string said = k == 0 ? Supplies.DrinkPotion(fighter) : k == 1 ? WeaponWear.Sharpen(fighter) : Supplies.PutBandage(fighter);
                     if (said != null) Gladiator.UI.GameHUD.For(fighter)?.ShowMessage(said, 2.5f);
                 }
             }

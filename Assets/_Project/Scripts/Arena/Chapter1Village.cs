@@ -18,7 +18,7 @@ namespace Gladiator.Arena
         public static Chapter1Village Instance { get; private set; }
         /// <summary>The village rebuilt (its people at home, the refugees' camp the mercenaries').</summary>
         public static bool Rebuilt => Chapter1Quests.Instance != null && Chapter1Quests.Instance.Has("village_rebuilt");
-        public const int Reward = 60;
+        public const int Reward = 40;
         public const string MercCampName = "CAMPAMENTO DE MERCENARIOS";
         Fighter player; GameHUD hud;
         bool applied;

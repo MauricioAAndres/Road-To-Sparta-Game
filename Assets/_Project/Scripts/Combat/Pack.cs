@@ -27,7 +27,38 @@ namespace Gladiator.Combat
         static void ResetStatics() { Items.Clear(); Wearing = "propia"; QuestSource = null; }
 
         /// <summary>A chapter from its beginning: an empty pack.</summary>
-        public static void Reset() { Items.Clear(); }
+        public static void Reset() { Items.Clear(); Edges.Clear(); }
+
+        // ------------------------------------------------------------------ the edge of the weapons packed
+        /// <summary>The edge of each weapon in the pack, by its key (one for each copy; a copy with none is new).</summary>
+        public static readonly Dictionary<string, List<float>> Edges = new Dictionary<string, List<float>>();
+        static readonly Dictionary<string, float> heldEdges = new Dictionary<string, float>();
+        /// <summary>A weapon of his goes into the pack: its edge with it.</summary>
+        public static void KeepEdge(string key, float edge)
+        {
+            if (key == null || edge >= 0.999f) return;
+            if (!Edges.TryGetValue(key, out var l)) Edges[key] = l = new List<float>();
+            l.Add(edge);
+        }
+        /// <summary>A weapon comes out of the pack (or is sold): its edge (1 if it was new).</summary>
+        public static float TakeEdge(string key)
+        {
+            if (key == null || !Edges.TryGetValue(key, out var l) || l.Count == 0) return 1f;
+            float e = l[l.Count - 1]; l.RemoveAt(l.Count - 1);
+            if (l.Count == 0) Edges.Remove(key);
+            return e;
+        }
+        static Weapon Made(WeaponStats ws, string key) { var w = WeaponFactory.Create(ws); w.Edge = TakeEdge(key); return w; }
+        /// <summary>After a load: the edge the weapons in his hands had, if he holds the same ones.</summary>
+        public static void EdgesInHand(Fighter p)
+        {
+            if (p == null) return;
+            if (p.CurrentWeapon != null && heldEdges.TryGetValue("main", out float a) && KeyOf(p.CurrentWeapon.Stats) == heldKey("main")) p.CurrentWeapon.Edge = a;
+            var s = Second(p);
+            if (s != null && heldEdges.TryGetValue("second", out float b) && KeyOf(s.Stats) == heldKey("second")) s.Edge = b;
+        }
+        static readonly Dictionary<string, string> heldKeys = new Dictionary<string, string>();
+        static string heldKey(string slot) => heldKeys.TryGetValue(slot, out var k) ? k : null;
 
         // ------------------------------------------------------------------ the clothes
         public class Cloth { public string Id, Name, Desc; public float Kg; }
@@ -236,21 +267,22 @@ namespace Gladiator.Combat
                 if (p.CurrentWeapon == null)
                 {
                     Items.RemoveAt(at);
-                    p.Equip(WeaponFactory.Create(ws));
+                    p.Equip(Made(ws, key));
                 }
                 else if (Second(p) == null && p.EquippedShield == null)
                 {
                     Items.RemoveAt(at);
-                    WeaponSwap.Give(p, WeaponFactory.Create(ws));
+                    WeaponSwap.Give(p, Made(ws, key));
                 }
                 else
                 {
                     old = KeyOf(p.CurrentWeapon.Stats);
                     string why = CannotTake(old, key); if (why != null) return why;
                     Items.RemoveAt(at);
+                    float oldEdge = p.CurrentWeapon.Edge;
                     p.ForgetWeapon(p.CurrentWeapon);
-                    p.Equip(WeaponFactory.Create(ws));
-                    Items.Add(old);
+                    p.Equip(Made(ws, key));
+                    Items.Add(old); KeepEdge(old, oldEdge);
                 }
             }
             else if (k == Kind.Shield)
@@ -310,6 +342,8 @@ namespace Gladiator.Combat
             if (s.Index == SlotClothes) return "SIEMPRE LLEVAS ALGO PUESTO: PONTE OTRA ROPA DE LA MOCHILA";
             if (!p.IsAlive || p.KnockedOut) return "AHORA NO";
             string why = CannotTake(s.Key); if (why != null) return why;
+            var held = s.Index == SlotMain ? p.CurrentWeapon : s.Index == SlotSecond ? Second(p) : null;
+            if (held != null) KeepEdge(s.Key, held.Edge);
             Remove(p, s);
             Items.Add(s.Key);
             Debug.Log($"[PACK] off: {s.Key}; pack {Load:0.0} kg");
@@ -322,8 +356,9 @@ namespace Gladiator.Combat
             if (p == null || s == null || s.Key == null) return null;
             if (s.Index == SlotClothes) return "NO VAS A IR DESNUDO";
             if (s.Index == SlotMain && p.CurrentWeapon != null) { p.DropWeapon(p.transform.forward * 1.5f); return "SUELTAS " + NameOf(s.Key).ToUpperInvariant(); }
+            float edge = s.Index == SlotSecond && Second(p) != null ? Second(p).Edge : 1f;
             Remove(p, s);
-            if (KindOf(s.Key) == Kind.Weapon) PutDown(p, WeaponOf(s.Key));
+            if (KindOf(s.Key) == Kind.Weapon) PutDown(p, WeaponOf(s.Key), edge);
             return "DEJAS " + NameOf(s.Key).ToUpperInvariant() + " EN EL SUELO";
         }
 
@@ -331,7 +366,8 @@ namespace Gladiator.Combat
         public static string DropPacked(Fighter p, string key)
         {
             if (!Items.Remove(key)) return null;
-            if (KindOf(key) == Kind.Weapon) PutDown(p, WeaponOf(key));
+            float edge = TakeEdge(key);
+            if (KindOf(key) == Kind.Weapon) PutDown(p, WeaponOf(key), edge);
             Debug.Log($"[PACK] dropped: {key}; pack {Load:0.0} kg");
             return "DEJAS " + NameOf(key).ToUpperInvariant() + " EN EL SUELO";
         }
@@ -357,10 +393,11 @@ namespace Gladiator.Combat
         }
 
         /// <summary>A weapon on the ground in front of him (anybody can pick it up).</summary>
-        static void PutDown(Fighter p, WeaponStats ws)
+        static void PutDown(Fighter p, WeaponStats ws, float edge = 1f)
         {
             if (p == null || ws == null) return;
             var w = WeaponFactory.Create(ws);
+            w.Edge = edge;
             Vector3 fw = p.transform.forward; fw.y = 0f;
             w.transform.position = p.transform.position + fw.normalized * 0.9f + Vector3.up * 0.4f;
             w.transform.rotation = Quaternion.LookRotation(Vector3.Cross(Vector3.up, fw.normalized), Vector3.up);
@@ -373,16 +410,31 @@ namespace Gladiator.Combat
         {
             var l = new List<string>(Items);
             l.Add("wear:" + Wearing);
+            foreach (var kv in Edges) foreach (var e in kv.Value) l.Add("edge:" + kv.Key + "=" + e.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture));
+            return l;
+        }
+
+        /// <summary>The save, with the edge of the weapons in his hands.</summary>
+        public static List<string> Save(Fighter p)
+        {
+            var l = Save();
+            if (p == null) return l;
+            if (p.CurrentWeapon != null && WeaponWear.Wears(p.CurrentWeapon)) l.Add("held:main=" + KeyOf(p.CurrentWeapon.Stats) + "=" + p.CurrentWeapon.Edge.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture));
+            var s = Second(p);
+            if (s != null && WeaponWear.Wears(s)) l.Add("held:second=" + KeyOf(s.Stats) + "=" + s.Edge.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture));
             return l;
         }
 
         public static void Restore(List<string> saved)
         {
-            Items.Clear();
+            Items.Clear(); Edges.Clear(); heldEdges.Clear(); heldKeys.Clear();
             if (saved == null) return;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
             foreach (var s in saved)
             {
                 if (s.StartsWith("wear:")) { Wearing = s.Substring(5); continue; }
+                if (s.StartsWith("edge:")) { int eq = s.LastIndexOf('='); if (eq > 5 && float.TryParse(s.Substring(eq + 1), System.Globalization.NumberStyles.Float, inv, out float e)) KeepEdge(s.Substring(5, eq - 5), e); continue; }
+                if (s.StartsWith("held:")) { var parts = s.Substring(5).Split('='); if (parts.Length == 3 && float.TryParse(parts[2], System.Globalization.NumberStyles.Float, inv, out float e)) { heldKeys[parts[0]] = parts[1]; heldEdges[parts[0]] = e; } continue; }
                 if (KgOf(s) > 0f || KindOf(s) == Kind.Clothes) Items.Add(s);
             }
         }

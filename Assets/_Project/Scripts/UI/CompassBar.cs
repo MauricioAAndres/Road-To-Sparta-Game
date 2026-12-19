@@ -22,6 +22,16 @@ namespace Gladiator.UI
         readonly RectTransform[] foeMarks = new RectTransform[MaxFoes];
         /// <summary>The direction the compass looks along (the camera).</summary>
         public Transform Viewer;
+        /// <summary>Whose compass it is (the other players are shown on it as blue diamonds with their names); null: the
+        /// player nearest the viewer.</summary>
+        public Gladiator.Combat.Fighter Owner;
+        /// <summary>The other players (split screen, online): where they are, found by the compass itself.</summary>
+        public readonly System.Collections.Generic.List<Gladiator.Combat.Fighter> Mates = new System.Collections.Generic.List<Gladiator.Combat.Fighter>();
+        const int MaxMates = 4;
+        readonly RectTransform[] mateMarks = new RectTransform[MaxMates];
+        readonly Text[] mateLabels = new Text[MaxMates];
+        float matesT;
+        static readonly Color MateColor = new Color(0.35f, 0.8f, 1f);
 
         RectTransform strip, marker;
         Text markerLabel;
@@ -65,6 +75,21 @@ namespace Gladiator.UI
                 m.gameObject.SetActive(false);
                 foeMarks[i] = m;
             }
+            for (int i = 0; i < MaxMates; i++)
+            {
+                var m = Img(rt, "Mate", MateColor);
+                m.anchorMin = m.anchorMax = new Vector2(0.5f, 0.5f);
+                m.sizeDelta = new Vector2(8f, 8f);
+                m.localRotation = Quaternion.Euler(0, 0, 45f);
+                m.gameObject.AddComponent<Outline>().effectColor = new Color(0f, 0f, 0f, 0.85f);
+                m.gameObject.SetActive(false);
+                mateMarks[i] = m;
+                var l = Label(rt, font, "", 9, MateColor);
+                l.rectTransform.anchorMin = l.rectTransform.anchorMax = new Vector2(0.5f, 1f);
+                l.rectTransform.pivot = new Vector2(0.5f, 0f);
+                l.gameObject.SetActive(false);
+                mateLabels[i] = l;
+            }
             marker = Img(rt, "Objective", new Color(1f, 0.78f, 0.2f));
             marker.anchorMin = marker.anchorMax = new Vector2(0.5f, 0.5f);
             marker.sizeDelta = new Vector2(9f, 9f);
@@ -72,6 +97,31 @@ namespace Gladiator.UI
             markerLabel = Label(rt, font, "", 10, new Color(1f, 0.8f, 0.3f));
             markerLabel.rectTransform.anchorMin = markerLabel.rectTransform.anchorMax = new Vector2(0.5f, 0f);
             markerLabel.rectTransform.pivot = new Vector2(0.5f, 1f);
+        }
+
+        static string Short(string n)
+        {
+            if (string.IsNullOrEmpty(n)) return "ALIADO";
+            int sp = n.IndexOf(' '); if (sp > 0 && n.Length > 12) n = n.Substring(0, sp);
+            if (n.Length > 10) n = n.Substring(0, 10);
+            return n.ToUpperInvariant();
+        }
+
+        /// <summary>The other players: the local ones (split screen) and the remote ones (online), not the owner.</summary>
+        void FindMates(Vector3 from)
+        {
+            Mates.Clear();
+            var all = new System.Collections.Generic.List<Gladiator.Combat.Fighter>();
+            foreach (var f in Gladiator.Combat.Fighter.All)
+                if (f != null && f.GetComponent<Gladiator.Combat.PlayerController>() != null && f.GetComponent<Gladiator.Combat.PlayerController>().enabled) all.Add(f);
+            var av = Gladiator.Net.NetAvatars.Instance;
+            if (av != null) foreach (var r in av.Remotes) if (r != null && r.Fighter != null && !all.Contains(r.Fighter)) all.Add(r.Fighter);
+            if (Owner == null || !Owner)
+            {
+                float best = 1e9f;
+                foreach (var f in all) { if (f.GetComponent<Gladiator.Combat.PlayerController>() == null) continue; float d = (f.transform.position - from).sqrMagnitude; if (d < best) { best = d; Owner = f; } }
+            }
+            foreach (var f in all) if (f != Owner && Mates.Count < MaxMates) Mates.Add(f);
         }
 
         static RectTransform Img(RectTransform parent, string name, Color c)
@@ -122,6 +172,29 @@ namespace Gladiator.UI
                 if (on) { Vector3 tf = Foes[i] - v.position; tf.y = 0f; fd = Mathf.DeltaAngle(yaw, Mathf.Atan2(tf.x, tf.z) * Mathf.Rad2Deg); on = Mathf.Abs(fd) < Fov; }
                 if (foeMarks[i].gameObject.activeSelf != on) foeMarks[i].gameObject.SetActive(on);
                 if (on) foeMarks[i].anchoredPosition = new Vector2(fd / Fov * (Half - 5f), 0f);
+            }
+            if ((matesT -= Time.unscaledDeltaTime) <= 0f) { matesT = 0.3f; FindMates(v.position); }
+            for (int i = 0; i < MaxMates; i++)
+            {
+                var m = i < Mates.Count ? Mates[i] : null;
+                bool on = m != null && m.gameObject.activeInHierarchy;
+                float md = 0f;
+                if (on)
+                {
+                    Vector3 tm = m.transform.position - v.position; tm.y = 0f;
+                    Vector3 own = Owner != null ? m.transform.position - Owner.transform.position : tm; own.y = 0f;
+                    on = own.magnitude > 5f; // (beside him: no need)
+                    md = Mathf.DeltaAngle(yaw, Mathf.Atan2(tm.x, tm.z) * Mathf.Rad2Deg);
+                }
+                if (mateMarks[i].gameObject.activeSelf != on) { mateMarks[i].gameObject.SetActive(on); mateLabels[i].gameObject.SetActive(on); }
+                if (!on) continue;
+                bool back = Mathf.Abs(md) > Fov;
+                float mx = Mathf.Clamp(md / Fov, -1f, 1f) * (Half - 5f);
+                mateMarks[i].anchoredPosition = new Vector2(mx, 0f);
+                string nm = Short(m.DisplayName);
+                if (!m.IsAlive) nm += " (CAIDO)";
+                mateLabels[i].text = back ? (md < 0f ? "< " + nm : nm + " >") : nm;
+                mateLabels[i].rectTransform.anchoredPosition = new Vector2(Mathf.Clamp(mx, -Half + 30f, Half - 30f), 0f);
             }
             bool has = Target.HasValue;
             if (marker.gameObject.activeSelf != has) { marker.gameObject.SetActive(has); markerLabel.gameObject.SetActive(has); }

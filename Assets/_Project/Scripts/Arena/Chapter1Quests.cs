@@ -26,7 +26,7 @@ namespace Gladiator.Arena
             public float[] Kill;  // for the steps that are to kill: how far round the step's mark the enemies are shown on the compass
         }
 
-        public static readonly Quest[] All =
+        static readonly Quest[] Own =
         {
             new Quest { Id = "main", Title = "EL CAMINO A TEBAS", Given = "q_main",
                 Steps = new[] { "REUNETE CON PANTITES EN SU CAMPAMENTO, ANTE LAS PUERTAS DE BEOCIA (LA X ROJA DEL MAPA)", "CONSIGUE ROPA DE MERCENARIO O DE ALDEANO PARA TI Y LOS CUATRO (KLEANDROS Y SUS MERCENARIOS, O LA GENTE DE LA ALDEA)", "LLEVALE LA ROPA A PANTITES Y SUS HOPLITAS", "BUSCA UNA FORMA DE CRUZAR LA MURALLA: LOS PESCADORES, LA ALDEA, LOS MERCENARIOS... O ALGO MAS ESCONDIDO", "CRUZA LA MURALLA DE BEOCIA: PANTITES Y LOS SUYOS ESPERARAN FUERA TU SOGA" },
@@ -70,6 +70,10 @@ namespace Gladiator.Arena
                 Steps = new[] { "RECUPERA LA ESTATUA DE ARTEMISA DEL CAMPAMENTO PERSA MAS AL SUR DEL CAMINO DE LA MONTAÑA", "DEVUELVE LA ESTATUA A SU PEDESTAL EN EL SANTUARIO DE ARTEMISA", "ENCUENTRA LA CABEZA DE LA ESTATUA", "PON LA CABEZA EN LA ESTATUA DE ARTEMISA", "HABLA CON LA SACERDOTISA CALIRROE AL CAER LA NOCHE" },
                 Facts = new[] { "statue_taken", "statue_back", "head_found", "head_back", "rite_done" }, Where = new[] { "statue_loot", "artemis_pedestal", null, "artemis_pedestal", "priestess" }, Ordered = true, Kill = new[] { 40f, 0f, 0f, 0f, 0f } },
         };
+
+        /// <summary>Every quest: chapter I's own, and the allied captains' jobs.</summary>
+        public static readonly Quest[] All = Join(Own, Chapter1Allies.Quests());
+        static Quest[] Join(Quest[] a, Quest[] b) { var l = new List<Quest>(a); l.AddRange(b); return l.ToArray(); }
 
         public static Quest ById(string id) { foreach (var q in All) if (q.Id == id) return q; return null; }
 
@@ -129,6 +133,7 @@ namespace Gladiator.Arena
                 var l = new List<KeyValuePair<string, string>>();
                 if (c.Has("naphtha") && !c.Has("naphtha_placed") && !c.Has("way_grate")) l.Add(c.Has("naphtha_taught") ? new KeyValuePair<string, string>("Vasijas de nafta", "Fuego persa. Kleandros te enseno: en la reja del rio, E para ponerlas contra los barrotes, y un golpe con el arma.")
                                                                                                          : new KeyValuePair<string, string>("Botin de Arsames", "Plata persa y dos vasijas de nafta, robadas del gran campamento. Llevaselo a Kleandros."));
+                Chapter1Allies.Carried(c, l);
                 if (c.Has("clothes_got") && !c.Has("clothes_given")) l.Add(new KeyValuePair<string, string>("Fardo de ropa", "Ropa " + (c.Has("disguise") ? "de mercenario" : "de aldeano") + " para Pantites y sus tres hoplitas. Llevasela a su campamento, ante las puertas."));
                 return l;
             };

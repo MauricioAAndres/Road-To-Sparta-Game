@@ -859,6 +859,7 @@ namespace Gladiator.Arena
             var look = Prologue.SpartanLook(name, 2000 + i * 23);
             look.ClothOverride = new Color(0.16f, 0.2f, 0.4f);
             look.CrestOverride = new Color(0.08f, 0.08f, 0.1f);
+            look.CapeOverride = new Color(0.13f, 0.2f, 0.5f); // the Thebans' blue cloak (not the Spartan red)
             var f = CharacterFactory.Create(name, look, pos, Quaternion.LookRotation(Vector3.left), 1, Prologue.SpartanArmor());
             BotLooks[f] = look;
             f.Equip(WeaponFactory.Create(k % 4 == 3 ? WeaponLibrary.Gladius : WeaponLibrary.Spear));

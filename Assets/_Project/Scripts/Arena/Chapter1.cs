@@ -85,7 +85,7 @@ namespace Gladiator.Arena
             if (hud != null && hud.Compass != null)
             {
                 hud.Compass.gameObject.SetActive(true);
-                hud.Compass.Viewer = Camera.main != null ? Camera.main.transform : null;
+                hud.Compass.Viewer = Camera.main != null ? Camera.main.transform : null; hud.Compass.Owner = p;
                 hud.Compass.Target = Chapter1Places.BoeotiaGate;
                 hud.Compass.TargetName = "TEBAS";
             }
@@ -97,6 +97,8 @@ namespace Gladiator.Arena
             Chapter1Critters.Attach(gameObject, p);
             Chapter1Main.Attach(gameObject, p, h);
             Chapter1Quests.Attach(gameObject, p, h);
+            Chapter1Encounters.Attach(gameObject, p, h, GetComponent<ArenaBootstrap>()); // what one comes upon on the roads; Filon the pedlar
+            Chapter1Allies.Attach(gameObject, p, h, GetComponent<ArenaBootstrap>()); // the allied Greeks' camps: their jobs, their strong men
             Chapter1Map.Attach(gameObject, h);
             // a fallen hoplite lies there: E to come back at his last resting place (together: a companion can raise him)
             p.Health.Unkillable = true;
@@ -1912,6 +1914,409 @@ namespace Gladiator.Arena
             yield return OverTheWall("main");
         }
 
+        /// <summary>"-ch1allies": the three camps of the Greek allies (pictures), each captain's two jobs taken, done and paid
+        /// (the band finished, the stolen goods brought back), the four strong men beaten at arm-wrestling (once a day), a
+        /// weak arm beaten by Bulis, and the new prices.</summary>
+        IEnumerator AlliesRun()
+        {
+            var A = Chapter1Allies.Instance; var T = Chapter1Things.Instance; var Q = Chapter1Quests.Instance;
+            if (A == null || T == null || Q == null) { Log("allies: FAIL nothing to test"); yield break; }
+            Chapter1.Hour = 11f;
+            Chapter1Loot.Drachmas = 100;
+            Log($"allies: {Chapter1Quests.All.Length} quests in all, {Chapter1Allies.Jobs.Length} jobs");
+            Fighter FolkNamed(string n) { foreach (var f in T.Folk) if (f != null && f.DisplayName.StartsWith(n)) return f; return null; }
+            IEnumerator Before(Fighter man)
+            {
+                Chapter1Director.Put(pl, man.transform.position + man.transform.forward * 1.8f + Vector3.up * 0.3f);
+                yield return Wait(0.8f);
+                T.OpenTalk(man); yield return Wait(0.3f);
+            }
+            foreach (var camp in Chapter1Allies.Camps)
+            {
+                Vector3 c = Chapter1Places.Marks[camp.Id];
+                Chapter1Director.Put(pl, c + new Vector3(0f, 0.4f, -14f));
+                yield return Wait(2.5f);
+                yield return View("ally_" + camp.Id + "_1", c + new Vector3(16f, 8f, -15f), c + Vector3.up * 1.2f);
+                var cap = FolkNamed(camp.Captain); var wr = FolkNamed(camp.Wrestler);
+                int men = 0; foreach (var f in T.Folk) if (f != null && Vector3.Distance(f.transform.position, c) < 25f) men++;
+                Log($"allies {camp.Id}: captain={cap != null} wrestler={wr != null} people in the camp {men} (expected 5)");
+                if (cap == null) continue;
+                yield return View("ally_" + camp.Id + "_2", cap.transform.position + cap.transform.forward * 3.5f + Vector3.up * 1.7f, cap.transform.position + Vector3.up * 1.3f);
+                foreach (var j in Chapter1Allies.Jobs)
+                {
+                    if (j.Camp != camp.Id) continue;
+                    yield return Before(cap);
+                    Log($"allies {j.Id}: {Chapter1Things.MenuText}");
+                    ChoiceMenu.Instance?.ChooseLabel("¿NECESITAN AYUDA"); yield return Wait(0.3f);
+                    Log($"allies {j.Id} offer: {Chapter1Things.MenuText}");
+                    if (j.Kill) yield return Shot("ally_" + camp.Id + "_offer");
+                    ChoiceMenu.Instance?.ChooseLabel("CUENTA CONMIGO"); yield return Wait(0.3f);
+                    ChoiceMenu.Instance?.Close();
+                    var obj = Q.Objective();
+                    Vector3 s = Chapter1Places.Marks[j.Id + "_spot"];
+                    Log($"allies {j.Id}: taken={Q.Has("q_" + j.Id)} followed={Q.Tracked} compass to the spot={(obj.HasValue && Vector3.Distance(obj.Value, s) < 1f)}");
+                    Chapter1Director.Put(pl, s + new Vector3(14f, 0.6f, 14f));
+                    yield return Wait(3f);
+                    var foes = A.FoesOf(j.Id);
+                    int alive = 0; if (foes != null) foreach (var f in foes) if (f != null && f.IsAlive) alive++;
+                    Log($"allies {j.Id}: the band made: {alive} {j.Foe}s alive (expected {j.N}) at px ({Chapter1Gen.PixelX(s.x):0},{Chapter1Gen.PixelY(s.z):0})");
+                    yield return View("ally_" + j.Id, s + new Vector3(12f, 6f, 12f), s + Vector3.up);
+                    if (foes != null) foreach (var f in foes) if (f != null && f.IsAlive) f.Health.TakeDamage(99999f);
+                    yield return Wait(1.5f);
+                    if (!j.Kill)
+                    {
+                        Ch1Thing loot = null; foreach (var t in Chapter1Places.Things) if (t.Kind == "allyloot" && t.Key == j.Id) loot = t;
+                        Chapter1Director.Put(pl, loot.Pos + new Vector3(1.2f, 0.4f, 0f));
+                        yield return Wait(0.6f);
+                        var near = T.Near();
+                        Log($"allies {j.Id}: by the goods: E would '{near.label}' takeable={A.Takeable(loot)}");
+                        A.Take(loot); yield return Wait(0.3f);
+                        bool listed = false; foreach (var kv in Pack.QuestSource()) if (kv.Key == j.Item) listed = true;
+                        Log($"allies {j.Id}: taken={Q.Has(j.Id + "_got")} in the MISION list={listed}");
+                    }
+                    else Log($"allies {j.Id}: the band down: done={Q.Has(j.Id + "_done")}");
+                    int d0 = Chapter1Loot.Drachmas;
+                    yield return Before(cap);
+                    Log($"allies {j.Id} back: {Chapter1Things.MenuText}");
+                    ChoiceMenu.Instance?.ChooseLabel(j.Kill ? "YA ESTA" : "AQUI TIENES"); yield return Wait(0.3f);
+                    Log($"allies {j.Id}: paid={Q.Has(j.Id + "_paid")} drachmas {d0} -> {Chapter1Loot.Drachmas} (expected +{j.Reward}) quest done={Q.Done(j.Id)}; {ChoiceMenu.Instance?.Said}");
+                    ChoiceMenu.Instance?.Close();
+                }
+                yield return Before(cap);
+                Log($"allies {camp.Id} after both: {Chapter1Things.MenuText}");
+                ChoiceMenu.Instance?.Close();
+            }
+            // the strong men
+            foreach (var w in Chapter1Allies.Wrestlers)
+            {
+                var man = FolkNamed(w.Name);
+                if (man == null) { Log($"wrestle {w.Name}: FAIL not found"); continue; }
+                Chapter1Director.Put(pl, man.transform.position + Vector3.forward * 6f + Vector3.up * 0.4f);
+                yield return Wait(2.5f);
+                yield return Before(man);
+                Log($"wrestle {w.Name}: {Chapter1Things.MenuText}");
+                int d0 = Chapter1Loot.Drachmas;
+                A.BotRate = 9f;
+                ChoiceMenu.Instance?.ChooseLabel("¿UNA PULSEADA"); yield return Wait(2.6f);
+                yield return Shot("ally_wrestle_" + w.Name + "_a");
+                float b0 = A.Bar; yield return Wait(1.2f);
+                yield return Shot("ally_wrestle_" + w.Name + "_b");
+                Log($"wrestle {w.Name}: the bar {b0:0.00} -> {A.Bar:0.00} under way");
+                for (float t = 0f; t < 35f && A.Wrestling; t += 0.25f) yield return Wait(0.25f);
+                Log($"wrestle {w.Name}: won={A.LastWon} (expected True) in {A.LastSeconds:0.0} s, drachmas {d0} -> {Chapter1Loot.Drachmas} (expected +{w.Prize}); {ChoiceMenu.Instance?.Said}");
+                yield return Shot("ally_wrestle_" + w.Name + "_c");
+                ChoiceMenu.Instance?.ChooseLabel("¿UNA PULSEADA"); yield return Wait(0.3f);
+                Log($"wrestle {w.Name}: again the same day: wrestling={A.Wrestling} (expected False); {ChoiceMenu.Instance?.Said}");
+                ChoiceMenu.Instance?.Close();
+            }
+            // a weak arm against Bulis, the next day
+            {
+                Chapter1.Day++;
+                var man = FolkNamed("Bulis");
+                if (man != null)
+                {
+                    yield return Before(man);
+                    int d0 = Chapter1Loot.Drachmas;
+                    A.BotRate = 3.5f;
+                    ChoiceMenu.Instance?.ChooseLabel("¿UNA PULSEADA");
+                    for (float t = 0f; t < 35f && (A.Wrestling || t < 1f); t += 0.25f) yield return Wait(0.25f);
+                    Log($"wrestle Bulis, a weak arm: won={A.LastWon} (expected False) in {A.LastSeconds:0.0} s, drachmas {d0} -> {Chapter1Loot.Drachmas} (expected the same)");
+                    ChoiceMenu.Instance?.Close();
+                }
+                A.BotRate = 0f;
+            }
+            // the prices now
+            var keys = new[] { "w:gladius", "w:kopis", "w:spatha", "w:lanza", "s:parma", "s:clipeus", "a:pectoral_cuero", "a:galea_cuero", "potion", "bandage", "whetstone" };
+            var sb = new System.Text.StringBuilder();
+            foreach (var k in keys) sb.Append(k).Append(' ').Append(Chapter1Things.WarePrice(k)).Append(" (sells ").Append(Chapter1Things.SellPrice(k)).Append(")  ");
+            Log("prices: " + sb);
+        }
+
+        /// <summary>"-ch1enc": the roadside encounters (each of the five, seen through), Filon the pedlar, the smithy (buying
+        /// and selling), the philosopher's house, the signposts off the roads, a boss's stomp against a rider, a weapon
+        /// picked up going to the second place (never two in the hands), the Thebans' blue cloak.</summary>
+        IEnumerator EncRun()
+        {
+            var E = Chapter1Encounters.Instance; var T = Chapter1Things.Instance;
+            var boot = FindAnyObjectByType<ArenaBootstrap>();
+            if (E == null || T == null) { Log("enc: FAIL nothing to test"); yield break; }
+            Chapter1.Hour = 11f;
+            Chapter1Loot.Drachmas = 400;
+            Vector3 P(float px, float py, float up) { float x = Chapter1Gen.WorldX(px), z = Chapter1Gen.WorldZ(py); return new Vector3(x, Mathf.Max(0f, Chapter1Land.HeightAt(x, z)) + up, z); }
+            Log($"signs: {Chapter1Places.SignsMoved} moved off the roads");
+            // 1. the five encounters, one after the other, on the middle and the coast roads
+            float[] spots = { 579,330, 577,360, 869,356, 815,520, 760,566, 470,592, 338,388, 780,243 };
+            foreach (var kind in Chapter1Encounters.Kinds)
+            {
+                bool began = false;
+                for (int s = 0; s < spots.Length && !began; s += 2)
+                {
+                    for (int dir = 0; dir < 2 && !began; dir++)
+                    {
+                        Chapter1Director.Put(pl, P(spots[s], spots[s + 1], 0.4f));
+                        pl.SetFacing(dir == 0 ? Vector3.back : Vector3.forward);
+                        pl.transform.rotation = Quaternion.LookRotation(dir == 0 ? Vector3.back : Vector3.forward);
+                        yield return Wait(0.6f);
+                        E.Force = kind;
+                        began = E.TryBegin();
+                    }
+                }
+                if (!began) { Log($"enc {kind}: FAIL could not begin anywhere"); E.Force = null; continue; }
+                var e = E.Current;
+                Log($"enc {kind}: began at px ({Chapter1Gen.PixelX(e.At.x):0},{Chapter1Gen.PixelY(e.At.z):0}): people {e.People.Count} foes {e.Foes.Count} props {e.Props.Count}");
+                Vector3 side = Vector3.Cross(Vector3.up, e.Dir).normalized;
+                Vector3 look = e.At + side * 5f;
+                yield return View("enc_" + kind + "_1", look + e.Dir * 14f - side * 9f + Vector3.up * 6f, look);
+                // walk up to it
+                Chapter1Director.Put(pl, e.At - e.Dir * 12f + Vector3.up * 0.3f);
+                yield return Wait(1.5f);
+                switch (kind)
+                {
+                    case "wolves":
+                    case "persians":
+                    {
+                        int onMe = 0; foreach (var f in e.Foes) { var ai = f.GetComponent<EnemyAI>(); if (ai != null && ai.OnlyTarget == pl) onMe++; }
+                        Log($"enc {kind}: engaged={e.Engaged} foes after the player {onMe}/{e.Foes.Count} (expected all)");
+                        yield return Shot("enc_" + kind + "_2");
+                        foreach (var f in e.Foes) if (f != null && f.IsAlive) f.Health.TakeDamage(f.Health.Current + 10f);
+                        yield return Wait(1.5f);
+                        break;
+                    }
+                    case "quarrel":
+                    {
+                        var a = e.People[0];
+                        Chapter1Director.Put(pl, a.transform.position - e.Dir * 2f + Vector3.up * 0.3f);
+                        yield return Wait(1f);
+                        yield return Shot("enc_quarrel_2");
+                        T.OpenTalk(a); yield return Wait(0.3f);
+                        ChoiceMenu.Instance?.ChooseLabel("¿QUE SUCEDE"); yield return Wait(0.3f);
+                        Log($"enc quarrel: {Chapter1Things.MenuText}");
+                        yield return Shot("enc_quarrel_3");
+                        int coins = Chapter1Loot.Drachmas;
+                        ChoiceMenu.Instance?.ChooseLabel(Chapter1Encounters.Instance.Current.Story == 0 ? "YO PAGO" : "YO OS DOY"); yield return Wait(1f);
+                        Log($"enc quarrel: settled={e.Done} drachmas {coins} -> {Chapter1Loot.Drachmas} (expected -15) potions {Supplies.Potions}");
+                        break;
+                    }
+                    case "cart":
+                    {
+                        var m = e.People[0];
+                        Chapter1Director.Put(pl, m.transform.position + m.transform.forward * 1.6f + Vector3.up * 0.3f);
+                        yield return Wait(0.8f);
+                        T.OpenTalk(m); yield return Wait(0.3f);
+                        Log($"enc cart: {Chapter1Things.MenuText}");
+                        yield return Shot("enc_cart_2");
+                        ChoiceMenu.Instance?.ChooseLabel("TE AYUDO"); yield return Wait(3f);
+                        Log($"enc cart: righted={e.Done} cart upright {(e.Pivot != null ? Vector3.Angle(e.Pivot.up, Vector3.up) : -1f):0} deg (expected 0)");
+                        yield return View("enc_cart_3", look + e.Dir * 12f - side * 8f + Vector3.up * 5f, look);
+                        break;
+                    }
+                    case "escort":
+                    {
+                        var m = e.People[0];
+                        Chapter1Director.Put(pl, m.transform.position + m.transform.forward * 1.6f + Vector3.up * 0.3f);
+                        yield return Wait(0.8f);
+                        T.OpenTalk(m); yield return Wait(0.3f);
+                        Log($"enc escort: {Chapter1Things.MenuText}");
+                        ChoiceMenu.Instance?.ChooseLabel("TE ACOMPA"); yield return Wait(0.5f);
+                        Log($"enc escort: on the way={e.Stage == 1} carter on the bench={m.OnBench} length {e.Length:0} m");
+                        // walk along with it a while
+                        for (float t = 0f; t < 6f; t += Time.deltaTime) { Vector3 d = e.Cart.position - e.Cart.right * 2.5f - pl.transform.position; d.y = 0f; pl.Move(d.magnitude > 1.5f ? d.normalized : Vector3.zero); yield return null; }
+                        Log($"enc escort: after 6 s the cart went {e.Along:0} m (expected ~13)");
+                        yield return Shot("enc_escort_2");
+                        for (int w = 0; w < 3; w++)
+                        {
+                            E.SkipEscort(); yield return Wait(0.3f);
+                            Chapter1Director.Put(pl, e.Cart.position - e.Cart.forward * 4f - e.Cart.right * 3f + Vector3.up * 0.3f);
+                            yield return Wait(1.2f);
+                            Log($"enc escort: band {e.Wave}: {e.Foes.Count} bandits, carter down={!m.OnBench}");
+                            if (w == 0) yield return Shot("enc_escort_3");
+                            foreach (var f in e.Foes) if (f != null && f.IsAlive) f.Health.TakeDamage(f.Health.Current + 10f);
+                            yield return Wait(1.2f);
+                        }
+                        E.SkipEscort(); yield return Wait(1f);
+                        Log($"enc escort: arrived={e.Done} paid={e.Paid}");
+                        break;
+                    }
+                }
+                Log($"enc {kind}: seen through={(E.Ended.TryGetValue(kind, out int n) ? n : 0) > 0} done={e.Done} drachmas {Chapter1Loot.Drachmas}");
+                yield return Wait(1f);
+                E.ForceEnd();
+                yield return Wait(0.5f);
+            }
+            // 2. Filon the pedlar
+            var ped = E.Pedlar;
+            Chapter1Director.Put(pl, E.PedlarAt + Vector3.right * 15f + Vector3.up * 0.4f);
+            yield return Wait(2.5f);
+            ped = E.Pedlar;
+            Vector3 p0 = ped.transform.position;
+            Chapter1Director.Put(pl, ped.transform.position + Vector3.right * 30f + Vector3.up * 0.4f);
+            yield return Wait(4f);
+            Log($"pedlar: active={ped.gameObject.activeSelf} walked {Vector3.Distance(p0, ped.transform.position):0.0} m in 4 s (expected ~5)");
+            yield return View("enc_pedlar_1", ped.transform.position + ped.transform.forward * 6f + ped.transform.right * 3f + Vector3.up * 2.2f, ped.transform.position + Vector3.up * 1f);
+            Chapter1Director.Put(pl, ped.transform.position + ped.transform.forward * 1.8f + Vector3.up * 0.3f);
+            yield return Wait(0.8f);
+            T.OpenTalk(ped); yield return Wait(0.3f);
+            Log($"pedlar: {Chapter1Things.MenuText}");
+            ChoiceMenu.Instance?.ChooseLabel("¿QUE VENDES"); yield return Wait(0.3f);
+            Log($"pedlar wares: {Chapter1Things.MenuText}");
+            yield return Shot("enc_pedlar_2");
+            int before = Pack.Items.Count, dp = Chapter1Loot.Drachmas, bp0 = Supplies.Bandages;
+            ChoiceMenu.Instance?.ChooseLabel("CUCHILLO"); yield return Wait(0.3f);
+            Log($"pedlar: bought a knife: pack {before} -> {Pack.Items.Count} drachmas {dp} -> {Chapter1Loot.Drachmas} (expected -10) [{string.Join(", ", Pack.Items)}]");
+            dp = Chapter1Loot.Drachmas;
+            ChoiceMenu.Instance?.ChooseLabel("VENDAJE"); yield return Wait(0.3f);
+            Log($"pedlar: bought a bandage: {bp0} -> {Supplies.Bandages}, drachmas {dp} -> {Chapter1Loot.Drachmas} (expected -5)");
+            ChoiceMenu.Instance?.ChooseLabel("VOLVER"); yield return Wait(0.3f);
+            ChoiceMenu.Instance?.ChooseLabel("QUIERO VENDERTE"); yield return Wait(0.3f);
+            Log($"pedlar sell: {Chapter1Things.MenuText}");
+            ChoiceMenu.Instance?.Close();
+            // 2b. the weapon's edge: blows on a bandit who cannot die, a whetstone
+            {
+                var wpn = pl.CurrentWeapon;
+                Vector3 fw = pl.transform.forward; fw.y = 0f; fw.Normalize();
+                Chapter1Director.Put(pl, ped.transform.position + Vector3.right * 25f + Vector3.up * 0.4f);
+                yield return Wait(0.5f);
+                var dummy = boot.SpawnBandit(pl.transform.position + fw * 1.4f, 95, 1);
+                Chapter1Director.Put(dummy, pl.transform.position + fw * 1.4f + Vector3.up * 0.2f);
+                dummy.Health.Unkillable = true; var dai = dummy.GetComponent<EnemyAI>(); if (dai != null) dai.enabled = false;
+                yield return Wait(0.4f);
+                if (wpn != null) wpn.Edge = 1f;
+                int w0 = WeaponWear.Worn;
+                for (int i = 0; i < 6; i++) { pl.SetFacing(dummy.transform.position - pl.transform.position); pl.TryAttack(i < 4 ? AttackType.Light : AttackType.Heavy); yield return Wait(i < 4 ? 0.8f : 1.4f); }
+                Log($"wear: {WeaponWear.Worn - w0} blows landed with {(wpn != null ? wpn.Stats.Name : "-")}: edge {(wpn != null ? wpn.Edge : 1f):0.00} (expected about {1f - 4 * WeaponWear.LightWear - 2 * WeaponWear.HeavyWear:0.00}), damage x{WeaponWear.DamageOf(wpn):0.00}");
+                if (wpn != null) wpn.Edge = 0.2f;
+                Supplies.Whetstones = 1;
+                string sh = WeaponWear.Sharpen(pl);
+                Log($"wear: whetstone: edge 0.20 -> {(wpn != null ? wpn.Edge : 0f):0.00} (expected 0.60), stones {Supplies.Whetstones}; '{sh}'");
+                if (wpn != null) wpn.Edge = 0.3f;
+                boot.Enemies.Remove(dummy); Destroy(dummy.gameObject);
+            }
+            // 3. the smithy
+            Vector3 fc = Chapter1Places.Marks["forge"];
+            yield return View("enc_forge_1", fc + new Vector3(16f, 6f, -10f), fc + Vector3.up * 1.5f);
+            Fighter smith = null; foreach (var f in T.Folk) if (f != null && f.DisplayName.StartsWith("Brontes")) smith = f;
+            Chapter1Director.Put(pl, fc + new Vector3(8f, 0.4f, 0f));
+            yield return Wait(2f);
+            Log($"forge: smith={smith != null} active={(smith != null && smith.gameObject.activeInHierarchy)}");
+            if (smith != null)
+            {
+                Chapter1Director.Put(pl, smith.transform.position + smith.transform.forward * 1.8f + Vector3.up * 0.3f);
+                yield return Wait(0.8f);
+                yield return Shot("enc_forge_2");
+                T.OpenTalk(smith); yield return Wait(0.3f);
+                Log($"forge: {Chapter1Things.MenuText}");
+                ChoiceMenu.Instance?.ChooseLabel("QUIERO COMERCIAR"); yield return Wait(0.3f);
+                Log($"forge menu: {Chapter1Things.MenuText}");
+                ChoiceMenu.Instance?.ChooseLabel("VER ESPADAS"); yield return Wait(0.3f);
+                Log($"forge swords: {Chapter1Things.MenuText}");
+                yield return Shot("enc_forge_3");
+                int d0 = Chapter1Loot.Drachmas;
+                ChoiceMenu.Instance?.ChooseLabel("KOPIS"); yield return Wait(0.3f);
+                Log($"forge: bought a kopis {d0} -> {Chapter1Loot.Drachmas}; pack [{string.Join(", ", Pack.Items)}]");
+                ChoiceMenu.Instance?.ChooseLabel("VOLVER"); yield return Wait(0.3f);
+                foreach (var cat in new[] { "VER LANZAS", "VER ESCUDOS", "VER ARMADURA" })
+                {
+                    ChoiceMenu.Instance?.ChooseLabel(cat); yield return Wait(0.3f);
+                    Log($"forge {cat}: {Chapter1Things.MenuText}");
+                    if (cat == "VER ARMADURA") yield return Shot("enc_forge_armour");
+                    ChoiceMenu.Instance?.ChooseLabel("VOLVER"); yield return Wait(0.3f);
+                }
+                d0 = Chapter1Loot.Drachmas; int st0 = Supplies.Whetstones;
+                ChoiceMenu.Instance?.ChooseLabel("PIEDRA DE AFILAR"); yield return Wait(0.3f);
+                Log($"forge: whetstone bought: {st0} -> {Supplies.Whetstones}, drachmas {d0} -> {Chapter1Loot.Drachmas} (expected -10)");
+                d0 = Chapter1Loot.Drachmas; float e0 = pl.CurrentWeapon != null ? pl.CurrentWeapon.Edge : -1f;
+                yield return Shot("enc_forge_repair");
+                ChoiceMenu.Instance?.ChooseLabel("REPARAR"); yield return Wait(0.3f);
+                Log($"forge: repaired: edge {e0:0.00} -> {(pl.CurrentWeapon != null ? pl.CurrentWeapon.Edge : -1f):0.00} (expected 1), drachmas {d0} -> {Chapter1Loot.Drachmas} (expected -15); {Chapter1Things.MenuText}");
+                ChoiceMenu.Instance?.ChooseLabel("VENDER"); yield return Wait(0.3f);
+                Log($"forge sell: {Chapter1Things.MenuText}");
+                yield return Shot("enc_forge_4");
+                d0 = Chapter1Loot.Drachmas; int n0 = Pack.Items.Count;
+                ChoiceMenu.Instance?.Select(0); ChoiceMenu.Instance?.Choose(); yield return Wait(0.3f);
+                Log($"forge: sold the first thing: drachmas {d0} -> {Chapter1Loot.Drachmas}, pack {n0} -> {Pack.Items.Count}; {ChoiceMenu.Instance?.Said}");
+                ChoiceMenu.Instance?.Close();
+            }
+            // 4. the philosopher
+            Vector3 sc = Chapter1Places.Marks["sage"];
+            yield return View("enc_sage_1", sc + new Vector3(-14f, 6f, -12f), sc + Vector3.up * 1.5f);
+            Fighter sage = null; foreach (var f in T.Folk) if (f != null && f.DisplayName.StartsWith("Eudoro")) sage = f;
+            Chapter1Director.Put(pl, sc + new Vector3(-6f, 0.4f, -6f));
+            yield return Wait(2f);
+            if (sage != null)
+            {
+                Chapter1Director.Put(pl, sage.transform.position + sage.transform.forward * 1.8f + Vector3.up * 0.3f);
+                yield return Wait(0.8f);
+                T.OpenTalk(sage); yield return Wait(0.3f);
+                Log($"sage: {Chapter1Things.MenuText}");
+                ChoiceMenu.Instance?.ChooseLabel("¿QUIEN ERES"); yield return Wait(0.5f);
+                Log($"sage: met={Chapter1Quests.Instance.Has("sage_met")}; {Chapter1Things.MenuText}");
+                yield return Shot("enc_sage_2");
+                ChoiceMenu.Instance?.Close();
+            }
+            Vector3 l1 = Chapter1Places.Spot("look1");
+            yield return View("enc_sage_3", l1 + new Vector3(-10f, 8f, -22f), sc + Vector3.up * 2f);
+            // 5. the signposts where the roads part
+            yield return View("enc_signs_1", P(579, 252, 7f), P(581, 247, 0f));
+            yield return View("enc_signs_2", P(347, 368, 6f), P(352, 374, 0f));
+            // 6. a weapon picked up: to the second place, not into the left hand
+            {
+                var swap = pl.GetComponent<WeaponSwap>();
+                string main = pl.CurrentWeapon != null ? pl.CurrentWeapon.Stats.Name : "-";
+                var spare = swap != null ? swap.Spare : null;
+                Log($"pickup: at first main={main} spare={(spare != null ? spare.Stats.Name : "-")} shield={pl.EquippedShield != null}");
+                var dropped = pl.CurrentWeapon;
+                pl.DropAtFeet(); yield return Wait(0.6f);
+                if (swap != null) { swap.Swap(); yield return Wait(1f); }
+                if (pl.EquippedShield != null) pl.EquippedShield.Remove();
+                yield return Wait(0.3f);
+                if (dropped != null) dropped.PlaceAt(pl.transform.position + pl.transform.forward * 0.6f + Vector3.up * 0.2f);
+                yield return Wait(0.8f);
+                bool got = dropped != null && pl.TryPickup(dropped);
+                swap = pl.GetComponent<WeaponSwap>();
+                Log($"pickup: took it back={got}: main={(pl.CurrentWeapon != null ? pl.CurrentWeapon.Stats.Name : "-")} left hand={(pl.OffWeapon != null ? pl.OffWeapon.Stats.Name : "-")} (expected -) second={(swap != null && swap.Spare != null ? swap.Spare.Stats.Name : "-")}");
+                yield return Shot("enc_pickup");
+            }
+            // 7. a boss against a rider: the stomp throws him off
+            {
+                HorseRide horse = null; float hd = 1e9f; foreach (var h in HorseRide.All) if (h != null && h.isActiveAndEnabled && !h.Wagon && h.Rider == null) { float d = Vector3.Distance(h.transform.position, pl.transform.position); if (d < hd) { hd = d; horse = h; } }
+                Vector3 bp = P(600, 440, 0.4f);
+                if (horse != null)
+                {
+                    horse.transform.position = bp + Vector3.right * 4f;
+                    Chapter1Director.Put(pl, horse.transform.position + horse.transform.right * 1.5f + Vector3.up * 0.2f); yield return Wait(0.6f);
+                    pl.TryMount(horse); yield return Wait(1.5f);
+                }
+                var chief = boot.SpawnBanditChief(bp);
+                Chapter1Director.Put(chief, bp);
+                BossStomp.Make(chief);
+                var cai = chief.GetComponent<EnemyAI>(); if (cai != null) cai.enabled = false;
+                yield return Wait(0.5f);
+                Vector3 to = chief.transform.position - pl.transform.position; to.y = 0f; pl.SetFacing(to);
+                yield return Wait(0.4f);
+                Log($"stomp: mounted={pl.Mounted != null} at {Vector3.Distance(pl.transform.position, chief.transform.position):0.0} m from the chief");
+                pl.TryAttack(AttackType.Light);
+                yield return Wait(0.3f);
+                yield return Shot("enc_stomp_1");
+                yield return Wait(1.2f);
+                Log($"stomp: stomps {BossStomp.Stomps} thrown {BossStomp.Thrown} (expected 1), still mounted={pl.Mounted != null} (expected False), hp {pl.Health.Current:0}/{pl.Health.Max:0}");
+                yield return Shot("enc_stomp_2");
+                Destroy(chief.gameObject);
+                yield return Wait(2f);
+            }
+            // 8. a Theban in his blue cloak
+            {
+                Vector3 tp = pl.transform.position + pl.transform.forward * 4f;
+                var th = boot.SpawnGreekFoe(tp, 1, 2);
+                Chapter1Director.Put(th, tp + Vector3.up * 0.3f);
+                var tai = th.GetComponent<EnemyAI>(); if (tai != null) tai.enabled = false;
+                var rig = th.GetComponentInChildren<Gladiator.Character.HumanoidRig>();
+                Log($"theban: cloak {(th.GetComponent<Gladiator.Character.Cape>() != null)} tint {rig?.Appearance?.CapeTint}");
+                yield return Wait(1f);
+                yield return View("enc_theban", tp + th.transform.forward * -4f + th.transform.right * 2f + Vector3.up * 2f, tp + Vector3.up * 1.2f);
+                Destroy(th.gameObject);
+            }
+        }
+
         /// <summary>"-ch1mine": the old mine by the wall. Its mouth (found by walking up to it), down into it, its galleries
         /// walked through cell by cell to the far end (a ghost or two on the way), the way out refused without the clothes
         /// given to Pantites, then offered with the warning (stay first, then go on), and chapter II from its crack.</summary>
@@ -2936,6 +3341,8 @@ namespace Gladiator.Arena
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1beasts") >= 0) { yield return BeastsRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1main") >= 0) { yield return MainRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1mine") >= 0) { yield return MineRun(); Log("DONE"); Application.Quit(0); yield break; }
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1enc") >= 0) { yield return EncRun(); Log("DONE"); Application.Quit(0); yield break; }
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1allies") >= 0) { yield return AlliesRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1fixshots") >= 0)
             {
                 var M = Chapter1Places.Marks;

@@ -123,6 +123,11 @@ namespace Gladiator.Arena
                     case "hunters": Hunters(); break;
                     case "altar": Altar(); break;
                     case "mine": turn = 180f; MineMouth(); break; // (its mouth to the north, where one comes from)
+                    case "forge": turn = 90f; Forge(); break;   // (its open side to the east, to the road)
+                    case "sage": turn = 225f; SageHouse(); break; // (its porch to the south-west, to the lookout)
+                    case "focios": turn = 0f; AllyCamp("focios", new Color(0.5f, 0.56f, 0.4f), new Color(0.22f, 0.42f, 0.2f), "Alcmeon el focio", "Lampon el pastor", new[] { "Eupolemo", "Crisipo", "Nicandro" }); break;
+                    case "corintios": turn = 0f; AllyCamp("corintios", new Color(0.82f, 0.78f, 0.68f), new Color(0.85f, 0.8f, 0.66f), "Aristeas de Corinto", "Polidamante", new[] { "Licofron", "Timoleon", "Eumelo" }); break;
+                    case "locrios": turn = 0f; AllyCamp("locrios", new Color(0.7f, 0.6f, 0.42f), new Color(0.75f, 0.55f, 0.18f), "Menon el locrio", "Ctesifonte", new[] { "Anfidamante", "Onesimo", "Fedro" }); break;
                     default: continue;
                 }
                 // a horse or two about the land, where one would leave it
@@ -181,6 +186,7 @@ namespace Gladiator.Arena
             stone = new MeshBuilder(); wood = new MeshBuilder(); plaster = new MeshBuilder(); roof = new MeshBuilder(); cloth = new MeshBuilder(); dark = new MeshBuilder(); rocks = new MeshBuilder();
             Signs();
             Flush("signs");
+            Debug.Log($"[CH1] signs: {SignsMoved} signposts and milestones moved off the roads");
             stone = new MeshBuilder(); wood = new MeshBuilder(); plaster = new MeshBuilder(); roof = new MeshBuilder(); cloth = new MeshBuilder(); dark = new MeshBuilder(); rocks = new MeshBuilder();
             Wall();
             stone = new MeshBuilder(); wood = new MeshBuilder(); plaster = new MeshBuilder(); roof = new MeshBuilder(); cloth = new MeshBuilder(); dark = new MeshBuilder(); rocks = new MeshBuilder();
@@ -1150,6 +1156,260 @@ namespace Gladiator.Arena
         static void Person(float x, float z, float fx, float fz, bool sit, string kind, string name) =>
             Folk.Add(new Ch1Folk { At = W(x, G(x, z) + 0.15f, z), Face = Quaternion.Euler(0f, turn, 0f) * new Vector3(fx, 0f, fz), Sit = sit, Ally = false, Name = name, Kind = kind });
 
+        /// <summary>The smith's yard by the road, as the armourer's of Thebes: his house behind; the forge under a roof of
+        /// tiles on posts, its back wall of stone (the hearth with its hood and chimney, the bellows, the anvil before it, the
+        /// trough, the tools hung on the wall, the bench with the work in hand, the charcoal and the iron bars); the arms for
+        /// sale before it (armour on its stands, a rail of shields, a barrel of spears, racks), the grindstone, a post to try
+        /// a blade on; and Brontes.</summary>
+        static void Forge()
+        {
+            Color soot = new Color(0.3f, 0.28f, 0.26f), iron = new Color(0.22f, 0.22f, 0.24f), bronze = new Color(0.72f, 0.5f, 0.24f), coal = new Color(0.12f, 0.11f, 0.1f);
+            House(0f, -10f, 0f, 9f, 6f, 3.4f);
+            float fy = G(0f, 0f);
+            // the floor of beaten earth and slabs under the roof
+            Box(stone, 0f, fy - 0.02f, 0f, 10.6f, 0.12f, 7.4f, J(new Color(0.42f, 0.37f, 0.32f), 0.04f), 0f, false);
+            // the back wall of stone, a low wall on the west side
+            Box(stone, 0f, fy + 1.6f, -3.6f, 10.6f, 3.3f, 0.55f, J(WallStone * 0.85f, 0.05f));
+            Box(stone, -5.1f, fy + 0.65f, -1.6f, 0.5f, 1.3f, 3.6f, J(WallStone * 0.85f, 0.05f));
+            // the posts in front and their beams
+            foreach (float x in new[] { -5f, 0f, 5f }) Box(wood, x, fy + 1.6f, 3.3f, 0.24f, 3.2f, 0.24f, J(Timber * 0.85f));
+            Box(wood, 0f, fy + 3.25f, 3.3f, 10.4f, 0.22f, 0.22f, J(Timber * 0.8f), 0f, false);
+            Box(wood, 0f, fy + 3.25f, -3.3f, 10.4f, 0.22f, 0.22f, J(Timber * 0.8f), 0f, false);
+            for (int i = -2; i <= 2; i++) Box(wood, i * 2.5f, fy + 3.3f, 0f, 0.14f, 0.14f, 6.8f, J(Timber * 0.75f), 0f, false);
+            Gable(0f, fy + 3.36f, 0f, 10.4f, 7f, 1.7f, J(Tile * 0.9f, 0.04f));
+            // the hearth, the coals and the fire, the hood and the chimney through the roof
+            float hx = -2.5f, hz = -2.6f;
+            Box(stone, hx, fy + 0.5f, hz, 2.4f, 1f, 1.6f, J(WallStone * 0.7f, 0.05f));
+            Box(dark, hx, fy + 1.03f, hz + 0.1f, 1.5f, 0.06f, 0.9f, new Color(1f, 0.45f, 0.12f), 0f, false);
+            for (int i = 0; i < 6; i++) Box(dark, hx - 0.6f + i * 0.25f, fy + 1.07f, hz + 0.35f - (i % 2) * 0.25f, 0.16f, 0.08f, 0.16f, coal, i * 23f, false);
+            FireAt(hx, fy + 1.04f, hz + 0.1f, 0.4f);
+            Box(stone, hx, fy + 2.35f, hz - 0.3f, 2.2f, 0.9f, 1.2f, J(WallStone * 0.6f, 0.05f), 0f, false);
+            Box(stone, hx, fy + 3.9f, hz - 0.5f, 0.9f, 2.6f, 0.9f, J(WallStone * 0.6f, 0.05f), 0f, false);
+            Box(dark, hx, fy + 5.22f, hz - 0.5f, 0.6f, 0.06f, 0.6f, coal, 0f, false);
+            // the bellows beside it, its pole
+            Box(wood, -4.4f, fy + 0.35f, -2.5f, 0.7f, 0.7f, 1.1f, J(Timber * 0.9f));
+            Box(cloth, -4.4f, fy + 0.82f, -2.5f, 0.64f, 0.3f, 1f, J(new Color(0.34f, 0.24f, 0.17f)), 0f, false, -8f);
+            Box(wood, -4.4f, fy + 1f, -1.7f, 0.07f, 0.07f, 1.6f, J(Timber), 0f, false, 15f);
+            // the anvil on its stump before the hearth, a hot bar on it
+            float ax = -2.5f, az = -0.5f;
+            Box(wood, ax, fy + 0.25f, az, 0.6f, 0.5f, 0.6f, J(Timber * 0.7f));
+            Box(dark, ax, fy + 0.62f, az, 0.3f, 0.24f, 0.55f, iron * 1.7f, 0f, false);
+            Box(dark, ax, fy + 0.77f, az, 0.36f, 0.07f, 0.7f, iron * 1.9f, 0f, false);
+            Box(dark, ax, fy + 0.75f, az + 0.48f, 0.18f, 0.12f, 0.3f, iron * 1.7f, 0f, false, -12f);
+            Box(dark, ax - 0.05f, fy + 0.825f, az + 0.05f, 0.04f, 0.025f, 0.3f, new Color(1f, 0.45f, 0.12f), 0f, false);
+            // the trough to quench in
+            Box(stone, 0.4f, fy + 0.3f, -2.9f, 1.6f, 0.6f, 0.7f, J(WallStone * 0.8f, 0.05f));
+            Box(dark, 0.4f, fy + 0.58f, -2.9f, 1.4f, 0.03f, 0.5f, new Color(0.16f, 0.22f, 0.24f), 0f, false);
+            // the tools hung on the back wall: tongs, hammers, files
+            for (int i = 0; i < 6; i++)
+            {
+                Box(dark, 1.4f + i * 0.45f, fy + 1.9f, -3.28f, 0.05f, 0.7f, 0.04f, iron * 1.6f, 0f, false);
+                if (i % 2 == 0) Box(dark, 1.4f + i * 0.45f, fy + 1.54f, -3.28f, 0.16f, 0.1f, 0.08f, iron * 1.4f, 0f, false);
+            }
+            // the bench with the work in hand: blades, a helmet being beaten out
+            Box(wood, 2.8f, fy + 0.42f, -2.8f, 2.4f, 0.84f, 0.9f, J(Timber * 1.1f));
+            for (int i = 0; i < 3; i++) Box(dark, 2f + i * 0.55f, fy + 0.86f, -2.8f, 0.08f, 0.03f, 0.75f, new Color(0.6f, 0.6f, 0.62f), R(-8f, 8f), false);
+            Box(dark, 3.6f, fy + 1f, -2.8f, 0.34f, 0.3f, 0.38f, J(bronze), 0f, false);
+            // the charcoal in the corner, iron bars by the wall
+            for (int i = 0; i < 9; i++) Box(dark, 4.3f + R(-0.5f, 0.5f), fy + 0.1f + (i / 4) * 0.16f, -2.7f + R(-0.5f, 0.4f), 0.3f, 0.2f, 0.3f, coal, R(0f, 90f), false);
+            for (int i = 0; i < 4; i++) Box(dark, 4.6f, fy + 0.06f + i * 0.08f, -0.6f + (i % 2) * 0.08f, 0.08f, 0.07f, 1.6f, iron * 1.5f, 0f, false);
+            // the grindstone under the eave
+            Grindstone(3.6f, 1.8f, 0f);
+            // the arms for sale in front: armour on its stands, a rail of shields, a barrel of spears, the racks
+            ArmorStand(-3.6f, 5.4f, 0f, bronze); ArmorStand(-1.6f, 5.4f, 0f, bronze);
+            ShieldRail(2.2f, 5.8f, bronze);
+            SpearBarrel(5.4f, 4.6f, iron);
+            Model("weapon_rack", 6.6f, 1f, 1.9f, 90f, null, G(6.6f, 1f));
+            Model("weapon_rack", -6.6f, 4.2f, 1.9f, -90f, null, G(-6.6f, 4.2f));
+            // a post to try a blade on, hacked
+            { float py = G(-6.2f, 7.4f); Box(wood, -6.2f, py + 0.95f, 7.4f, 0.22f, 1.9f, 0.22f, J(Timber * 0.9f)); Box(wood, -6.2f, py + 1.35f, 7.4f, 1.1f, 0.12f, 0.12f, J(Timber * 0.85f), 0f, false); Disc(-6.2f, py + 1f, 7.55f, 0f, 0.4f, 0.05f, J(new Color(0.5f, 0.4f, 0.3f))); }
+            Model("crates_sacks", 6.4f, -2.6f, 1.1f, R(0f, 360f), null, G(6.4f, -2.6f));
+            Model("greek_amphora", -6.4f, -3f, 0.8f, R(0f, 360f), null, G(-6.4f, -3f));
+            Things.Add(new Ch1Thing { Kind = "bench", Where = where, Pos = W(-4.4f, G(-4.4f, -6.6f), -6.6f), Seat = new Pose(W(-4.4f, G(-4.4f, -6.6f) + 0.02f, -6.6f), Q(90f)), Stand = W(-3.6f, G(-3.6f, -6.6f) + 0.1f, -6.6f) });
+            Box(wood, -4.4f, G(-4.4f, -6.6f) + 0.22f, -6.6f, 0.45f, 0.44f, 1.6f, J(Timber), 0f);
+            Person(-1.5f, 0.6f, 0f, 1f, false, "smith", "Brontes el herrero");
+            Mark("forge", 0f, 0f, 0f);
+            Mark("forge_anvil", ax, fy, az);
+        }
+
+        /// <summary>A roof of two slopes (its ridge along local x), double-faced, its eaves at y.</summary>
+        static void Gable(float x, float y, float z, float w, float d, float rise, Color c, float over = 0.45f)
+        {
+            float W2 = w * 0.5f + over, D2 = d * 0.5f + over;
+            Vector3 P(float a, float b, float e) => W(x + a, y + b, z + e);
+            Vector3 fl = P(-W2, 0f, D2), fr = P(W2, 0f, D2), bl = P(-W2, 0f, -D2), br = P(W2, 0f, -D2), rl = P(-W2, rise, 0f), rr = P(W2, rise, 0f);
+            Face2(roof, c, fl, fr, rr, rl); Face2(roof, c * 0.92f, br, bl, rl, rr);
+            Face2(stone, J(WallStone * 0.8f), fr, br, rr); Face2(stone, J(WallStone * 0.8f), bl, fl, rl);
+            // the slopes solid: a thin slab under each
+            float len = Mathf.Sqrt(D2 * D2 + rise * rise), a = Mathf.Atan2(rise, D2) * Mathf.Rad2Deg;
+            foreach (float s in new[] { 1f, -1f })
+                PS2Spawn.BoxCollider(cols, W(x, y + rise * 0.5f - 0.15f, z + s * D2 * 0.5f), new Vector3(W2 * 2f, 0.3f, len), Q(0f, s * a));
+        }
+
+        /// <summary>A flat polygon seen from both sides.</summary>
+        static void Face2(MeshBuilder b, Color c, params Vector3[] p)
+        {
+            c.a = 1f;
+            Vector3 n = Vector3.Cross(p[1] - p[0], p[2] - p[0]).normalized;
+            foreach (float s in new[] { 1f, -1f })
+            {
+                int i0 = -1;
+                for (int i = 0; i < p.Length; i++) { int k = b.Add(p[i], n * s, new Vector2(p[i].x, p[i].z) * 0.3f, c); if (i0 < 0) i0 = k; }
+                for (int i = 1; i + 1 < p.Length; i++) { if (s > 0f) b.Tri(i0, i0 + i, i0 + i + 1); else b.Tri(i0, i0 + i + 1, i0 + i); }
+            }
+        }
+
+        /// <summary>A round slab facing local +z turned by yaw (a shield, a millstone): t thick.</summary>
+        static void Disc(float x, float y, float z, float yaw, float r, float t, Color col, float tilt = 0f, int seg = 14)
+        {
+            var q = Q(yaw, tilt);
+            Vector3 c = W(x, y, z), n = q * Vector3.forward, u = q * Vector3.right, v = q * Vector3.up;
+            col.a = 1f;
+            foreach (float side in new[] { 1f, -1f })
+            {
+                var cc = c + n * (side * t * 0.5f);
+                int m = dark.Add(cc, n * side, new Vector2(0.5f, 0.5f), col);
+                for (int i = 0; i < seg; i++) { float a = i * Mathf.PI * 2f / seg; dark.Add(cc + (u * Mathf.Cos(a) + v * Mathf.Sin(a)) * r, n * side, new Vector2(0.5f, 0.5f), col); }
+                for (int i = 0; i < seg; i++) { int a0 = m + 1 + i, a1 = m + 1 + (i + 1) % seg; if (side > 0f) dark.Tri(m, a0, a1); else dark.Tri(m, a1, a0); }
+            }
+            Color rim = col * 0.8f; rim.a = 1f;
+            for (int i = 0; i < seg; i++)
+            {
+                float a0 = i * Mathf.PI * 2f / seg, a1 = (i + 1) * Mathf.PI * 2f / seg;
+                Vector3 d0 = u * Mathf.Cos(a0) + v * Mathf.Sin(a0), d1 = u * Mathf.Cos(a1) + v * Mathf.Sin(a1), dn = (d0 + d1).normalized;
+                int s0 = dark.Add(c + d0 * r + n * t * 0.5f, dn, Vector2.zero, rim); dark.Add(c + d1 * r + n * t * 0.5f, dn, Vector2.zero, rim);
+                dark.Add(c + d1 * r - n * t * 0.5f, dn, Vector2.zero, rim); dark.Add(c + d0 * r - n * t * 0.5f, dn, Vector2.zero, rim);
+                dark.Quad(s0, s0 + 1, s0 + 2, s0 + 3); dark.Quad(s0, s0 + 3, s0 + 2, s0 + 1);
+            }
+        }
+
+        static void Grindstone(float x, float z, float yaw)
+        {
+            float y = G(x, z);
+            foreach (float s in new[] { -0.32f, 0.32f }) Box(wood, x + s, y + 0.5f, z, 0.09f, 1f, 0.09f, J(Timber), yaw, false);
+            Box(wood, x, y + 0.05f, z, 0.9f, 0.1f, 0.5f, J(Timber * 0.8f), yaw, false);
+            Disc(x, y + 0.75f, z, yaw + 90f, 0.42f, 0.16f, J(new Color(0.62f, 0.58f, 0.5f)), 0f, 16);
+            Box(dark, x, y + 0.75f, z, 0.9f, 0.05f, 0.05f, new Color(0.3f, 0.3f, 0.3f), yaw, false);
+            Box(wood, x + 0.48f, y + 0.63f, z, 0.05f, 0.3f, 0.05f, J(Timber), yaw, false);
+            PS2Spawn.BoxCollider(cols, W(x, y + 0.6f, z), new Vector3(0.8f, 1.2f, 0.9f), Q(yaw));
+        }
+
+        /// <summary>A suit of armour on its stand: the cuirass, the crested helmet, a shield leant at its foot.</summary>
+        static void ArmorStand(float x, float z, float yaw, Color bronze)
+        {
+            float y = G(x, z);
+            Box(wood, x, y + 0.04f, z, 0.7f, 0.08f, 0.12f, J(Timber * 0.8f), yaw, false);
+            Box(wood, x, y + 0.04f, z, 0.12f, 0.08f, 0.7f, J(Timber * 0.8f), yaw, false);
+            Box(wood, x, y + 0.8f, z, 0.08f, 1.6f, 0.08f, J(Timber), yaw, false);
+            Box(wood, x, y + 1.45f, z, 0.55f, 0.06f, 0.06f, J(Timber), yaw, false);
+            Box(dark, x, y + 1.15f, z, 0.5f, 0.6f, 0.3f, J(bronze), yaw, false);             // the cuirass
+            Box(dark, x, y + 0.8f, z, 0.46f, 0.14f, 0.27f, J(bronze * 0.9f), yaw, false);    // its skirt of bronze
+            Box(dark, x, y + 1.66f, z, 0.28f, 0.32f, 0.3f, J(bronze * 1.05f), yaw, false);   // the helmet
+            Box(cloth, x, y + 1.92f, z, 0.05f, 0.18f, 0.38f, J(new Color(0.62f, 0.14f, 0.12f)), yaw, false);
+            Disc(x, y + 0.42f, z + 0.3f, yaw, 0.42f, 0.05f, J(R(0f, 1f) < 0.5f ? bronze : new Color(0.55f, 0.16f, 0.12f)), -14f);
+            PS2Spawn.BoxCollider(cols, W(x, y + 0.95f, z), new Vector3(0.6f, 1.9f, 0.6f), Q(yaw));
+        }
+
+        /// <summary>A rail with shields leant against it, painted.</summary>
+        static void ShieldRail(float x, float z, Color bronze)
+        {
+            float y = G(x, z);
+            foreach (float s in new[] { -1.6f, 1.6f }) Box(wood, x + s, y + 0.45f, z, 0.1f, 0.9f, 0.1f, J(Timber));
+            Box(wood, x, y + 0.85f, z, 3.4f, 0.08f, 0.08f, J(Timber), 0f, false);
+            Color[] paint = { bronze, new Color(0.62f, 0.14f, 0.12f), new Color(0.2f, 0.28f, 0.5f), new Color(0.86f, 0.8f, 0.66f), bronze };
+            for (int i = 0; i < 5; i++) { Disc(x - 1.2f + i * 0.6f, y + 0.46f, z + 0.12f + i * 0.09f, 0f, 0.44f, 0.05f, J(paint[i]), -14f + i * 2f); Disc(x - 1.2f + i * 0.6f, y + 0.46f, z + 0.15f + i * 0.09f, 0f, 0.09f, 0.05f, J(bronze * 1.15f), -14f + i * 2f, 8); }
+        }
+
+        /// <summary>A barrel with spears stood in it.</summary>
+        static void SpearBarrel(float x, float z, Color iron)
+        {
+            float y = G(x, z);
+            Box(wood, x, y + 0.45f, z, 0.6f, 0.9f, 0.6f, J(Timber * 0.85f));
+            Box(wood, x, y + 0.45f, z, 0.66f, 0.9f, 0.5f, J(Timber * 0.85f), 45f, false);
+            for (int i = 0; i < 7; i++)
+            {
+                float sa = i * 360f / 7f + R(-15f, 15f), lean = R(5f, 11f);
+                float dx = Mathf.Sin(sa * Mathf.Deg2Rad), dz = Mathf.Cos(sa * Mathf.Deg2Rad), tl = Mathf.Sin(lean * Mathf.Deg2Rad);
+                Box(wood, x + dx * (0.12f + 1.4f * tl), y + 0.3f + 1.4f, z + dz * (0.12f + 1.4f * tl), 0.05f, 2.8f, 0.05f, J(Timber), sa, false, lean);
+                Box(dark, x + dx * (0.12f + 2.95f * tl), y + 0.3f + 2.95f, z + dz * (0.12f + 2.95f * tl), 0.1f, 0.34f, 0.025f, iron * 1.8f, sa, false, lean);
+            }
+        }
+
+        /// <summary>The philosopher's house above the east lookout: a house with a porch of columns, a stone table under an
+        /// olive tree with his scrolls and an instrument for the stars, a sundial, a bench, his goat; and himself.</summary>
+        static void SageHouse()
+        {
+            House(0f, 3.5f, 0f, 8f, 6f, 3.2f);
+            // the porch: four columns and a roof over the door
+            float py = G(0f, -0.4f);
+            for (int i = 0; i < 4; i++) Column(-3f + i * 2f, G(-3f + i * 2f, -0.6f), -0.6f, 0.17f, 2.7f, J(Marble * 0.95f, 0.04f));
+            Box(stone, 0f, py + 2.95f, 0.3f, 7.4f, 0.3f, 2.4f, J(Marble * 0.9f, 0.04f), 0f, false);
+            Box(roof, 0f, py + 3.2f, 0.3f, 7.8f, 0.18f, 2.8f, J(Tile), 0f, false);
+            // the stone table and its scrolls, the armillary (rings of bronze) and the sundial
+            float ty = G(3.2f, -4f);
+            Box(stone, 3.2f, ty + 0.4f, -4f, 1.6f, 0.12f, 0.9f, J(Marble * 0.85f));
+            Box(stone, 3.2f, ty + 0.17f, -4f, 0.3f, 0.34f, 0.3f, J(Grey), 0f, false);
+            for (int k = 0; k < 4; k++) Box(cloth, 2.7f + k * 0.3f, ty + 0.5f, -4f + R(-0.25f, 0.25f), 0.09f, 0.09f, 0.42f, J(new Color(0.9f, 0.85f, 0.7f), 0.04f), R(-30f, 30f), false);
+            Box(dark, 3.75f, ty + 0.7f, -4f, 0.04f, 0.5f, 0.5f, new Color(0.7f, 0.5f, 0.2f), 30f, false);
+            Box(dark, 3.75f, ty + 0.7f, -4f, 0.5f, 0.5f, 0.04f, new Color(0.7f, 0.5f, 0.2f), 30f, false);
+            float sy = G(-3.4f, -4.4f);
+            Box(stone, -3.4f, sy + 0.5f, -4.4f, 0.4f, 1f, 0.4f, J(Marble * 0.9f));
+            Box(stone, -3.4f, sy + 1.03f, -4.4f, 0.8f, 0.06f, 0.8f, J(Marble), 0f, false);
+            Box(dark, -3.4f, sy + 1.2f, -4.4f, 0.04f, 0.3f, 0.3f, new Color(0.55f, 0.45f, 0.3f), 45f, false);
+            Model("olive_tree", 5.4f, -2.4f, 4.2f, R(0f, 360f), null, G(5.4f, -2.4f));
+            Model("greek_amphora", -4.4f, 0.4f, 0.8f, R(0f, 360f), null, G(-4.4f, 0.4f));
+            Model("goat", -5.5f, -3f, 0.9f, 120f, null, G(-5.5f, -3f));
+            Box(wood, 1.2f, G(1.2f, -5.2f) + 0.22f, -5.2f, 1.6f, 0.44f, 0.45f, J(Timber), 0f);
+            Things.Add(new Ch1Thing { Kind = "bench", Where = where, Pos = W(1.2f, G(1.2f, -5.2f), -5.2f), Seat = new Pose(W(1.2f, G(1.2f, -5.2f) + 0.02f, -5.2f), Q(180f)), Stand = W(1.2f, G(1.2f, -6f) + 0.1f, -6f) });
+            Person(2.4f, -3.2f, 0f, -1f, false, "sage", "Eudoro el filosofo");
+            Mark("sage", 0f, 0f, 0f);
+        }
+
+        // ------------------------------------------------------------------ the camps of the Greek allies
+        /// <summary>A camp of allied Greeks (Phocians, Corinthians, Locrians): their tents round the fire, the city's
+        /// standard, their arms on a rack, crates; a barrel to arm-wrestle on; the captain who has work for the Spartan, the
+        /// strong man who takes on whoever sits at his barrel, and the men.</summary>
+        static void AllyCamp(string camp, Color tint, Color flag, string captain, string wrestler, string[] men)
+        {
+            string kind = "ally_" + camp;
+            Fire(0f, 0f, 0.85f);
+            for (int k = 0; k < 4; k++) { float a = (20f + k * 90f + R(-12f, 12f)) * Mathf.Deg2Rad; Tent(Mathf.Sin(a) * 9.5f, Mathf.Cos(a) * 9.5f, a * Mathf.Rad2Deg + 180f, R(2.9f, 3.3f), J(tint, 0.06f)); }
+            // the standard by the captain's tent
+            { float x = -4.2f, z = 4.6f, y = G(x, z); Box(wood, x, y + 2.4f, z, 0.12f, 4.8f, 0.12f, J(Timber), 0f, false); Box(wood, x + 0.6f, y + 4.6f, z, 1.3f, 0.07f, 0.07f, J(Timber), 0f, false); Box(cloth, x + 0.6f, y + 3.9f, z, 1.1f, 1.3f, 0.05f, flag, 0f, false); }
+            if (Model("weapon_rack", 6.8f, -4.5f, 1.8f, 30f, null, G(6.8f, -4.5f))) PS2Spawn.BoxCollider(cols, W(6.8f, G(6.8f, -4.5f) + 0.9f, -4.5f), new Vector3(1.2f, 1.8f, 1.2f));
+            Model("crates_sacks", -7f, -4f, 1.1f, R(0f, 360f), null, G(-7f, -4f));
+            Model("greek_amphora", -6.2f, -5.2f, 0.8f, R(0f, 360f), null, G(-6.2f, -5.2f));
+            // the arm-wrestling barrel, a crate to sit on at each side
+            float tx = 5.2f, tz = 3.2f, ty = G(tx, tz);
+            Box(wood, tx, ty + 0.55f, tz, 0.62f, 1.1f, 0.62f, J(Timber * 0.85f));
+            Box(wood, tx, ty + 0.55f, tz, 0.68f, 1.1f, 0.5f, J(Timber * 0.85f), 45f, false);
+            Box(dark, tx, ty + 0.3f, tz, 0.7f, 0.06f, 0.7f, Iron, 0f, false); Box(dark, tx, ty + 0.85f, tz, 0.7f, 0.06f, 0.7f, Iron, 0f, false);
+            Box(wood, tx, ty + 1.14f, tz, 0.8f, 0.06f, 0.8f, J(Timber * 1.05f), 0f, false);
+            Mark(camp + "_table", tx, ty + 1.17f, tz);
+            Marks[camp + "_table_dir"] = Quaternion.Euler(0f, turn, 0f) * Vector3.right; // (the two face each other along it)
+            Person(tx + 1.1f, tz, -1f, 0f, false, kind, wrestler);
+            Person(-2.4f, 4.8f, 0.3f, -1f, false, kind, captain);
+            Mark(camp + "_captain", -2.4f, G(-2.4f, 4.8f), 4.8f);
+            // the men: two at the fire, one on guard toward the road, one by the rack
+            Person(1.6f, -1.2f, -0.8f, 0.6f, true, kind, men[0]);
+            Person(-1.7f, -1.1f, 0.8f, 0.6f, true, kind, men[1]);
+            Person(0.5f, -12.5f, 0f, -1f, false, kind, men[2]);
+            Things.Add(new Ch1Thing { Kind = "bench", Where = where, Pos = W(-3.2f, G(-3.2f, -7.5f), -7.5f), Seat = new Pose(W(-3.2f, G(-3.2f, -7.5f) + 0.02f, -7.5f), Q(0f)), Stand = W(-3.2f, G(-3.2f, -6.7f) + 0.1f, -6.7f) });
+            Box(wood, -3.2f, G(-3.2f, -7.5f) + 0.22f, -7.5f, 1.6f, 0.44f, 0.45f, J(Timber), 0f);
+            Mark(camp, 0f, 0f, 0f);
+        }
+
+        /// <summary>Kleandros's camp: the barrel where Bulis the Thracian takes everybody's drachmas at arm-wrestling.</summary>
+        static void MercWrestle()
+        {
+            float tx = -5.5f, tz = -3.5f, ty = G(tx, tz);
+            Box(wood, tx, ty + 0.55f, tz, 0.62f, 1.1f, 0.62f, J(Timber * 0.7f));
+            Box(wood, tx, ty + 1.14f, tz, 0.8f, 0.06f, 0.8f, J(Timber * 0.9f), 0f, false);
+            Mark("mercs_table", tx, ty + 1.17f, tz);
+            Marks["mercs_table_dir"] = Quaternion.Euler(0f, turn, 0f) * Vector3.right;
+            Person(tx + 1.1f, tz, -1f, 0f, false, "ally_mercs", "Bulis el tracio");
+        }
+
         /// <summary>Three hunters by a fire, under a lean-to of hides, their catch drying on a rack: one of them is missing.</summary>
         static void Hunters()
         {
@@ -1460,6 +1720,7 @@ namespace Gladiator.Arena
             { float a = (a0 + 305f) * Mathf.Deg2Rad, x = Mathf.Sin(a) * 6.5f, z = Mathf.Cos(a) * 6.5f; Model("crates_sacks", x, z, 1.1f, R(0f, 360f), null, G(x, z)); }
             { float a = (a0 + 70f) * Mathf.Deg2Rad, x = Mathf.Sin(a) * 4.8f, z = Mathf.Cos(a) * 4.8f; Box(wood, x, G(x, z) + 2.2f, z, 0.12f, 4.4f, 0.12f, J(Timber), 0f, false); Box(cloth, x + 0.55f, G(x, z) + 3.8f, z, 1f, 1.3f, 0.05f, new Color(0.08f, 0.08f, 0.09f), 0f, false); }
             Mark(where, 0f, 0f, 0f);
+            if (where == "mcamp2") MercWrestle(); // (Kleandros's own camp)
         }
 
         static readonly string[] FisherMen = { "Teon", "Damon", "Glauco", "Filon", "Hipias", "Calias", "Dorion" };
@@ -2263,14 +2524,50 @@ B(cloth, px + pw * 0.5f, top + ph * 0.5f, fz + pd + 0.12f, 0.12f, ph * 0.95f, 0.
             Box(wood, 5f, G(5f, 8f) + 1.8f, 8f, 0.12f, 3.8f, 0.12f, J(Timber), 0f, false); Box(cloth, 5.5f, G(5f, 8f) + 3.2f, 8f, 1f, 0.7f, 0.04f, new Color(0.62f, 0.1f, 0.08f), 0f, false);
         }
 
+        /// <summary>Moves a point (pixels) off every road and footpath: out of its width plus <paramref name="clear"/> (pixels),
+        /// away from the nearest one; a few passes, for where two roads meet.</summary>
+        public static int SignsMoved;
+        static void OffRoad(ref float px, ref float py, float clear)
+        {
+            bool moved = false;
+            for (int pass = 0; pass < 6; pass++)
+            {
+                bool any = false;
+                foreach (var r in Chapter1Gen.Roads)
+                {
+                    if (r.Hidden) continue;
+                    float need = (r.Main ? 1.7f : 1.15f) + clear;
+                    var line = Chapter1Gen.Line(r.Pts);
+                    float best = 1e9f, bx = 0f, by = 0f;
+                    for (int i = 1; i < line.Count; i++)
+                    {
+                        float ax = line[i - 1][0], ay = line[i - 1][1], ex = line[i][0] - ax, ey = line[i][1] - ay;
+                        float t = Mathf.Clamp01(((px - ax) * ex + (py - ay) * ey) / Mathf.Max(1e-4f, ex * ex + ey * ey));
+                        float qx = ax + ex * t, qy = ay + ey * t, dd = (px - qx) * (px - qx) + (py - qy) * (py - qy);
+                        if (dd < best) { best = dd; bx = qx; by = qy; }
+                    }
+                    float dist = Mathf.Sqrt(best);
+                    if (dist >= need) continue;
+                    float ux = px - bx, uy = py - by;
+                    if (dist < 1e-3f) { ux = 1f; uy = 0f; dist = 1f; }
+                    px = bx + ux / dist * (need + 0.05f); py = by + uy / dist * (need + 0.05f);
+                    any = moved = true;
+                }
+                if (!any) break;
+            }
+            if (moved) SignsMoved++;
+        }
+
         /// <summary>Signposts where the roads part, milestones along them.</summary>
         static void Signs()
         {
-            turn = 0f;
+            turn = 0f; SignsMoved = 0;
             float[] at = { 579,246, 566,250, 596,226, 587,596, 350,372, 798,424, 872,352, 958,236, 600,486, 577,390, 806,476, 400,400, 569,286 };
             for (int k = 0; k < at.Length; k += 2)
             {
-                float px = at[k] + 2.2f, py = at[k + 1] + 1.4f, x = Chapter1Gen.WorldX(px), z = Chapter1Gen.WorldZ(py);
+                float px = at[k] + 2.2f, py = at[k + 1] + 1.4f;
+                OffRoad(ref px, ref py, 1.6f);
+                float x = Chapter1Gen.WorldX(px), z = Chapter1Gen.WorldZ(py);
                 o = new Vector3(x, Chapter1Land.HeightAt(x, z), z);
                 Box(wood, 0f, 1.3f, 0f, 0.18f, 3f, 0.18f, J(Timber));
                 for (int b = 0; b < 2; b++) Box(wood, 0.35f, 2.2f - b * 0.5f, 0f, 1.3f, 0.36f, 0.08f, J(Timber * 1.25f), 40f + b * 105f, false);
@@ -2285,7 +2582,9 @@ B(cloth, px + pw * 0.5f, top + ph * 0.5f, fz + pd + 0.12f, 0.12f, ph * 0.95f, 0.
                     run += d * Chapter1Gen.Cell;
                     if (run < 185f) continue; // a stadion
                     run = 0f;
-                    float px = line[i][0] - dy / Mathf.Max(0.01f, d) * 1.35f, py = line[i][1] + dx / Mathf.Max(0.01f, d) * 1.35f, x = Chapter1Gen.WorldX(px), z = Chapter1Gen.WorldZ(py);
+                    float px = line[i][0] - dy / Mathf.Max(0.01f, d) * 2.6f, py = line[i][1] + dx / Mathf.Max(0.01f, d) * 2.6f;
+                    OffRoad(ref px, ref py, 0.8f);
+                    float x = Chapter1Gen.WorldX(px), z = Chapter1Gen.WorldZ(py);
                     o = new Vector3(x, Chapter1Land.HeightAt(x, z), z);
                     Box(stone, 0f, 0.45f, 0f, 0.5f, 1.3f, 0.4f, J(Marble * 0.92f), R(-20f, 20f), true, R(-5f, 5f), R(-5f, 5f));
                 }

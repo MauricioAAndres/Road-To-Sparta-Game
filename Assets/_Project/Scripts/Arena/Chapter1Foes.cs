@@ -240,7 +240,7 @@ namespace Gladiator.Arena
             building = "crypt_in";
             var g = Add("crypt_lord", M["lord"], 0f, 0f);
             g.Ghost = true;
-            Lord = boot.SpawnMycenaeanLord(M["lord"]);
+            Lord = boot.SpawnMycenaeanLord(M["lord"]); BossStomp.Make(Lord);
             Join(g, Lord, M["lord"], Vector3.back, false);
             Ghost.Make(Lord, M["lord"], false, Ghost.LordTint);
             Wake(g);
@@ -326,7 +326,7 @@ namespace Gladiator.Arena
             yield return new WaitForSeconds(3.5f);
             building = "bandits";
             var boss = Add("bandit_chief", banditIn, 0f, 0f);
-            Chief = boot.SpawnBanditChief(banditIn);
+            Chief = boot.SpawnBanditChief(banditIn); BossStomp.Make(Chief);
             Join(boss, Chief, banditIn + Vector3.up * 0.4f, banditIn - banditOut, false);
             Wake(boss);
             Banner("LYKOS, JEFE DE LOS BANDIDOS", "HA VENIDO A VENGAR A LOS SUYOS", new Color(1f, 0.45f, 0.3f));
@@ -436,7 +436,7 @@ namespace Gladiator.Arena
             }
             var guard = Add("pfort_guard", M["pfort_lord"], night ? 10f : 18f, night ? 5f : 9f);
             Vector3 front = M["pfort_lord"] - M["pfort_door"];
-            FortLord = boot.SpawnPersianCommander(M["pfort_lord"]);
+            FortLord = boot.SpawnPersianCommander(M["pfort_lord"]); BossStomp.Make(FortLord);
             Join(guard, FortLord, M["pfort_lord"], front);
             for (int k = 0; k < 3; k++)
             {
@@ -1028,7 +1028,7 @@ namespace Gladiator.Arena
             if (!loose && (Qt == null || !Qt.Has("trident_taken")) && M.TryGetValue("cb_boss", out var bat) && M.TryGetValue("cata_e", out var be))
             {
                 var g = Add("cata_boss", be, 9f, 7f);
-                TridentChief = boot.SpawnTridentChief(bat);
+                TridentChief = boot.SpawnTridentChief(bat); BossStomp.Make(TridentChief);
                 Join(g, TridentChief, bat, Vector3.back);
                 g.OnCleared = () => Say("DEXIPO HA CAIDO. ALGO BRILLA EN EL SUELO, JUNTO A EL...", 3.5f);
                 Debug.Log($"[CH1] the temple robber with the trident: hp {TridentChief.Health.Max:0}");

@@ -220,7 +220,7 @@ namespace Gladiator.UI
             {
                 case CatWorn:
                     foreach (var s in worn)
-                        rows.Add(new Row { Slot = s, Key = s.Key, Text = s.Label + "<color=#a8977a>  ·  </color>" + (s.Key != null ? Pack.NameOf(s.Key).ToUpperInvariant() : "<color=#7a6c58>—</color>") });
+                        rows.Add(new Row { Slot = s, Key = s.Key, Text = s.Label + "<color=#a8977a>  ·  </color>" + (s.Key != null ? Pack.NameOf(s.Key).ToUpperInvariant() + EdgeOf(s) : "<color=#7a6c58>—</color>") });
                     break;
                 case CatWeapons:
                     rows.Add(new Row { Header = true, Text = "PUESTAS" });
@@ -247,6 +247,7 @@ namespace Gladiator.UI
                 case CatPack:
                     AddPacked(k => true);
                     if (Pack.Items.Count == 0) rows.Add(new Row { Header = true, Text = "LA MOCHILA ESTA VACIA" });
+                    if (WeaponWear.Here) rows.Add(new Row { Header = true, Text = "PIEDRAS DE AFILAR: " + Supplies.Whetstones + "   ·   POCIONES: " + Supplies.Potions + "   ·   VENDAJES: " + Supplies.Bandages + "   (SE USAN CON V)" });
                     break;
                 case CatQuest:
                     var q = Pack.QuestSource != null ? Pack.QuestSource() : null;
@@ -256,8 +257,18 @@ namespace Gladiator.UI
             }
         }
 
-        Row WornRow(Pack.Slot s) => new Row { Slot = s, Key = s.Key, Text = Diamond + Pack.NameOf(s.Key) };
-        Row PackRow(string k) => new Row { Key = k, Text = Pack.NameOf(k) };
+        Row WornRow(Pack.Slot s) => new Row { Slot = s, Key = s.Key, Text = Diamond + Pack.NameOf(s.Key) + EdgeOf(s) };
+        Row PackRow(string k) => new Row { Key = k, Text = Pack.NameOf(k) + EdgeOf(k) };
+
+        /// <summary>The edge of a weapon he holds, worn ("  FILO 63%"), or nothing.</summary>
+        string EdgeOf(Pack.Slot s)
+        {
+            if (!WeaponWear.Here || s == null) return "";
+            var w = s.Index == Pack.SlotMain ? player.CurrentWeapon : s.Index == Pack.SlotSecond ? Pack.Second(player) : null;
+            return w != null && WeaponWear.Wears(w) && w.Edge < 0.995f ? Edged(w.Edge) : "";
+        }
+        static string EdgeOf(string key) => WeaponWear.Here && Pack.Edges.TryGetValue(key, out var l) && l.Count > 0 ? Edged(l[l.Count - 1]) : "";
+        static string Edged(float e) => "<color=" + (e <= 0.25f ? "#d9534f" : e <= 0.5f ? "#e0a040" : "#a8977a") + ">  FILO " + WeaponWear.Percent(e) + "</color>";
 
         void AddPacked(System.Func<Pack.Kind, bool> which)
         {

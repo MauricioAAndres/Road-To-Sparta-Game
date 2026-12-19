@@ -23,6 +23,8 @@ namespace Gladiator.Combat
         public bool Ghost;
         /// <summary>A relic of a quest: it never sinks away when dropped.</summary>
         public bool Relic;
+        /// <summary>How much of its edge it keeps (1 new, 0 blunt): the player's weapons wear as they strike (<see cref="WeaponWear"/>).</summary>
+        public float Edge = 1f;
         /// <summary>Below this a weapon on the ground is lost (it is put back); chapter I lowers it for its places under the ground.</summary>
         public static float SafetyY = -5f;
 

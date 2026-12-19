@@ -25,7 +25,7 @@ namespace Gladiator.Progression
             public int Drachmas;
             /// <summary>The healing kit carried (HasKit false in older saves: the kit one starts with).</summary>
             public bool HasKit;
-            public int Potions, Bandages;
+            public int Potions, Bandages, Whetstones;
             /// <summary>The backpack and the clothes on (Gladiator.Combat.Pack.Save).</summary>
             public List<string> Pack = new List<string>();
             public List<string> Armor = new List<string>();

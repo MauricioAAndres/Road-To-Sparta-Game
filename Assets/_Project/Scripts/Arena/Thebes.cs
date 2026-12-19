@@ -153,7 +153,7 @@ namespace Gladiator.Arena
             player = p; hud = h;
             safe = p.transform.position;
             hudRoot = h != null && h.Compass != null ? h.Compass.transform.parent as RectTransform : null;
-            if (hud != null && hud.Compass != null) { hud.Compass.gameObject.SetActive(true); hud.Compass.Viewer = Camera.main != null ? Camera.main.transform : null; }
+            if (hud != null && hud.Compass != null) { hud.Compass.gameObject.SetActive(true); hud.Compass.Viewer = Camera.main != null ? Camera.main.transform : null; hud.Compass.Owner = p; }
             p.Health.Unkillable = true;
             p.SetFacing(Thebes.StartFacing);
             watch = ThebesWatch.Attach(gameObject, p, GetComponent<ArenaBootstrap>());

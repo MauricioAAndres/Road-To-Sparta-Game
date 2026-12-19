@@ -294,6 +294,11 @@ namespace Gladiator.Arena
             Check(h1 != null && h2 != null && h1.Status.Length > 0 && h1.Status == h2.Status, $"chapter I: the same clock and place on both ('{(h1 != null ? h1.Status : "")}')");
             Check(h2 != null && h2.Compass != null && h2.Compass.gameObject.activeSelf && h2.Compass.TargetName == h1.Compass.TargetName, $"chapter I: player 2's compass to the same goal ({(h2 != null && h2.Compass != null ? h2.Compass.TargetName : "-")})");
             Check(((RectTransform)h1.Compass.transform).anchoredPosition.y < -100f && ((RectTransform)h2.Compass.transform).anchoredPosition.y < -100f, "chapter I: the compass under the bars on both halves");
+            // each on the other's compass (moved apart a little: beside him the mark is not shown)
+            if (p2 != null) { Chapter1Director.Put(p2, p1.transform.position + p1.transform.right * 14f + Vector3.up * 0.3f); }
+            yield return Wait(1f);
+            Check(h1.Compass.Mates.Contains(p2) && !h1.Compass.Mates.Contains(p1) && h2.Compass.Mates.Contains(p1) && !h2.Compass.Mates.Contains(p2), $"chapter I: each player on the other's compass (1 sees {h1.Compass.Mates.Count}, 2 sees {h2.Compass.Mates.Count})");
+            yield return Shot("capitulo1_brujula");
             h1.ShowMessage("PRUEBA: LA HISTORIA EN LAS DOS MITADES", 3f);
             Check(h2.MessageText.text == h1.MessageText.text, "chapter I: a line of the story on both halves");
             h1.ShowOwn("PRUEBA: SOLO PARA EL JUGADOR 1", 3f);
@@ -582,6 +587,7 @@ namespace Gladiator.Arena
             c2.Foes.Clear(); c2.Foes.AddRange(c1.Foes);
             var pc = GetComponent<PlayerController>();
             if (c2.Viewer == null && pc != null && pc.AimCamera != null) c2.Viewer = pc.AimCamera.transform;
+            c2.Owner = SplitScreen.Second; if (SplitScreen.First != null) c1.Owner = SplitScreen.First;
         }
     }
 }

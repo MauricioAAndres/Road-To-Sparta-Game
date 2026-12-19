@@ -1008,7 +1008,17 @@ namespace Gladiator.Combat
             Vector3 d = w.transform.position - transform.position;
             d.y = 0f;
             if (d.magnitude > PickupRadius + 0.3f) return false;
-            if (CurrentWeapon != null && OffWeapon == null && EquippedShield == null &&
+            // one who carries a second weapon (the hoplite: spear and sword) puts what he picks up where the second one
+            // goes, when that place is empty: never a second blade in the left hand (the same sword twice in the hands)
+            var swap = GetComponent<WeaponSwap>();
+            bool carries = swap != null || (Gladiator.Arena.Chapter1.Active && GetComponent<PlayerController>() != null); // (chapter I: always)
+            if (carries && CurrentWeapon != null && OffWeapon == null && (swap == null || swap.Spare == null))
+            {
+                WeaponSwap.Give(this, w);
+                AnyWeaponChanged?.Invoke(this, CurrentWeapon);
+                return true;
+            }
+            if (CurrentWeapon != null && OffWeapon == null && EquippedShield == null && !carries &&
                 CurrentWeapon.Stats.CanDualWield && w.Stats.CanDualWield)
             {
                 EquipOff(w);
@@ -1653,7 +1663,9 @@ namespace Gladiator.Combat
                 if (AirAttack == AirAttackKind.DiveKick) dmg *= DiveKickDamageMul;
                 else if (AirAttack == AirAttackKind.Slam) dmg *= SlamDamageMul;
                 dmg *= DamageMultiplier;
+                if (attackType != AttackType.Kick && CurrentWeapon != null) dmg *= WeaponWear.DamageOf(CurrentWeapon); // a blunt blade
                 HitResult r = f.ReceiveHit(this, dmg, attackType, dir);
+                WeaponWear.Struck(this, CurrentWeapon, attackType);
                 if (r.Outcome == HitOutcome.Blocked && (attackType == AttackType.Light || f.HoldFast))
                 {
                     // Bounced off a guard (off the wall of a phalanx that holds, whatever the blow): attacker recoils.

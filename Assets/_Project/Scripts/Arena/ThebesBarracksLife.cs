@@ -88,6 +88,7 @@ namespace Gladiator.Arena
             look.Name = name;
             look.ClothOverride = Theban * (0.9f + 0.05f * (seed % 4));
             look.CrestOverride = Crest;
+            look.Cape = 0; // no cloaks in the barracks: many men in little room (the cloth costs)
             bool armed = s.Role == Role.Drill || s.Role == Role.Master;
             if (!armed) look.Helmet = false; // (at the stakes, in the ring, resting: in their tunics)
             var f = CharacterFactory.Create(name, look, at + Vector3.up * 0.1f, Quaternion.LookRotation(face), 50, armed ? Prologue.SpartanArmor() : ArmorSet.Empty);

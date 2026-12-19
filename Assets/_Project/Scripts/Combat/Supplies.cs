@@ -14,6 +14,8 @@ namespace Gladiator.Combat
         public const int StartPotions = 1, StartBandages = 2;
 
         public static int Potions = StartPotions, Bandages = StartBandages;
+        /// <summary>Whetstones (the smith sells them): each gives back half the edge lost by the weapon in hand.</summary>
+        public static int Whetstones;
         /// <summary>Life still to come from the bandages put on.</summary>
         public static float BandageLeft { get; private set; }
         /// <summary>The kit can be used here (chapter I).</summary>
@@ -23,11 +25,12 @@ namespace Gladiator.Combat
         static void ResetStatics() { Reset(); }
 
         /// <summary>A new chapter: the kit one starts with.</summary>
-        public static void Reset() { Potions = StartPotions; Bandages = StartBandages; BandageLeft = 0f; }
+        public static void Reset() { Potions = StartPotions; Bandages = StartBandages; Whetstones = 0; BandageLeft = 0f; }
 
-        public static void Set(int potions, int bandages) { Potions = Mathf.Max(0, potions); Bandages = Mathf.Max(0, bandages); BandageLeft = 0f; }
+        public static void Set(int potions, int bandages, int whetstones = 0) { Potions = Mathf.Max(0, potions); Bandages = Mathf.Max(0, bandages); Whetstones = Mathf.Max(0, whetstones); BandageLeft = 0f; }
 
         public static string PotionLabel => "POCION DE VIDA (" + Potions + ")";
+        public static string StoneLabel => "PIEDRA DE AFILAR (" + Whetstones + ")";
         public static string BandageLabel => "VENDAJE (" + Bandages + ")" + (BandageLeft > 0f ? " ..." : "");
 
         /// <summary>Drinks a potion: the line to show.</summary>

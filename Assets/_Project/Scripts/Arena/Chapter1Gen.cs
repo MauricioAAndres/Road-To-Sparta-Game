@@ -88,7 +88,17 @@ namespace Gladiator.Arena
             P("altar", "ALTAR DE HERMES", AltarX, AltarY, 2.5f, float.NaN),
             // the old silver mine at the foot of the western hills, by the wall: its galleries pass under it (a secret way over)
             P("mine", "LA MINA ABANDONADA", MineX, MineY, 4, float.NaN, false),
+            // the smithy by the middle road (west of it, where the village's path leaves), and the philosopher's house above
+            // the east lookout of the mountain road
+            P("forge", "LA HERRERIA", ForgeX, ForgeY, 4, float.NaN),
+            P("sage", "LA CASA DEL FILOSOFO", SageX, SageY, 3.5f, float.NaN),
+            // the camps of the Greek allies who did not stay at the pass: the Phocians by the mountain path, the
+            // Corinthians on the coast road, the Locrians in the south-east, near the wall
+            P("focios", "CAMPAMENTO FOCIO", 426, 352, 4.5f, float.NaN),
+            P("corintios", "CAMPAMENTO CORINTIO", 816, 236, 4.5f, float.NaN),
+            P("locrios", "CAMPAMENTO LOCRIO", 718, 582, 4.5f, float.NaN),
         };
+        public const float ForgeX = 571f, ForgeY = 474f, SageX = 356f, SageY = 366f;
 
         /// <summary>The Persians' great camp (pixels): between the watchtower, the cliff tower and the wall, by the river's grate.</summary>
         public const float FortX = 950f, FortY = 552f;
@@ -148,6 +158,9 @@ namespace Gladiator.Arena
             // from the watchtower down to the great camp's gate, and from its back gate to the river's grate
             new Road { Id = "fortway", Blend = 6f, Pts = new float[] { 897,491, 908,505, 920,519, 930,531, 936,538 } },
             new Road { Id = "fortback", Blend = 5f, Pts = new float[] { 932,567, 920,580, 908,594, 898,606 } },
+            // to the smithy and to the philosopher's house
+            new Road { Id = "forgeway", Blend = 4f, Pts = new float[] { 574.5f,473, 577,471.2f, 579.4f,469.3f } },
+            new Road { Id = "sageway", Blend = 4f, Pts = new float[] { 353,367, 349,368.4f, 345,369.5f } },
         };
 
         // the land's heights (x, y, metres)

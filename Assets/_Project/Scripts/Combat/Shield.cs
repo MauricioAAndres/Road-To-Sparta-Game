@@ -61,6 +61,9 @@ namespace Gladiator.Combat
             return s;
         }
 
+        /// <summary>What is seen of it (to hide it a while: the arm-wrestling).</summary>
+        public Transform Visual => pivot;
+
         /// <summary>Takes the shield off (another one replaces it).</summary>
         public void Remove()
         {
