@@ -51,7 +51,7 @@ namespace Gladiator.Character
         /// <summary>Playback speed of the traversal clips (MotionBricks keys are spaced ~0.6 s apart).</summary>
         const float VaultRate = 1.7f, ClimbRate = 1.75f;
         readonly Quaternion[] layer = new Quaternion[SK.Count];
-        float guardTime, actionWeight, guardWeight, stateTime;
+        float guardTime, actionWeight, guardWeight, stateTime, actionCap = 1f;
         FighterState lastState = FighterState.Idle;
         MotionClip lastAction;
         float lastActionT;
@@ -1049,6 +1049,13 @@ namespace Gladiator.Character
                         float m0 = clip.Marker(0, 0.33f), m1 = clip.Marker(1, 0.55f), p = Fighter.StatePhase;
                         if (clip == bowShoot && st == FighterState.Windup && Fighter.Charging)
                             t = m0 * Mathf.Clamp01(stateTime / 0.35f); // draw, then hold at full draw while charging
+                        else if (clip == bowShoot && st != FighterState.Windup)
+                        {
+                            // loosed: the archer holds the full draw a moment, then lowers both arms to the guard (the
+                            // clip's own follow-through flings the drawing arm straight back)
+                            t = m0;
+                            if (st == FighterState.Recovery) { float k = Mathf.Clamp01(p * 1.25f); actionCap = 1f - k * k * (3f - 2f * k); }
+                        }
                         else
                             t = st == FighterState.Windup ? m0 * p : st == FighterState.Active ? Mathf.Lerp(m0, m1, p) : Mathf.Lerp(m1, 1f, p);
                         var air = Fighter.AirAttack;
@@ -1208,6 +1215,8 @@ namespace Gladiator.Character
             if (clip != null) { lastAction = clip; lastActionT = t; }
             float target = clip != null ? 1f : 0f;
             actionWeight = Mathf.MoveTowards(actionWeight, target, dt * (target > actionWeight ? 14f : 6f));
+            if (clip != null) actionWeight = Mathf.Min(actionWeight, actionCap);
+            actionCap = 1f;
             bool swinging = armed && clip != null && (clip == swordLight || clip == swordHeavy || clip == dualHeavy);
             bool spear1h = Fighter != null && Fighter.WeaponInHand && Fighter.ActiveStats.Style == WeaponStyle.Spear && !Fighter.TwoHanded;
             bladeAlign = Mathf.MoveTowards(bladeAlign, spear1h ? 1f : swinging ? 0.6f : 0f, dt * 5f);
@@ -1324,6 +1333,61 @@ namespace Gladiator.Character
         bool thrustGuard;
         Gladiator.Combat.WeaponSwap swap;
         bool swapLooked;
+
+        float bowAim; Quaternion bowRot; bool bowRotSet;
+        Gladiator.Combat.Weapon stringBow; Transform bowStr, bowStrA, bowStrB; float bowStrLen;
+
+        /// <summary>The bowstring: straight between the tips, or pulled back to the drawing hand in two lengths.</summary>
+        bool BowString(Gladiator.Combat.Weapon w, Vector3? hand)
+        {
+            if (w != stringBow)
+            {
+                if (bowStr != null) bowStr.gameObject.SetActive(true);
+                stringBow = w; bowStr = null;
+                if (bowStrA != null) Destroy(bowStrA.gameObject);
+                if (bowStrB != null) Destroy(bowStrB.gameObject);
+                bowStrA = bowStrB = null;
+                if (w == null) return false;
+                foreach (var tr in w.GetComponentsInChildren<Transform>(true)) if (tr.name == "String") { bowStr = tr; break; }
+                if (bowStr == null) return false;
+                var mf = bowStr.GetComponent<MeshFilter>();
+                bowStrLen = mf != null && mf.sharedMesh != null ? mf.sharedMesh.bounds.size.y : 1f;
+                bowStrA = Instantiate(bowStr.gameObject, bowStr.parent, false).transform; bowStrA.name = "StringTop";
+                bowStrB = Instantiate(bowStr.gameObject, bowStr.parent, false).transform; bowStrB.name = "StringBottom";
+            }
+            if (bowStr == null) return false;
+            Vector3 c = bowStr.localPosition, axis = bowStr.localRotation * Vector3.up;
+            Vector3 top = c + axis * bowStrLen * 0.5f, bottom = c - axis * bowStrLen * 0.5f;
+            Vector3 n = Vector3.zero;
+            bool pulled = false;
+            if (hand.HasValue)
+            {
+                n = bowStr.parent.InverseTransformPoint(hand.Value);
+                // only when the hand is behind the string (towards the archer) and level with the grip; never further than a full draw
+                pulled = n.z < c.z - 0.02f && Mathf.Abs(n.y - c.y) < 0.2f && Mathf.Abs(n.x - c.x) < 0.2f; // the hand on the string, by the grip
+                if (pulled)
+                {
+                    n.y = Mathf.Clamp(n.y, c.y - 0.12f, c.y + 0.12f);
+                    n.x = Mathf.Clamp(n.x, c.x - 0.08f, c.x + 0.08f);
+                    n.z = Mathf.Max(n.z, c.z - 0.75f);
+                }
+            }
+            bowStr.gameObject.SetActive(!pulled);
+            bowStrA.gameObject.SetActive(pulled);
+            bowStrB.gameObject.SetActive(pulled);
+            if (!pulled) return false;
+            Place(bowStrA, top, n);
+            Place(bowStrB, bottom, n);
+            return true;
+        }
+
+        void Place(Transform seg, Vector3 a, Vector3 b)
+        {
+            Vector3 d = b - a;
+            seg.localPosition = (a + b) * 0.5f;
+            seg.localRotation = Quaternion.FromToRotation(Vector3.up, d);
+            seg.localScale = new Vector3(1f, d.magnitude / Mathf.Max(0.01f, bowStrLen), 1f);
+        }
 
         void AttachProps(Transform body)
         {
@@ -1480,38 +1544,47 @@ namespace Gladiator.Character
             }
 
             // Left hand: bow, or a second weapon.
-            bool drawing = bow && (Fighter.State == FighterState.Windup || (Fighter.State == FighterState.Active && Fighter.StatePhase < 0.5f))
-                           && Fighter.CurrentAttackType != AttackType.Kick;
+            bool shooting = bow && Fighter.IsAttacking && Fighter.CurrentAttackType != AttackType.Kick;
+            bool drawing = shooting && Fighter.State == FighterState.Windup; // the arrow leaves when the shot goes active
             if (LeftSocket != null && bow)
             {
                 Vector3 fwd, up;
                 Vector3 fore = (b[SK.LeftHand].position - b[SK.LeftForeArm].position).normalized;
-                if (drawing && (lGrip - rGrip).sqrMagnitude > 0.01f)
-                {
-                    fwd = (lGrip - rGrip).normalized;
-                    up = Vector3.ProjectOnPlane(Vector3.up, fwd);
-                    up = Quaternion.AngleAxis(-12f, fwd) * (up.sqrMagnitude > 1e-4f ? up.normalized : Vector3.up);
-                }
-                else
-                {
-                    Vector3 chestF = b[SK.Chest].rotation * Vector3.forward;
-                    fwd = Vector3.ProjectOnPlane(chestF, fore);
-                    if (fwd.sqrMagnitude < 1e-4f) fwd = chestF;
-                    fwd.Normalize();
-                    up = -fore; // limbs along the forearm, bow hanging by the leg
-                }
-                LeftSocket.SetPositionAndRotation(lGrip, Quaternion.LookRotation(fwd, up));
+                // hanging by the leg: limbs along the forearm
+                Vector3 chestF = b[SK.Chest].rotation * Vector3.forward;
+                Vector3 hangF = Vector3.ProjectOnPlane(chestF, fore);
+                if (hangF.sqrMagnitude < 1e-4f) hangF = chestF;
+                Quaternion hang = Quaternion.LookRotation(hangF.normalized, -fore);
+                // aimed: upright, pointing from the drawing hand (or the shoulder, once loosed) through the bow hand
+                Vector3 from = drawing && (lGrip - rGrip).sqrMagnitude > 0.01f ? rGrip : b[SK.LeftArm].position;
+                Vector3 aimF = (lGrip - from).sqrMagnitude > 1e-4f ? (lGrip - from).normalized : chestF;
+                Vector3 aimU = Vector3.ProjectOnPlane(Vector3.up, aimF);
+                aimU = Quaternion.AngleAxis(-12f, aimF) * (aimU.sqrMagnitude > 1e-4f ? aimU.normalized : Vector3.up);
+                Quaternion aim = Quaternion.LookRotation(aimF, aimU);
+                // the bow stays upright through the loose and the follow-through, and only lowers as the arm comes down
+                float dtp = Time.deltaTime;
+                bool aiming = shooting && Fighter.State != FighterState.Recovery; // lowered with the arms in the recovery
+                bowAim = Mathf.MoveTowards(bowAim, aiming ? 1f : 0f, dtp * (aiming ? 8f : 3.5f));
+                Quaternion target = Quaternion.Slerp(hang, aim, bowAim * bowAim * (3f - 2f * bowAim));
+                bowRot = bowRotSet ? Quaternion.Slerp(bowRot, target, 1f - Mathf.Exp(-dtp * 22f)) : target;
+                bowRotSet = true;
+                if (drawing) bowRot = target; // while drawing the bow follows the hands exactly
+                LeftSocket.SetPositionAndRotation(lGrip, bowRot);
+                fwd = bowRot * Vector3.forward; up = bowRot * Vector3.up;
                 if (nockedArrow == null)
                 {
                     nockedArrow = Gladiator.Combat.WeaponFactory.ArrowMesh();
                     nockedArrow.name = "NockedArrow";
                 }
-                nockedArrow.SetActive(drawing);
-                if (drawing) nockedArrow.transform.SetPositionAndRotation(lGrip + fwd * 0.06f, Quaternion.LookRotation(fwd, up));
+                bool pulled = BowString(Fighter.CurrentWeapon, drawing ? rGrip : (Vector3?)null);
+                nockedArrow.SetActive(pulled);
+                if (pulled) nockedArrow.transform.SetPositionAndRotation(lGrip + fwd * 0.06f, Quaternion.LookRotation(fwd, up));
             }
             else
             {
                 if (nockedArrow != null) nockedArrow.SetActive(false);
+                bowRotSet = false; bowAim = 0f;
+                if (stringBow != null) BowString(null, null);
                 if (LeftSocket != null && Fighter != null && Fighter.OffWeapon != null && Fighter.WeaponInHand)
                 {
                     Transform hand = b[SK.LeftHand];
