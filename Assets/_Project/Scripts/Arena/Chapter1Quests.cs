@@ -409,7 +409,14 @@ namespace Gladiator.Arena
 
         void OnNet(int from, string type, string payload)
         {
-            if (type == "C1Q") { if (facts.Add(payload)) { Debug.Log($"[CH1] quest fact (from {from}): {payload}"); Refresh(); Follows(payload); } }
+            if (type == "C1Q")
+            {
+                if (!facts.Add(payload)) return;
+                Debug.Log($"[CH1] quest fact (from {from}): {payload}");
+                Refresh(); Follows(payload);
+                // another player took the villagers home: everybody goes with them (the cut, the elder's thanks and his reward)
+                if (payload == "village_rebuilt") Chapter1Things.Instance?.HomeFromAfar();
+            }
             else if (type == "C1QS")
             {
                 bool any = false;

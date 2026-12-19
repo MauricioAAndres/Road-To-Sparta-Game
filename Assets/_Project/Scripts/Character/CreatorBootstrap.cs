@@ -82,6 +82,7 @@ namespace Gladiator.Character
             Menu.TabChanged += t => focusTab = t;
             Menu.Randomize += RandomizeLook;
             Menu.Finished += Finish;
+            Menu.Discarded += () => { if (editingSlot) CancelEdit(); };
             Rebuild();
 
             if (GameManager.AutoTest) gameObject.AddComponent<CreatorAutoTest>().Init(this);
@@ -124,7 +125,7 @@ namespace Gladiator.Character
             TitleScreen.AllowAgain();
             ShowTitle()?.ShowCharacters(i);
         }
-        bool editingSlot, menuBusyBefore;
+        bool editingSlot, menuBusyBefore, turning;
         Canvas hudCanvas;
 
         /// <summary>True while OPCIONES (or the multiplayer room) is open over the creator: its panel is hidden then.</summary>
@@ -250,11 +251,9 @@ namespace Gladiator.Character
             if (dirty) Rebuild();
             // OPCIONES and the room are drawn alone, not over the creator's panel
             if (hudCanvas != null && hudCanvas.enabled == Covered) hudCanvas.enabled = !Covered;
-            // making a character: Esc (or (B)) goes back to the list of characters, keeping nothing
+            // making a character: Esc (or (B)) asks (the menu's leave box): keep him, leave him, or go on
             bool menuBusy = Menu != null && (Menu.Confirming || Menu.EditingName);
-            if (editingSlot && !menuBusy && !menuBusyBefore && !TitleScreen.Open && GameInput.BackPressed &&
-                (Gladiator.UI.PauseMenu.Instance == null || !Gladiator.UI.PauseMenu.Instance.IsOpen))
-                CancelEdit();
+            if (Menu != null) Menu.CanDiscard = editingSlot;
             menuBusyBefore = menuBusy;
             // the room closed and no chapter is loading: the title again, on its menu
             var room = Gladiator.Net.NetSession.Instance;
@@ -268,6 +267,14 @@ namespace Gladiator.Character
             if (Menu != null && !Menu.Confirming && !TitleScreen.Open)
             {
                 Yaw += GameInput.PreviewTurn(Time.unscaledDeltaTime);
+                // the mouse: drag on the character (not on the menu) to turn him
+                var mouse = UnityEngine.InputSystem.Mouse.current;
+                if (mouse != null && !Menu.EditingName)
+                {
+                    if (mouse.leftButton.wasPressedThisFrame) turning = !Menu.MouseOverMenu;
+                    if (!mouse.leftButton.isPressed) turning = false;
+                    if (turning) Yaw -= mouse.delta.ReadValue().x * 0.4f;
+                }
                 if (GameInput.PreviewAnimPressed) SetPreviewAnim(PreviewAnim + 1);
             }
             preview.rotation = Quaternion.Euler(0, Yaw, 0);

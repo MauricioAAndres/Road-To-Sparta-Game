@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Gladiator.Audio;
 using Gladiator.Character;
 using Gladiator.Core;
 using UnityEngine;
@@ -20,6 +21,10 @@ namespace Gladiator.UI
         public event Action<int> TabChanged;
         public event Action Randomize;
         public event Action Finished;
+        /// <summary>SALIR SIN GUARDAR in the leave box.</summary>
+        public event Action Discarded;
+        /// <summary>Whether the leave box offers SALIR SIN GUARDAR (making a character from a slot).</summary>
+        public bool CanDiscard { get; set; }
 
         public int Tab { get; private set; }
         public int Row { get; private set; }
@@ -57,6 +62,14 @@ namespace Gladiator.UI
         readonly Image[] tabBgs = new Image[3];
         Text hintText, infoText, confirmText, titleText;
         RectTransform confirmPanel;
+        readonly RectTransform[] tabRects = new RectTransform[3];
+        readonly List<RectTransform> choiceRects = new List<RectTransform>();
+        readonly List<Text> choiceTexts = new List<Text>();
+        RectTransform saveBtn, exitBtn;
+        Image saveBg, exitBg;
+        int choice;
+        bool dragging;
+        Camera uiCam;
         float holdTime;
         const int MaxRows = 13;
 
@@ -78,6 +91,7 @@ namespace Gladiator.UI
                 var t = PS2UI.Rect(bg, "Tab" + i, new Color(0, 0, 0, 0));
                 PS2UI.Anchored(t, new Vector2(0, 1), new Vector2(10 + i * 92, -36), new Vector2(88, 20));
                 m.tabBgs[i] = t.GetComponent<Image>();
+                m.tabRects[i] = t;
                 m.tabTexts[i] = PS2UI.Text(t, TabNames[i], 13, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(88, 20), Color.white);
             }
 
@@ -102,7 +116,7 @@ namespace Gladiator.UI
             }
 
             m.infoText = PS2UI.Text(bg, "", 10, TextAnchor.UpperLeft, new Vector2(0, 0), new Vector2(12, 30), new Vector2(270, 14), PS2UI.Parchment);
-            m.hintText = PS2UI.Text(parent, "W/S elegir   A/D ajustar   TAB pestaña   R aleatorio   V animacion\nZ/C girar   ENTER terminar  (en NOMBRE: ENTER para escribir)",
+            m.hintText = PS2UI.Text(parent, "W/S elegir  A/D ajustar  TAB pestaña  R aleatorio  V animacion  Z/C girar\nENTER / ESC guardar o salir   MOUSE: clic, rueda, arrastrar para girar",
                 10, TextAnchor.MiddleRight, new Vector2(1, 0), new Vector2(-12, 8), new Vector2(440, 30), PS2UI.Parchment);
             {
                 // the controls at the foot, right of the panel (thirteen rows reach down to the foot on the left), on
@@ -114,14 +128,35 @@ namespace Gladiator.UI
                 strip.SetSiblingIndex(m.hintText.transform.GetSiblingIndex());
             }
 
-            m.confirmPanel = PS2UI.Rect(parent, "Confirm", new Color(0.05f, 0.035f, 0.025f, 0.92f));
-            PS2UI.Anchored(m.confirmPanel, new Vector2(0.5f, 0.5f), new Vector2(0, 0), new Vector2(380, 92));
-            m.confirmText = PS2UI.Text(m.confirmPanel, "", 15, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0, 10), new Vector2(360, 50), PS2UI.Gold);
-            PS2UI.Text(m.confirmPanel, "ENTER / E  entrar al ludus        ESC / Q  seguir editando", 11, TextAnchor.LowerCenter,
-                new Vector2(0.5f, 0), new Vector2(0, 10), new Vector2(360, 14), PS2UI.Parchment);
+            m.confirmPanel = PS2UI.Rect(parent, "Confirm", new Color(0.05f, 0.035f, 0.025f, 0.94f));
+            PS2UI.Anchored(m.confirmPanel, new Vector2(0.5f, 0.5f), new Vector2(0, 0), new Vector2(300, 152));
+            var ctop = PS2UI.Rect(m.confirmPanel, "Top", new Color(0.6f, 0.45f, 0.2f));
+            ctop.anchorMin = new Vector2(0, 1); ctop.anchorMax = new Vector2(1, 1); ctop.pivot = new Vector2(0.5f, 1);
+            ctop.sizeDelta = new Vector2(0, 3); ctop.anchoredPosition = Vector2.zero;
+            m.confirmText = PS2UI.Text(m.confirmPanel, "", 14, TextAnchor.MiddleCenter, new Vector2(0.5f, 1), new Vector2(0, -12), new Vector2(280, 22), PS2UI.Gold);
+            for (int i = 0; i < 3; i++)
+            {
+                var r = PS2UI.Rect(m.confirmPanel, "Choice" + i, new Color(0, 0, 0, 0));
+                PS2UI.Anchored(r, new Vector2(0.5f, 1), new Vector2(0, -42 - i * 30), new Vector2(260, 26));
+                m.choiceRects.Add(r);
+                m.choiceTexts.Add(PS2UI.Text(r, "", 13, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(260, 22), Color.white));
+            }
+            // GUARDAR / SALIR for the mouse, at the foot on the right, over the controls
+            m.saveBtn = Button(parent, "GUARDAR", new Vector2(-132, 50), out m.saveBg);
+            m.exitBtn = Button(parent, "SALIR", new Vector2(-12, 50), out m.exitBg);
             m.confirmPanel.gameObject.SetActive(false);
             m.Refresh();
             return m;
+        }
+
+        static RectTransform Button(RectTransform parent, string label, Vector2 pos, out Image bg)
+        {
+            var b = PS2UI.Rect(parent, "Btn" + label, new Color(0.12f, 0.09f, 0.06f, 0.9f));
+            b.anchorMin = b.anchorMax = b.pivot = new Vector2(1f, 0f);
+            b.anchoredPosition = pos; b.sizeDelta = new Vector2(110, 24);
+            bg = b.GetComponent<Image>();
+            PS2UI.Text(b, label, 13, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(110, 22), PS2UI.Gold);
+            return b;
         }
 
         // ------------------------------------------------------------------ rows
@@ -272,11 +307,139 @@ namespace Gladiator.UI
             if (EditingName) EndNameEdit();
         }
 
-        public void ShowConfirm(bool on)
+        /// <summary>The leave box (Enter, Esc or the GUARDAR / SALIR buttons): GUARDAR Y SALIR, SALIR SIN GUARDAR (when
+        /// making a character from a slot), SEGUIR EDITANDO.</summary>
+        public void ShowConfirm(bool on, int start = 0)
         {
             Confirming = on;
             confirmPanel.gameObject.SetActive(on);
-            confirmText.text = "¿Entrar al ludus como\n" + Look.Name.ToUpperInvariant() + "?";
+            if (!on) return;
+            if (EditingName) EndNameEdit();
+            confirmText.text = "¿QUE HACES CON " + (Look.Name ?? "").ToUpperInvariant() + "?";
+            choice = Mathf.Clamp(start, 0, 2);
+            if (choice == 1 && !CanDiscard) choice = 0;
+            PaintChoices();
+        }
+
+        static readonly string[] ChoiceNames = { "GUARDAR Y SALIR", "SALIR SIN GUARDAR", "SEGUIR EDITANDO" };
+
+        void PaintChoices()
+        {
+            for (int i = 0; i < choiceRects.Count; i++)
+            {
+                bool off = i == 1 && !CanDiscard, sel = i == choice;
+                choiceRects[i].GetComponent<Image>().color = sel ? new Color(0.55f, 0.36f, 0.12f, 0.95f) : new Color(0.16f, 0.11f, 0.07f, 0.85f);
+                choiceTexts[i].text = (sel ? "> " : "") + ChoiceNames[i] + (sel ? " <" : "");
+                choiceTexts[i].color = off ? new Color(0.5f, 0.47f, 0.42f) : sel ? Color.white : PS2UI.Parchment;
+            }
+        }
+
+        void MoveChoice(int dir)
+        {
+            for (int k = 0; k < 3; k++) { choice = (choice + dir + 3) % 3; if (choice != 1 || CanDiscard) break; }
+            AudioManager.UI("ui_move");
+            PaintChoices();
+        }
+
+        void Choose()
+        {
+            GameInput.SuppressFrame = Time.frameCount;
+            int c = choice;
+            ShowConfirm(false);
+            AudioManager.UI(c == 2 ? "ui_back" : "ui_select");
+            if (c == 0) Finished?.Invoke();
+            else if (c == 1) Discarded?.Invoke();
+        }
+
+        // ------------------------------------------------------------------ mouse
+        /// <summary>For the tests: where the mouse can click.</summary>
+        public RectTransform TabRect(int i) => tabRects[i];
+        public RectTransform RowRect(int i) => rowUI[i].Bg.rectTransform;
+        public RectTransform BarRect(int i) => rowUI[i].BarBg.rectTransform;
+        public RectTransform ChoiceRect(int i) => choiceRects[i];
+        public RectTransform SaveButton => saveBtn;
+        public RectTransform ExitButton => exitBtn;
+        public float RowValue(int i) => tabs[Tab][i].IsSlider ? tabs[Tab][i].Get() : tabs[Tab][i].GetIndex();
+
+        /// <summary>The mouse in the menu's own pixels (the canvas is drawn into the low-resolution frame).</summary>
+        Vector2 MousePos(UnityEngine.InputSystem.Mouse m)
+        {
+            if (uiCam == null) { var cv = GetComponentInParent<Canvas>(); uiCam = cv != null ? cv.worldCamera : null; }
+            Vector2 p = m.position.ReadValue();
+            var rt = uiCam != null ? uiCam.targetTexture : null;
+            if (rt != null) p = new Vector2(p.x * rt.width / Mathf.Max(1, Screen.width), p.y * rt.height / Mathf.Max(1, Screen.height));
+            return p;
+        }
+
+        bool Over(RectTransform r, Vector2 p) => r != null && r.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(r, p, uiCam);
+
+        /// <summary>Whether the mouse is over the panel or a button (the drag on the rest turns the character).</summary>
+        public bool MouseOverMenu
+        {
+            get
+            {
+                var m = UnityEngine.InputSystem.Mouse.current;
+                if (m == null) return false;
+                Vector2 p = MousePos(m);
+                return Over((RectTransform)transform, p) || Over(saveBtn, p) || Over(exitBtn, p) || (Confirming && Over(confirmPanel, p));
+            }
+        }
+
+        /// <summary>Clicks, the wheel and dragging on a bar. True when the mouse did something this frame.</summary>
+        bool MouseInput()
+        {
+            var m = UnityEngine.InputSystem.Mouse.current;
+            if (m == null || GameInput.Paused) return false;
+            Vector2 p = MousePos(m);
+            bool click = m.leftButton.wasPressedThisFrame, moved = m.delta.ReadValue().sqrMagnitude > 0.1f;
+            if (!m.leftButton.isPressed) dragging = false;
+            if (click && GameManager.AutoTest) Debug.Log($"[CREATOR] click at {p} confirming={Confirming} overSave={Over(saveBtn, p)} overExit={Over(exitBtn, p)} overPanel={Over((RectTransform)transform, p)}");
+            saveBg.color = Over(saveBtn, p) ? new Color(0.45f, 0.3f, 0.12f, 0.95f) : new Color(0.12f, 0.09f, 0.06f, 0.9f);
+            exitBg.color = Over(exitBtn, p) ? new Color(0.45f, 0.3f, 0.12f, 0.95f) : new Color(0.12f, 0.09f, 0.06f, 0.9f);
+            if (Confirming)
+            {
+                for (int i = 0; i < choiceRects.Count; i++)
+                {
+                    if (!Over(choiceRects[i], p) || (i == 1 && !CanDiscard)) continue;
+                    if (choice != i && (moved || click)) { choice = i; PaintChoices(); }
+                    if (click) { Choose(); return true; }
+                }
+                if (click && !Over(confirmPanel, p)) { ShowConfirm(false); return true; }
+                return false;
+            }
+            if (click && Over(saveBtn, p)) { AudioManager.UI("ui_select"); ShowConfirm(true, 0); return true; }
+            if (click && Over(exitBtn, p)) { AudioManager.UI("ui_select"); ShowConfirm(true, CanDiscard ? 1 : 2); return true; }
+            for (int i = 0; i < 3; i++)
+                if (click && Over(tabRects[i], p)) { if (i != Tab) { SetTab(i); AudioManager.UI("ui_move"); } return true; }
+            var rows = tabs[Tab];
+            float wheel = m.scroll.ReadValue().y;
+            for (int i = 0; i < rows.Count && i < rowUI.Count; i++)
+            {
+                var rr = rowUI[i].Bg.rectTransform;
+                if (!Over(rr, p) && !(dragging && i == Row)) continue;
+                if (i != Row && (click || (moved && !dragging))) SelectRow(i);
+                var d = rows[i];
+                if (wheel != 0f && i == Row) { Step(wheel > 0f ? 1 : -1); return true; }
+                if (i != Row) return click;
+                // a slider: click or drag on its bar sets it
+                if (d.IsSlider && (dragging || (click && Over(rowUI[i].BarBg.rectTransform, p))))
+                {
+                    RectTransformUtility.ScreenPointToLocalPointInRectangle(rowUI[i].BarBg.rectTransform, p, uiCam, out Vector2 lp);
+                    var br = rowUI[i].BarBg.rectTransform.rect;
+                    d.Set(Mathf.Clamp01((lp.x - br.xMin) / Mathf.Max(1f, br.width)));
+                    dragging = true;
+                    Changed?.Invoke();
+                    Refresh();
+                    return true;
+                }
+                if (!click) return false;
+                if (OnNameRow) { ClearName(); BeginNameEdit(); return true; }
+                // an option, or a slider beside its bar: the left half of the value steps back, the right half on
+                RectTransformUtility.ScreenPointToLocalPointInRectangle(rr, p, uiCam, out Vector2 lr);
+                if (lr.x > rr.rect.xMin + 112f) Step(lr.x < rr.rect.xMin + 112f + (rr.rect.width - 112f) * 0.5f ? -1 : 1);
+                return true;
+            }
+            return false;
         }
 
         public void SetInfo(string s) { infoText.text = s; }
@@ -341,12 +504,18 @@ namespace Gladiator.UI
                 return;
             }
             GameInput.UpdateDeviceMode();
+            bool mouse = MouseInput();
             if (Confirming)
             {
-                if (GameInput.ConfirmPressed) { ShowConfirm(false); Finished?.Invoke(); }
-                else if (GameInput.BackPressed) ShowConfirm(false);
+                if (mouse || !Confirming) return;
+                if (GameInput.MenuUpPressed) MoveChoice(-1);
+                if (GameInput.MenuDownPressed) MoveChoice(1);
+                if (GameInput.ConfirmPressed) Choose();
+                else if (GameInput.BackPressed) { GameInput.SuppressFrame = Time.frameCount; ShowConfirm(false); }
                 return;
             }
+            if (mouse || EditingName) return;
+            if (GameInput.BackPressed) { AudioManager.UI("ui_back"); ShowConfirm(true, CanDiscard ? 1 : 2); return; }
 
             if (GameInput.TabNextPressed) SetTab(Tab + 1);
             if (GameInput.TabPrevPressed) SetTab(Tab - 1);

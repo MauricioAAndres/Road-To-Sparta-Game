@@ -22,6 +22,67 @@ namespace Gladiator.Character
             for (float t = 0f; t < seconds; t += Time.unscaledDeltaTime) yield return null;
         }
 
+        // ------------------------------------------------------------------ the mouse and Esc (simulated input)
+        static Vector2 ScreenOf(RectTransform r, float fx = 0.5f)
+        {
+            var cv = r.GetComponentInParent<Canvas>();
+            var c = new Vector3[4]; r.GetWorldCorners(c);
+            Vector3 at = Vector3.Lerp(Vector3.Lerp(c[0], c[3], fx), Vector3.Lerp(c[1], c[2], fx), 0.5f);
+            Vector2 p = RectTransformUtility.WorldToScreenPoint(cv.worldCamera, at);
+            var rt = cv.worldCamera != null ? cv.worldCamera.targetTexture : null;
+            if (rt != null) p = new Vector2(p.x * Screen.width / rt.width, p.y * Screen.height / rt.height);
+            return p;
+        }
+
+        static IEnumerator Click(RectTransform r, float fx = 0.5f)
+        {
+            var m = UnityEngine.InputSystem.Mouse.current;
+            if (m == null) { Log("MOUSE none"); yield break; }
+            Vector2 p = ScreenOf(r, fx);
+            UnityEngine.InputSystem.InputSystem.QueueStateEvent(m, new UnityEngine.InputSystem.LowLevel.MouseState { position = p });
+            yield return null; yield return null;
+            UnityEngine.InputSystem.InputSystem.QueueStateEvent(m, new UnityEngine.InputSystem.LowLevel.MouseState { position = p }.WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Left));
+            yield return null; yield return null;
+            UnityEngine.InputSystem.InputSystem.QueueStateEvent(m, new UnityEngine.InputSystem.LowLevel.MouseState { position = p });
+            yield return null; yield return null;
+        }
+
+        static IEnumerator Escape()
+        {
+            var k = UnityEngine.InputSystem.Keyboard.current;
+            if (k == null) yield break;
+            UnityEngine.InputSystem.InputSystem.QueueStateEvent(k, new UnityEngine.InputSystem.LowLevel.KeyboardState(UnityEngine.InputSystem.Key.Escape));
+            yield return null; yield return null;
+            UnityEngine.InputSystem.InputSystem.QueueStateEvent(k, new UnityEngine.InputSystem.LowLevel.KeyboardState());
+            yield return null; yield return null;
+        }
+
+        IEnumerator MouseTest(Gladiator.UI.CharacterCreatorMenu menu)
+        {
+            UnityEngine.InputSystem.InputSystem.settings.backgroundBehavior = UnityEngine.InputSystem.InputSettings.BackgroundBehavior.IgnoreFocus;
+            menu.CanDiscard = true;
+            yield return Click(menu.TabRect(1));
+            Log($"MOUSE tab click -> tab {menu.Tab} (expected 1)");
+            yield return Click(menu.RowRect(2), 0.15f);
+            Log($"MOUSE row click -> row {menu.Row} (expected 2)");
+            menu.SelectRow(0);
+            yield return Click(menu.BarRect(0), 0.9f);
+            float v = menu.RowValue(0);
+            Log($"MOUSE bar click at 90% -> {v:0.00} (expected about 0.90)");
+            yield return Click(menu.TabRect(0));
+            yield return Click(menu.ExitButton);
+            Log($"MOUSE SALIR -> box open {menu.Confirming} (expected True)");
+            yield return Wait(0.3f);
+            yield return Shot("c09b_salir");
+            yield return Click(menu.ChoiceRect(2));
+            Log($"MOUSE SEGUIR EDITANDO -> box open {menu.Confirming} (expected False)");
+            yield return Escape();
+            Log($"ESC -> box open {menu.Confirming} (expected True)");
+            yield return Escape();
+            Log($"ESC again -> box open {menu.Confirming} (expected False)");
+            menu.CanDiscard = false;
+        }
+
         static IEnumerator Shot(string name)
         {
             yield return new WaitForEndOfFrame();
@@ -607,6 +668,7 @@ namespace Gladiator.Character
             Log($"NAME typed='{boot.Look.Name}' editing={menu.EditingName}");
 
             // The gladiator that goes on to the ludus.
+            yield return MouseTest(menu);
             menu.SetTab(2);
             var final = new CharacterAppearance
             {

@@ -897,6 +897,16 @@ namespace Gladiator.Arena
             return new[] { Pick(man, VillagerLines) };
         }
 
+        /// <summary>Online: another player has taken the villagers home. This one goes too, wherever he is (the same cut,
+        /// the elder's thanks and his own reward); a fallen one only sees the village put right.</summary>
+        public void HomeFromAfar()
+        {
+            var v = Chapter1Village.Instance;
+            if (v == null || v.InScene || player == null || !player.IsAlive) return;
+            Debug.Log("[CH1] the villagers went home with another player: this one goes with them");
+            StartCoroutine(HomeScene());
+        }
+
         /// <summary>Back to the village with its people (the cut), then the elder's thanks and the reward.</summary>
         IEnumerator HomeScene()
         {
