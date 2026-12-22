@@ -1047,13 +1047,55 @@ namespace Gladiator.Arena
         }
 
         // ================================================================== what the near do
-        enum Do : byte { Sit, Browse, Pray, Drink }
+        enum Do : byte { Sit, Browse, Pray, Drink, Lean }
         class Spot { public Vector3 At, Face; public Do Kind; public Hero By; }
         readonly List<Spot> spots = new List<Spot>();
         public int Sat { get; private set; }
         public int Browsed { get; private set; }
         public int Prayed { get; private set; }
         public int Drank { get; private set; }
+        public int Leaned { get; private set; }
+        /// <summary>For the tests: a wall chosen, none within reach (9 m, in sight), given up on the way, refused.</summary>
+        public int LeanPicked, LeanNone, LeanGaveUp, LeanRefused;
+        /// <summary>The walls found to lean on so far (looked for about the player as he goes).</summary>
+        public int LeanSpots { get; private set; }
+        readonly HashSet<long> wallScanned = new HashSet<long>();
+        float wallScanAt;
+
+        /// <summary>Walls to lean on: about the player, every few seconds, the ground on a 2 m grid not looked at yet
+        /// (each once); where one stands still by a wall (the player's own test: a flat face from the knees to over the
+        /// head, nothing in the way) a place to lean is kept. Not in the taverns, not two within 2.5 m.</summary>
+        void ScanWalls(Vector3 pp)
+        {
+            if (Time.time < wallScanAt || LeanSpots >= 500) return;
+            wallScanAt = Time.time + 3f;
+            const float step = 2f, R = 20f;
+            int ci = Mathf.RoundToInt(ThebesGen.PX(pp.x) / step), cj = Mathf.RoundToInt(ThebesGen.PY(pp.z) / step);
+            int n = Mathf.CeilToInt(R / step);
+            var dirs = new[] { Vector3.forward, Vector3.right, Vector3.back, Vector3.left };
+            for (int dj = -n; dj <= n; dj++)
+                for (int di = -n; di <= n; di++)
+                {
+                    if (di * di + dj * dj > n * n) continue;
+                    int i = ci + di, j = cj + dj;
+                    long key = ((long)i << 32) ^ (uint)j;
+                    if (!wallScanned.Add(key)) continue;
+                    float X = i * step, Y = j * step;
+                    if (ThebesGen.CityDepth(X, Y) < 0f) continue;
+                    Vector3 q = ThebesGen.At(X, Y, 0f);
+                    if (ThebesCity.InTavern(q)) continue;
+                    foreach (var d in dirs)
+                    {
+                        if (!ThebesUses.WallAt(q, d, out var at, out var face)) continue;
+                        if (Physics.CheckCapsule(at + Vector3.up * 0.5f, at + Vector3.up * 1.5f, 0.2f, Ragdoll.GroundMask, QueryTriggerInteraction.Ignore)) continue;
+                        bool near = false;
+                        foreach (var sp in spots) if (sp.Kind == Do.Lean && (sp.At - at).sqrMagnitude < 2.5f * 2.5f) { near = true; break; }
+                        if (near) continue;
+                        spots.Add(new Spot { At = at, Face = face, Kind = Do.Lean }); LeanSpots++;
+                        break;
+                    }
+                }
+        }
         public int Spots => spots.Count;
         /// <summary>For the tests: the bench seat nearest a place, and which way one sits on it.</summary>
         /// <summary>For the tests: the nearest whole fighter free (no jar) goes to drink at the fountain place nearest <paramref name="near"/>.</summary>
@@ -1076,6 +1118,19 @@ namespace Gladiator.Arena
             return best.F;
         }
         public bool NearestSeat(Vector3 near, out Vector3 at, out Vector3 face) => Nearest(Do.Sit, near, out at, out face);
+        /// <summary>The nearest place of a sort (0 a bench's seat, 1 before a stall, 2 at the altar, 3 at a fountain)
+        /// within <paramref name="within"/> m that nobody is on nor on his way to (for the player's E).</summary>
+        public bool FreeSpot(int kind, Vector3 near, float within, out Vector3 at, out Vector3 face)
+        {
+            at = face = Vector3.zero; float bd = within * within;
+            foreach (var s in spots)
+            {
+                if ((int)s.Kind != kind || s.By != null) continue;
+                Vector3 d = s.At - near; d.y = 0f;
+                if (d.sqrMagnitude < bd) { bd = d.sqrMagnitude; at = s.At; face = s.Face; }
+            }
+            return bd < within * within;
+        }
         public bool NearestDrink(Vector3 near, out Vector3 at, out Vector3 face) => Nearest(Do.Drink, near, out at, out face);
         bool Nearest(Do kind, Vector3 near, out Vector3 at, out Vector3 face)
         {
@@ -1168,15 +1223,22 @@ namespace Gladiator.Arena
 
         bool PickSpot(Hero h, Vector3 from, Vector3 pp, bool onlyDrink = false)
         {
+            ScanWalls(pp);
             Spot best = null; float bd = 9f * 9f;
+            bool lean = UnityEngine.Random.value < 0.7f;   // (half the time a wall may do: else the walls, being many, would take all)
             foreach (var s in spots)
             {
-                if (s.By != null || (onlyDrink && s.Kind != Do.Drink)) continue;
+                if (s.By != null || (onlyDrink && s.Kind != Do.Drink) || (s.Kind == Do.Lean && !lean)) continue;
                 float d = (s.At - from).sqrMagnitude;
                 if (d >= bd || (s.At - pp).sqrMagnitude < 1.5f * 1.5f || !Clear(from, StandAt(s))) continue;
                 bd = d; best = s;
             }
-            if (best == null) return false;
+            if (best == null)
+            {
+                if (lean) { bool any = false; foreach (var s in spots) if (s.Kind == Do.Lean && (s.At - from).sqrMagnitude < 81f) { any = true; break; } if (any) LeanNone++; }
+                return false;
+            }
+            if (best.Kind == Do.Lean) LeanPicked++;
             h.S = best; best.By = h; h.There = false; h.Walked = 0f; h.StuckT = 0f; h.Last = from;
             return true;
         }
@@ -1192,7 +1254,7 @@ namespace Gladiator.Arena
             return true;
         }
 
-        Vector3 StandAt(Spot s) => s.Kind == Do.Sit ? s.At - s.Face * 0.7f : s.At;
+        Vector3 StandAt(Spot s) => s.Kind == Do.Sit ? s.At - s.Face * 0.7f : s.Kind == Do.Lean ? s.At + s.Face * 0.45f : s.At;
 
         /// <summary>On his way to it, or at it (seated, looking at the wares, praying), till his time there is up.</summary>
         void Doing(Hero h, Fighter f, ref Agent ag, Vector3 pp, float dt)
@@ -1204,12 +1266,12 @@ namespace Gladiator.Arena
                 if (f.State != FighterState.Idle) { f.Move(Vector3.zero); return; }
                 Vector3 to = StandAt(s) - f.transform.position; to.y = 0f;
                 h.Walked += dt;
-                if (h.Walked > 14f || (StandAt(s) - pp).sqrMagnitude < 0.8f * 0.8f) { Leave(h, ref ag, false); return; } // (held up, or the player stands there)
+                if (h.Walked > 14f || (StandAt(s) - pp).sqrMagnitude < 0.8f * 0.8f) { if (s.Kind == Do.Lean) LeanGaveUp++; Leave(h, ref ag, false); return; } // (held up, or the player stands there)
                 if (to.magnitude > 0.35f)
                 {
                     f.WalkMode = true; f.Move(to.normalized * Mathf.Clamp01(to.magnitude / 0.8f + 0.35f)); f.SetFacing(to);
                     // held up on the way (someone in it, a thing the sight missed): he gives it up after a second and a half
-                    if (Stuck(h, f, dt)) { Unstuck++; Leave(h, ref ag, false); }
+                    if (Stuck(h, f, dt)) { Unstuck++; if (s.Kind == Do.Lean) LeanGaveUp++; Leave(h, ref ag, false); }
                     return;
                 }
                 f.Move(Vector3.zero);
@@ -1220,6 +1282,7 @@ namespace Gladiator.Arena
                 {
                     case Do.Sit: ok = f.TryActivityAt(Fighter.ActChair, pose, StandAt(s), false); h.Busy = 15f + UnityEngine.Random.value * 30f; if (ok) Sat++; break;
                     case Do.Pray: ok = f.TryActivityAt(Fighter.ActPray, pose, s.At, false); h.Busy = 10f + UnityEngine.Random.value * 12f; if (ok) Prayed++; break;
+                    case Do.Lean: ok = f.TryActivityAt(Fighter.ActLean, pose, StandAt(s), false); h.Busy = 18f + UnityEngine.Random.value * 30f; if (ok) Leaned++; else LeanRefused++; break;
                     case Do.Drink:
                         if (h.Jar != null && h.Jar.activeSelf)
                         {

@@ -13,7 +13,12 @@ namespace Gladiator.Arena
     /// </summary>
     public partial class ThebesMain
     {
-        class OutWorker { public Fighter F; public string Mark; public int Act; public bool Always; }
+        class OutWorker { public Fighter F; public string Mark; public int Act; public bool Always, Night; public Vector3 At, Face; public bool Naps; }
+        /// <summary>For the tests: those warming their hands at the camp fires at night, those resting at midday now.</summary>
+        public int FireFolk { get { int n = 0; foreach (var w in outWorkers) if (w.Night) n++; return n; } }
+        public int Napping { get { int n = 0; foreach (var w in outWorkers) if (w.F != null && w.F.gameObject.activeSelf && w.F.InActivity && w.F.ActivityKind == Fighter.ActRest) n++; return n; } }
+        public Fighter Napper { get { foreach (var w in outWorkers) if (w.F != null && w.F.gameObject.activeSelf && w.F.InActivity && w.F.ActivityKind == Fighter.ActRest) return w.F; return null; } }
+        public int Warming { get { int n = 0; foreach (var w in outWorkers) if (w.F != null && w.F.gameObject.activeSelf && w.F.InActivity && w.F.ActivityKind == Fighter.ActWarm) n++; return n; } }
         readonly List<OutWorker> outWorkers = new List<OutWorker>();
         public readonly List<Fighter> Robbers = new List<Fighter>();
         float outT;
@@ -31,7 +36,8 @@ namespace Gladiator.Arena
                 var f = Civil(name, seed++, at, face, woman, cloth, kind);
                 if (f == null) return;
                 f.gameObject.SetActive(false);
-                outWorkers.Add(new OutWorker { F = f, Mark = mark, Act = act, Always = always });
+                // every other worker by day lies down a while at midday (not the potters' wheel, not the prisoners)
+                outWorkers.Add(new OutWorker { F = f, Mark = mark, Act = act, Always = always, At = at, Face = face, Naps = !always && (outWorkers.Count & 1) == 0 });
             }
             Color dust = new Color(0.72f, 0.68f, 0.58f), brown = new Color(0.48f, 0.38f, 0.26f), green = new Color(0.4f, 0.42f, 0.28f), rag = new Color(0.5f, 0.45f, 0.38f);
             for (int i = 0; i < 5; i++) Add("q_work" + i, "Cantero", false, dust, "Aldeano", Fighter.ActHammer);
@@ -45,29 +51,67 @@ namespace Gladiator.Arena
             }
             Add("pc_cage0", "Preso tebano", false, rag, "Tebano", Fighter.ActSitGround, true);
             Add("pc_cage1", "Preso tebano", false, rag * 0.9f, "Tebano", Fighter.ActSitGround, true);
-            Debug.Log($"[TEB] the outskirts' people: {outWorkers.Count}");
+            // at night, two by each camp fire outside the walls (not the Persians': theirs are soldiers'), warming
+            // their hands, the people of the place it is in
+            int fires = 0;
+            foreach (var fc in ThebesCity.Fires)
+            {
+                float X = ThebesGen.PX(fc.x), Y = ThebesGen.PY(fc.z);
+                if (ThebesGen.CityDepth(X, Y) > -6f) continue;
+                string where = ThebesDirector.Region(fc);
+                if (where.Contains("PERSA")) continue;
+                string who = where.Contains("LEÑADOR") ? "Leñador" : where.Contains("CANTERA") ? "Cantero" : where.Contains("ALFARER") ? "Alfarero" : where.Contains("GRANJA") ? "Campesino" : where.Contains("ARRABAL") ? "Vecino del arrabal" : where.Contains("TUMBA") || where.Contains("TESORO") || where.Contains("NECROP") ? null : "Pastor";
+                if (who == null) continue;
+                fires++;
+                float a0 = (X * 13f + Y * 7f) % 360f;
+                for (int k = 0; k < 2; k++)
+                {
+                    Vector3 off = Quaternion.Euler(0f, a0 + k * 140f, 0f) * Vector3.forward;
+                    Vector3 at = fc + off * 1.3f; at.y = ThebesGen.HeightAt(at.x, at.z);
+                    if (Physics.CheckCapsule(at + Vector3.up * 0.4f, at + Vector3.up * 1.2f, 0.25f, Ragdoll.GroundMask, QueryTriggerInteraction.Ignore)) continue;
+                    var f = Civil(who, seed++, at, -off, false, k == 0 ? new Color(0.5f, 0.4f, 0.3f) : new Color(0.42f, 0.4f, 0.32f), "Aldeano");
+                    if (f == null) continue;
+                    f.gameObject.SetActive(false);
+                    outWorkers.Add(new OutWorker { F = f, Mark = null, Act = Fighter.ActWarm, Night = true, At = at, Face = -off });
+                }
+            }
+            Debug.Log($"[TEB] the outskirts' people: {outWorkers.Count} ({FireFolk} by {fires} camp fires at night)");
         }
 
         void OutskirtsUpdate(float dt)
         {
             if ((outT -= dt) > 0f) return;
             outT = 0.5f;
-            bool day = Thebes.Hour >= 7f && Thebes.Hour < 19f;
+            float hr = Thebes.Hour;
+            bool day = hr >= 7f && hr < 19f, night = hr >= 20f || hr < 5f, noon = hr >= 12.5f && hr < 14.5f;
             Vector3 pp = player.transform.position;
             foreach (var w in outWorkers)
             {
                 if (w.F == null) continue;
-                var at = ThebesCity.Marks[w.Mark];
-                bool on = (day || w.Always) && Flat(pp - at) < 160f;
+                var at = w.At;
+                bool on = (w.Night ? night : day || w.Always) && Flat(pp - at) < 160f;
                 if (w.F.gameObject.activeSelf != on)
                 {
                     w.F.gameObject.SetActive(on);
                     if (on) ThebesDirector.Put(w.F, at);
                 }
-                if (!on || w.Act < 0 || w.F.InActivity || !w.F.IsGrounded) continue;
-                var face = ThebesCity.Faces.TryGetValue(w.Mark, out var fc) ? fc : Vector3.forward;
-                if (w.Act == Fighter.ActSitGround) w.F.TryActivity(Fighter.ActSitGround, true);
-                else w.F.TryActivityAt(w.Act, new Pose(at, Quaternion.LookRotation(face)), at, false);
+                if (!on || !w.F.IsAlive || w.F.KnockedOut) continue;
+                // midday: the nappers down on the ground a little back from their work; after it, back to it
+                int act = w.Naps && noon ? Fighter.ActRest : w.Act;
+                if (w.F.InActivity)
+                {
+                    if (w.F.ActivityKind != act && !w.F.ActivityLeaving && (act == Fighter.ActRest || w.F.ActivityKind == Fighter.ActRest)) w.F.StopActivity();
+                    continue;
+                }
+                if (act < 0 || !w.F.IsGrounded || w.F.State != FighterState.Idle) continue;
+                var face = w.Face; face.y = 0f; if (face.sqrMagnitude < 0.01f) face = Vector3.forward; face.Normalize();
+                if (act == Fighter.ActRest)
+                {
+                    Vector3 lie = at - face * 1.6f; lie.y = ThebesGen.HeightAt(lie.x, lie.z);
+                    w.F.TryActivityAt(Fighter.ActRest, new Pose(lie, Quaternion.LookRotation(face)), at, false);
+                }
+                else if (act == Fighter.ActSitGround) w.F.TryActivity(Fighter.ActSitGround, true);
+                else w.F.TryActivityAt(act, new Pose(at, Quaternion.LookRotation(face)), at, false);
             }
             RobbersUpdate(pp);
         }

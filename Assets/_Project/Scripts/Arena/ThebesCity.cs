@@ -41,6 +41,8 @@ namespace Gladiator.Arena
         public static readonly Dictionary<string, Vector3> Faces = new Dictionary<string, Vector3>();
         /// <summary>Fires and braziers: who stands near one at night is seen from further off.</summary>
         public static readonly List<Vector3> Lights = new List<Vector3>();
+        /// <summary>The camp fires on the ground (one can sit by them).</summary>
+        public static readonly List<Vector3> Fires = new List<Vector3>();
         public static int Houses { get; private set; }
         /// <summary>The house door highest over its street (for the tests): how high, where, which way out.</summary>
         public static float SteepRise; public static Vector3 SteepDoor, SteepOut;
@@ -60,7 +62,7 @@ namespace Gladiator.Arena
         public static void Build(Transform parent)
         {
             float t0 = Time.realtimeSinceStartup;
-            Marks.Clear(); Faces.Clear(); Climbs.Clear(); Lights.Clear(); chunks.Clear(); ClearTorches();
+            Marks.Clear(); Faces.Clear(); Climbs.Clear(); Lights.Clear(); Fires.Clear(); chunks.Clear(); ClearTorches(); ThebesUses.Reset();
             Gates.Clear();
             Houses = 0; Towers = 0; SteepRise = 0f; SteepList.Clear();
             rng = new System.Random(1702);
@@ -110,6 +112,7 @@ namespace Gladiator.Arena
             Lap("meshes"); Debug.Log("[TEB] the city's parts in ms:" + times);
             chunks.Clear();
             { var keep = rng; rng = new System.Random(660); NewSites(); rng = keep; Flush("sites"); } // (two more works, on ground left free: their own dice)
+            { var keep = rng; rng = new System.Random(661); SlaveMarket(); rng = keep; Flush("slaves"); } // (the slave pen in the agora: its own dice)
             Debug.Log($"[TEB] the city built in {(Time.realtimeSinceStartup - t0):0.00} s: {Houses} houses, {Towers} towers, {cols.childCount} colliders, {Marks.Count} marks, {Lights.Count} fires");
         }
 
@@ -290,6 +293,7 @@ namespace Gladiator.Arena
             l.type = LightType.Point; l.range = range; l.intensity = 1.6f; l.color = new Color(1f, 0.62f, 0.3f); l.shadows = LightShadows.None;
             var fk = l.gameObject.AddComponent<TorchFlicker>(); fk.Light = l; fk.BaseIntensity = 1.6f; fk.Flame = go.transform;
             Lights.Add(W(X, gy, Y));
+            if (ground) Fires.Add(W(X, gy, Y));
         }
 
         /// <summary>Ground paved with slabs over a rectangle of the plan (following the ground).</summary>

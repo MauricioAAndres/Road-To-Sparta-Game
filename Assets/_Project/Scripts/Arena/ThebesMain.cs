@@ -95,6 +95,7 @@ namespace Gladiator.Arena
             BuildAtagino();
             BuildTuerto();
             BuildOutskirtsLife();
+            BuildShows();
             Debug.Log($"[TEB] the main line: {Sentries.Count} sentries at the council, the carter {CarterName} in the agora");
         }
 
@@ -109,6 +110,7 @@ namespace Gladiator.Arena
                 if (Carter.gameObject.activeSelf != there) Carter.gameObject.SetActive(there);
             }
             OutskirtsUpdate(Time.deltaTime);
+            ShowsUpdate(Time.deltaTime);
             if (!Has("tavern") && Has("rope") && !Given) return;
             if (Has("tavern") && !Given) D.Learn("q_gate"); // a game saved before Ismenias told it
             TraitorPeople();
@@ -283,10 +285,10 @@ namespace Gladiator.Arena
 
         static Vector3 InTavern(float X, float Y) => new Vector3(ThebesGen.WX(X), ThebesCity.TavernFloor + 0.1f, ThebesGen.WZ(Y));
 
-        Fighter Civil(string name, int seed, Vector3 at, Vector3 face, bool woman, Color cloth, string kind)
+        Fighter Civil(string name, int seed, Vector3 at, Vector3 face, bool woman, Color cloth, string kind, int outfit = -1)
         {
             var a = Gladiator.Character.CharacterAppearance.Random(new System.Random(seed), false);
-            a.Name = name; a.Helmet = false; a.Femininity = woman ? 1f : 0f; a.Outfit = woman ? 2 : 1; a.ClothOverride = cloth;
+            a.Name = name; a.Helmet = false; a.Femininity = woman ? 1f : 0f; a.Outfit = outfit >= 0 ? outfit : woman ? 2 : 1; a.ClothOverride = cloth;
             if (!woman) a.Beard = seed % 2 == 0 ? 0 : 2;
             var f = CharacterFactory.Create(name, a, at, Quaternion.LookRotation(face), player.TeamId, Gladiator.Character.ArmorSet.Empty);
             if (f == null) return null;

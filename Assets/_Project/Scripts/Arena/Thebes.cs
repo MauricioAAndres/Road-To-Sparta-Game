@@ -406,6 +406,8 @@ namespace Gladiator.Arena
             }
             if (want == null && Has("tavern")) ThebesMain.Instance?.Offer(p, ref want, ref act);
             if (want == null && Has("tavern")) ThebesInnLife.Instance?.Offer(p, ref want, ref act); // the taverns' keepers, the pit
+            if (want == null || ThebesUses.Doing != ThebesUses.Kind.None) { string w2 = null; System.Action a2 = null; ThebesUses.Offer(player, hud, p, ref w2, ref a2); if (w2 != null) { want = w2; act = a2; } }
+            ThebesUses.Tick(player, Time.deltaTime);
             string text = want != null ? (GameInput.UsingGamepad ? "(A) " : "[E] ") + want : null;
             if (text != prompt) { prompt = text; if (hud != null) hud.PromptOverride = text; }
             if (act != null && GameInput.InteractPressed && !GameInput.Paused) { prompt = null; if (hud != null) hud.PromptOverride = null; act(); }
@@ -972,6 +974,202 @@ namespace Gladiator.Arena
             Log($"main: left={D.Has("left")}");
         }
 
+        /// <summary>"-ch2uses": the player's E about Thebes: a bench, a fountain, the altar, a camp fire. At each: what
+        /// E says, whether he does it (the activity, where the body is), its picture, the health back, then E again gets
+        /// him up and he stands free.</summary>
+        /// <summary>Where the body's joints are, over the ground under the fighter and along / across its facing.</summary>
+        static string BodyAt(Fighter f)
+        {
+            var po = f.GetComponentInChildren<Gladiator.Character.HumanoidPoser>();
+            if (po == null || po.Rig == null) return "-";
+            var B = po.Rig.Bones; Vector3 o = f.transform.position, fw = f.transform.forward, rt = f.transform.right;
+            string J(string n, int i) { Vector3 d = B[i].position - o; return $"{n}({Vector3.Dot(d, rt):0.00},{d.y:0.00},{Vector3.Dot(d, fw):0.00})"; }
+            return J("hips", 0) + " " + J("head", 6) + " " + J("lhand", 13) + " " + J("lknee", 23) + " " + J("lfoot", 24) + " " + J("rfoot", 28) + " " + J("lelbow", 12);
+        }
+
+        /// <summary>"-ch2shows": the slave market in the agora (the slaves in their pen, one on the stone, the dealer) and the
+        /// theatre (the two fighters at it with wooden swords, the bouts, the people seated watching), with pictures.</summary>
+        IEnumerator ShowsRun()
+        {
+            var M = ThebesCity.Marks;
+            foreach (var f in new[] { "rope", "tavern", "q_gate" }) D.DebugFact(f);
+            Wt.Watching = false;
+            var pcx = pl.GetComponent<PlayerController>(); if (pcx != null) pcx.enabled = false;
+            Thebes.Day = 1; Thebes.Hour = 11f; DayNightCycle.ForcedHour = 11f;
+            var MM = ThebesMain.Instance;
+            Log($"shows: works {string.Join("; ", ThebesCity.Sites.ConvertAll(v => $"({v.x:0},{v.y:0}) yaw {v.z:0} in {ThebesDirector.Region(ThebesGen.At(v.x, v.y, 0f))}"))}; theatre={ThebesCity.HasTheater} seats {ThebesCity.TheaterSeats.Count}; slaves={ThebesCity.HasSlaves}{(ThebesCity.HasTheater && ThebesCity.HasSlaves ? "" : " FAIL")}");
+            if (ThebesCity.HasSlaves)
+            {
+                var pc = ThebesCity.SlavePen; Vector3 c = ThebesGen.At(pc.x, pc.y, 0f);
+                var q = Quaternion.Euler(0f, pc.z, 0f); Vector3 fw = q * Vector3.forward, rt = q * Vector3.right;
+                ThebesDirector.Put(pl, c + fw * 9f + Vector3.up * 0.3f); pl.SetFacing(-fw);
+                yield return Wait(14f);
+                int inside = 0, onStone = 0, sat = 0, others = 0;
+                var block = M["slave_block"];
+                foreach (var f in FindObjectsByType<Fighter>(FindObjectsSortMode.None))
+                {
+                    if (f.gameObject.activeInHierarchy && f != pl && f.DisplayName != "Esclavo" && f.DisplayName != "Esclava")
+                    { var o2 = Quaternion.Inverse(q) * (f.transform.position - c); if (Mathf.Abs(o2.x) < ThebesCity.SlavePenHalf.x && Mathf.Abs(o2.z) < ThebesCity.SlavePenHalf.y) { others++; Log($"shows: in the pen and not a slave: {f.DisplayName}"); } }
+                    if (!f.gameObject.activeInHierarchy || (f.DisplayName != "Esclavo" && f.DisplayName != "Esclava")) continue;
+                    var o = Quaternion.Inverse(q) * (f.transform.position - c);
+                    if (Mathf.Abs(o.x) < ThebesCity.SlavePenHalf.x + 0.5f && Mathf.Abs(o.z) < ThebesCity.SlavePenHalf.y + 0.5f) inside++;
+                    Vector3 bd = f.transform.position - block; bd.y = 0f; if (bd.magnitude < 0.8f) onStone++;
+                    if (f.InActivity) sat++;
+                }
+                Log($"shows: slaves {MM.Slaves}, shown {MM.SlavesShown}, inside the pen {inside}, on the stone {onStone}, sitting {sat}; others in it {others}{(inside != MM.SlavesShown || MM.SlavesShown == 0 || others > 0 ? " FAIL" : "")}");
+                yield return View("esclavos_a", c + fw * 8f + rt * 5f + Vector3.up * 3.5f, c + Vector3.up * 0.8f, 11f);
+                yield return View("esclavos_b", c - rt * 8f + fw * 2f + Vector3.up * 2.2f, c + Vector3.up * 1f, 11f);
+            }
+            if (ThebesCity.HasTheater)
+            {
+                Vector3 tc = M["theater"]; Vector3 back = ThebesCity.Faces["theater"]; back.y = 0f; back.Normalize(); Vector3 side = Vector3.Cross(Vector3.up, back);
+                ThebesDirector.Put(pl, tc + back * 13f + side * 4f + Vector3.up * 3f);
+                yield return Wait(6f);
+                int b0 = MM.Blows;
+                yield return View("teatro_a", tc + back * 11f + Vector3.up * 5.5f, tc + Vector3.up * 0.8f, 11f);
+                yield return View("teatro_c", tc - back * 9f + side * 9f + Vector3.up * 6f, tc + back * 3f, 11f);
+                yield return Wait(10f);
+                yield return View("teatro_b", tc + side * 3.2f + back * 0.6f + Vector3.up * 1.7f, tc + Vector3.up * 1f, 11f);
+                yield return Wait(30f);
+                Log($"shows: the theatre: watchers {MM.Watchers}, seated {MM.WatchersSeated}; blows {MM.Blows - b0} in 40 s, bouts {MM.Bouts}{(MM.WatchersSeated == 0 || MM.Blows - b0 < 5 ? " FAIL" : "")}");
+                foreach (var f in MM.ShowFighters) Log($"shows: {f.DisplayName} at {(f.transform.position - tc).magnitude:0.0} m from the middle, state {f.State}, weapon {(f.CurrentWeapon != null ? f.CurrentWeapon.name : "-")}");
+                yield return Wait(4f);
+                yield return View("teatro_d", tc + back * 7f + side * 2f + Vector3.up * 2.4f, tc + Vector3.up * 1f, 11f);
+            }
+        }
+
+        IEnumerator UsesRun()
+        {
+            var M = ThebesCity.Marks;
+            foreach (var f in new[] { "rope", "tavern", "q_gate" }) D.DebugFact(f);
+            Wt.Watching = false;
+            var pcx = pl.GetComponent<PlayerController>(); if (pcx != null) pcx.enabled = false;
+            Thebes.Day = 1; Thebes.Hour = 10f; DayNightCycle.ForcedHour = 10f;
+            var crowd = ThebesCrowd.Instance;
+            for (float t = 0f; t < 20f && (crowd == null || crowd.Spots == 0); t += 0.5f) { yield return Wait(0.5f); crowd = ThebesCrowd.Instance; }
+            Log($"uses: places {crowd?.Spots}, camp fires {ThebesCity.Fires.Count}");
+            var tries = new List<(string name, Vector3 near, float hour)>();
+            if (crowd != null && crowd.NearestSeat(ThebesGen.At(745f, 800f, 0f), out var s0, out var sf0)) tries.Add(("banco", s0 - sf0 * 0.9f, 10f));
+            if (crowd != null && crowd.NearestDrink(ThebesGen.At(745f, 800f, 0f), out var d0, out var df0)) tries.Add(("fuente", d0 - df0 * 0.6f, 11f));
+            if (M.TryGetValue("altar", out var al)) { var af = ThebesCity.Faces.TryGetValue("altar", out var ff) ? ff : Vector3.right; af.y = 0f; tries.Add(("altar", al - af.normalized * 1.2f, 12f)); }
+            Vector3 wc = ThebesGen.At(62f, 1051f, 0f); Vector3 bestF = Vector3.zero; float bfd = float.MaxValue;
+            foreach (var fc in ThebesCity.Fires) { float d = (fc - wc).sqrMagnitude; if (d < bfd) { bfd = d; bestF = fc; } }
+            if (bfd < float.MaxValue) tries.Add(("fuego", bestF + Vector3.right * 2f, 21.5f));
+            // a wall: the first place near the agora where one standing finds one to lean on
+            Vector3 wallP = Vector3.zero, wallF = Vector3.zero; bool wallGot = false;
+            var wallFrom = new List<Vector3>();
+            foreach (var mk in new[] { "carpenter", "armorer", "market", "jail", "tavern_door" }) if (M.TryGetValue(mk, out var mv)) wallFrom.Add(mv);
+            foreach (var w0 in wallFrom)
+            for (int r = 2; r < 24 && !wallGot; r += 1)
+                for (int a = 0; a < 36 && !wallGot; a++)
+                {
+                    float ang = a * 10f * Mathf.Deg2Rad;
+                    Vector3 q = ThebesGen.At(ThebesGen.PX(w0.x) + Mathf.Cos(ang) * r, ThebesGen.PY(w0.z) + Mathf.Sin(ang) * r, 0f);
+                    if (ThebesCity.InTavern(q)) continue;
+                    foreach (var fdir in new[] { Vector3.forward, Vector3.right, Vector3.back, Vector3.left })
+                        if (ThebesUses.WallAt(q, fdir, out var wa, out var wn) && !Physics.CheckCapsule(wa + Vector3.up * 0.5f, wa + Vector3.up * 1.5f, 0.2f, Ragdoll.GroundMask, QueryTriggerInteraction.Ignore)) { wallP = wa + wn * 0.3f; wallF = -wn; wallGot = true; break; }
+                }
+            Log($"uses: walls turned down: {string.Join(",", ThebesUses.WallWhy)}; hit: {string.Join("; ", System.Linq.Enumerable.Select(System.Linq.Enumerable.Take(System.Linq.Enumerable.OrderByDescending(ThebesUses.HitNames, kv => kv.Value), 12), kv => kv.Key + " x" + kv.Value))}");
+            { int lm = Ragdoll.GroundMask; string ls = ""; for (int i = 0; i < 32; i++) if ((lm & (1 << i)) != 0) ls += i + " "; Log("uses: ground mask layers " + ls); }
+            Log($"uses: a wall to lean on by the workshops: {wallGot} at ({ThebesGen.PX(wallP.x):0},{ThebesGen.PY(wallP.z):0})");
+            if (wallGot) tries.Add(("pared", wallP, 16f));
+            foreach (var (name, near, hour) in tries)
+            {
+                Thebes.Hour = hour; DayNightCycle.ForcedHour = hour;
+                ThebesDirector.Put(pl, near + Vector3.up * 0.2f);
+                if (name == "pared") pl.SetFacing(wallF);
+                yield return Wait(1.2f);
+                ThebesUses.Still = 1f;
+                pl.Health.TakeDamage(pl.Health.Max * 0.5f);
+                float h0 = pl.Health.Current;
+                Vector3 p = pl.transform.position;
+                string want = null; System.Action act = null;
+                ThebesUses.Offer(pl, null, p, ref want, ref act);
+                Log($"uses: {name}: E says '{want}'");
+                if (act == null) { Log($"uses: {name}: FAIL nothing to do there"); continue; }
+                act();
+                yield return Wait(4f);
+                Vector3 bp = pl.transform.position;
+                Log($"uses: {name} body: " + BodyAt(pl));
+                Log($"uses: {name}: doing {ThebesUses.Doing}, activity {pl.InActivity} kind {pl.ActivityKind} ({Fighter.ActivityNames[pl.ActivityKind]}), on it {pl.OnFurniture}, moved {(bp - p).magnitude:0.0} m");
+                Vector3 fw = pl.transform.forward, rt = pl.transform.right;
+                yield return View("uso_" + name, bp + fw * 2.6f + rt * 1.6f + Vector3.up * 1.5f, bp + Vector3.up * 0.7f, hour);
+                yield return View("uso_" + name + "_b", bp - fw * 1.8f + rt * 2.4f + Vector3.up * 1.9f, bp + Vector3.up * 0.7f, hour);
+                yield return Wait(6f);
+                Log($"uses: {name}: health {h0:0} -> {pl.Health.Current:0} of {pl.Health.Max:0}");
+                want = null; act = null; ThebesUses.Offer(pl, null, pl.transform.position, ref want, ref act);
+                Log($"uses: {name}: now E says '{want}'");
+                act?.Invoke();
+                yield return Wait(2.5f);
+                Log($"uses: {name}: up={!pl.InActivity} doing {ThebesUses.Doing} controller {pl.Controller.enabled} stands {(pl.transform.position - bp).magnitude:0.0} m from where it sat{(ThebesUses.Doing != ThebesUses.Kind.None || pl.InActivity ? " FAIL" : "")}");
+                pl.Health.Heal(999f);
+            }
+            Log($"uses: {ThebesUses.Uses} done of {tries.Count}{(ThebesUses.Uses != tries.Count ? " FAIL" : "")}");
+            // resting on the ground (the action wheel's DESCANSAR), on the agora's paving
+            {
+                Thebes.Hour = 15f; DayNightCycle.ForcedHour = 15f;
+                Vector3 rp = ThebesGen.At(745f, 812f, 0f);
+                ThebesDirector.Put(pl, rp + Vector3.up * 0.2f); yield return Wait(1.2f);
+                bool ok = pl.TryActivity(Fighter.ActRest);
+                yield return Wait(4f);
+                Vector3 bp = pl.transform.position, fw = pl.transform.forward, rt = pl.transform.right;
+                Log($"uses: rest: started {ok} activity {pl.InActivity} kind {Fighter.ActivityNames[pl.ActivityKind]}{(ok && pl.ActivityKind == Fighter.ActRest ? "" : " FAIL")}");
+                Log("uses: rest body: " + BodyAt(pl));
+                yield return View("uso_descansar", bp + fw * 2.8f + rt * 1.4f + Vector3.up * 1.2f, bp + Vector3.up * 0.3f, 15f);
+                yield return View("uso_descansar_b", bp + rt * 2.6f + Vector3.up * 1.0f, bp + Vector3.up * 0.3f + fw * 0.2f, 15f);
+                yield return Wait(5f);
+                yield return View("uso_descansar_c", bp + rt * 2.6f + Vector3.up * 1.0f, bp + Vector3.up * 0.3f + fw * 0.2f, 15f);
+                pl.StopActivity(); yield return Wait(2.5f);
+                Log($"uses: rest: up={!pl.InActivity}{(pl.InActivity ? " FAIL" : "")}");
+            }
+            // the townsfolk: leaning on the walls as one goes about the streets (by day)
+            {
+                Thebes.Hour = 10.5f; DayNightCycle.ForcedHour = 10.5f;
+                int l0 = crowd.Leaned;
+                Fighter seen = null;
+                foreach (var mk in new[] { "carpenter", "armorer", "market", "jail", "tavern_door", "agora" })
+                {
+                    if (!M.TryGetValue(mk, out var mp)) continue;
+                    ThebesDirector.Put(pl, mp + Vector3.up * 0.2f);
+                    for (int t = 0; t < 12; t++)
+                    {
+                        yield return Wait(2f);
+                        foreach (var f in Fighter.All) if (f != null && f != pl && f.gameObject.activeInHierarchy && f.InActivity && f.ActivityKind == Fighter.ActLean && !f.ActivityLeaving) { seen = f; break; }
+                        if (seen != null) break;
+                    }
+                    Log($"uses: townsfolk by {mk}: walls found so far {crowd.LeanSpots}, leaning {crowd.Leaned - l0}; picked {crowd.LeanPicked} none-in-sight {crowd.LeanNone} gave up {crowd.LeanGaveUp} refused {crowd.LeanRefused}; heroes doing {crowd.DoingNow}");
+                    if (seen != null) break;
+                }
+                Log($"uses: townsfolk leaning: {crowd.Leaned - l0}{(seen == null ? " FAIL none" : "")}");
+                if (seen != null)
+                {
+                    yield return Wait(2f);
+                    Vector3 sp = seen.transform.position, sf = seen.transform.forward, sr = seen.transform.right;
+                    Log($"uses: {seen.DisplayName} leaning body: " + BodyAt(seen));
+                    yield return View("gente_pared", sp + sf * 3.2f + sr * 1.8f + Vector3.up * 1.6f, sp + Vector3.up * 1f, 10.5f);
+                }
+            }
+            // the outskirts: at night two by each camp fire warming their hands; at midday half the workers resting
+            {
+                var MM = ThebesMain.Instance;
+                Log($"uses: the fire folk: {MM.FireFolk}");
+                Thebes.Hour = 22f; DayNightCycle.ForcedHour = 22f;
+                ThebesDirector.Put(pl, bestF + Vector3.right * 6f + Vector3.up * 0.3f);
+                yield return Wait(4f);
+                Log($"uses: warming at night by the woodcutters' fire: {MM.Warming}{(MM.Warming == 0 ? " FAIL" : "")}");
+                yield return View("gente_fuego", bestF + new Vector3(4f, 2.6f, 3f), bestF + Vector3.up * 0.6f, 22f);
+                Thebes.Hour = 13f; DayNightCycle.ForcedHour = 13f;
+                ThebesDirector.Put(pl, M["q_work0"] + Vector3.right * 6f + Vector3.up * 0.3f);
+                yield return Wait(6f);
+                Log($"uses: resting at midday by the quarry: {MM.Napping}{(MM.Napping == 0 ? " FAIL" : "")}, warming {MM.Warming} (expected 0)");
+                Fighter nap = MM.Napper;
+                if (nap != null) { var np = nap.transform.position; var nf = nap.transform.forward; Log($"uses: {nap.DisplayName} resting body: " + BodyAt(nap)); yield return View("gente_siesta", np + nf * 3f + nap.transform.right * 2f + Vector3.up * 1.6f, np + Vector3.up * 0.3f, 13f); }
+                Thebes.Hour = 15.5f; DayNightCycle.ForcedHour = 15.5f;
+                yield return Wait(6f);
+                Log($"uses: after midday: resting {MM.Napping} (expected 0)");
+            }
+        }
+
         /// <summary>"-ch2carts": the two new works (where they went, their builders), then each cart: its way, whether it
         /// runs into a house, who drives it, what it carries, a picture of it on its way.</summary>
         IEnumerator CartsRun()
@@ -981,8 +1179,8 @@ namespace Gladiator.Arena
             Wt.Watching = false;
             var pcx = pl.GetComponent<PlayerController>(); if (pcx != null) pcx.enabled = false;
             Thebes.Day = 1; Thebes.Hour = 10f; DayNightCycle.ForcedHour = 10f;
-            Log($"carts: the works {ThebesCity.Sites.Count} (expected 2): {string.Join("; ", ThebesCity.Sites.ConvertAll(v => $"({v.x:0},{v.y:0}) yaw {v.z:0} in {ThebesDirector.Region(ThebesGen.At(v.x, v.y, 0f))}"))}");
-            for (int i = 0; i < ThebesCity.Sites.Count; i++)
+            Log($"carts: the works and the theatre {ThebesCity.Sites.Count} (expected 3): {string.Join("; ", ThebesCity.Sites.ConvertAll(v => $"({v.x:0},{v.y:0}) yaw {v.z:0} in {ThebesDirector.Region(ThebesGen.At(v.x, v.y, 0f))}"))}");
+            for (int i = 0; i < Mathf.Min(2, ThebesCity.Sites.Count); i++)   // (the third is the theatre)
             {
                 var v = ThebesCity.Sites[i]; var q = Quaternion.Euler(0f, v.z, 0f);
                 var fr = q * new Vector3(0f, 0f, 1f); var sd = q * new Vector3(1f, 0f, 0f);
@@ -1014,10 +1212,32 @@ namespace Gladiator.Arena
                 }
                 Log($"carts: {c.Name} carrying '{c.Load}', {c.Length:0} m by {string.Join(" > ", c.StopNames)}; a round {c.Cycle / 60f:0} min; {hit} metres through something{where}; driver={(c.Driver != null)}, riders {c.Riders.Count}");
             }
+            // the bays: where each unloads, how long it stands there; a picture of each with its cart in it
+            foreach (var c in T.Carts)
+                Log($"carts: {c.Name}: {(c.HasBay ? $"bay '{c.BayName}' at ({c.Bay.x:0},{c.Bay.y:0}) in {ThebesDirector.Region(ThebesGen.At(c.Bay.x, c.Bay.y, 0f))}, stands {ThebesTraffic.BayStand(c):0} s, back out to {c.StopNames[0]}" : "FAIL no bay")}");
+            float FlatD(Vector3 d) { d.y = 0f; return d.magnitude; }
+            foreach (var c in T.Carts)
+            {
+                if (!c.HasBay) continue;
+                Vector3 bw = ThebesGen.At(c.Bay.x, c.Bay.y, 0f);
+                ThebesDirector.Put(pl, ThebesGen.At(c.Bay.x - c.BayAxis.x * 14f, c.Bay.y - c.BayAxis.y * 14f, 0.3f));
+                T.DebugAtBay(c, 40f);
+                for (float t = 0f; t < 15f && (c.Root == null || !c.Root.gameObject.activeSelf); t += 0.5f) yield return Wait(0.5f);
+                yield return Wait(1.5f);
+                var rp = c.Root.position;
+                Log($"carts: {c.Name} in its bay: {FlatD(rp - bw):0.0} m from its middle, standing={c.Where != ""} ('{c.Where}'), speed {c.Speed:0.0}");
+                Vector3 fwb = new Vector3(c.BayAxis.x, 0f, -c.BayAxis.y), rtb = new Vector3(fwb.z, 0f, -fwb.x);
+                yield return View("bahia_" + c.Name, bw - fwb * 4f - rtb * 5f + Vector3.up * 11f, bw + Vector3.up * 0.8f, 10f);
+                // then it leaves: a while later it is on its way out
+                T.DebugAtBay(c, ThebesTraffic.BayStand(c) + 6f);
+                yield return Wait(1.5f);
+                Log($"carts: {c.Name} after its stand: {FlatD(c.Root.position - bw):0.0} m from the bay, moving={c.Speed > 0.5f}");
+            }
             // two hours of play: how often two moving carts come within 2.2 m of each other (their middles), down the middle of
             // the streets and each on its side
             {
                 int mid = 0, lanes = 0, narrow = 0, movingSamples = 0;
+                var where = new Dictionary<string, int>();
                 for (float t = 0f; t < 7200f; t += 1f)
                     for (int i = 0; i < T.Carts.Count; i++)
                     {
@@ -1028,10 +1248,10 @@ namespace Gladiator.Arena
                             var b0 = T.Sample(T.Carts[j], t, false, out bool mb); var b1 = T.Sample(T.Carts[j], t, true, out _);
                             if (!ma && !mb) continue;
                             if (Vector2.Distance(new Vector2(a0.x, a0.z), new Vector2(b0.x, b0.z)) < 2.2f) mid++;
-                            if (Vector2.Distance(new Vector2(a1.x, a1.z), new Vector2(b1.x, b1.z)) < 2.2f) lanes++;
+                            if (Vector2.Distance(new Vector2(a1.x, a1.z), new Vector2(b1.x, b1.z)) < 2.2f) { lanes++; string key = $"({Mathf.Round(ThebesGen.PX(a1.x) / 10f) * 10f:0},{Mathf.Round(ThebesGen.PY(a1.z) / 10f) * 10f:0}) {T.Carts[i].Name}{(ma ? "" : " quieto")}/{T.Carts[j].Name}{(mb ? "" : " quieto")}"; where[key] = where.TryGetValue(key, out var wc) ? wc + 1 : 1; }
                         }
                     }
-                Log($"carts: in two hours, seconds with two carts closer than 2.2 m: down the middle {mid}, each on its side {lanes}; moving where the street left no room for a side {100f * narrow / Mathf.Max(1, movingSamples):0}% of the time");
+                Log($"carts: in two hours, seconds with two carts closer than 2.2 m: down the middle {mid}, each on its side {lanes}; moving where the street left no room for a side {100f * narrow / Mathf.Max(1, movingSamples):0}% of the time; most at: {string.Join("; ", System.Linq.Enumerable.Select(System.Linq.Enumerable.Take(System.Linq.Enumerable.OrderByDescending(where, kv => kv.Value), 8), kv => kv.Key + " " + kv.Value))}");
             }
             // each one on its way: the player near it, a picture from its side
             foreach (var c in T.Carts)
@@ -2905,6 +3125,8 @@ namespace Gladiator.Arena
             Log($"loaded in {Time.realtimeSinceStartup - t0:0.0} s; player at {pl.transform.position} ground {ThebesGen.HeightAt(pl.transform.position.x, pl.transform.position.z):0.00} grounded={pl.IsGrounded}; {ThebesCity.Houses} houses, {ThebesCity.Towers} towers, {ThebesLand.Trees} trees, {Wt.Guards.Count} guards; day {Thebes.Day} {Journey.Clock(Thebes.Hour)} night={Thebes.Night}");
             if (Arg("-ch2wall")) { yield return WallRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (Arg("-ch2carts")) { yield return CartsRun(); Log("DONE"); Application.Quit(0); yield break; }
+            if (Arg("-ch2uses")) { yield return UsesRun(); Log("DONE"); Application.Quit(0); yield break; }
+            if (Arg("-ch2shows")) { yield return ShowsRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (Arg("-ch2outskirts")) { yield return OutskirtsRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (Arg("-ch2past")) { yield return PastRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (Arg("-ch2atagino")) { yield return AtaginoRun(); Log("DONE"); Application.Quit(0); yield break; }

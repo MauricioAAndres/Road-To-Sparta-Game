@@ -30,8 +30,9 @@ namespace Gladiator.UI
 
         /// <summary>Activity wheel (hold X): fighter activity kind for each slot (up, right, down, left).</summary>
         /// Lying down, sitting and praying are on the furniture (E by a bed, a chair, the altar); -1 = an empty slot.
-        public static readonly int[] ActivityKinds = { 2, -1, 3, -1 };
-        public static readonly string[] ActivityLabels = { "COMER", null, "COCINAR", null };
+        /// Resting on the elbows needs no furniture: anywhere on the ground.
+        public static readonly int[] ActivityKinds = { 2, 10, 3, -1 };
+        public static readonly string[] ActivityLabels = { "COMER", "DESCANSAR", "COCINAR", null };
 
         string title = "BURLA";
         string[] labels = Labels;

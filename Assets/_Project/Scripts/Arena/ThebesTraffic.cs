@@ -44,6 +44,7 @@ namespace Gladiator.Arena
         void OnDestroy()
         {
             if (Instance == this) Instance = null;
+            if (bayRoot != null) Destroy(bayRoot.gameObject);
             foreach (var c in Carts) { if (c.Driver != null) Destroy(c.Driver.gameObject); foreach (var r in c.Riders) if (r.f != null) Destroy(r.f.gameObject); if (c.Root != null) Destroy(c.Root.gameObject); }
             foreach (var w in Walkers) if (w.F != null) Destroy(w.F.gameObject);
             if (horseRoot != null) Destroy(horseRoot.gameObject);
@@ -319,6 +320,10 @@ namespace Gladiator.Arena
             /// <summary>How far to the right of its way's middle it goes now (it keeps to its side of the street).</summary>
             public float Lane;
             public Vector3 LaneVec;
+            /// <summary>Where it unloads at the end of its way (plan): the bay's middle, the way in (the cart faces it arriving).</summary>
+            public Vector2 Bay, BayAxis;
+            public bool HasBay;
+            public string BayName = "";
             public string Where = "";
         }
         public readonly List<Cart> Carts = new List<Cart>();
@@ -334,24 +339,32 @@ namespace Gladiator.Arena
         static readonly (string id, string load, string from, Vector2[] far, string gate, string[] stops, int horses, Color coat, float offset)[] Defs =
         {
             ("piedra", "stone", "LA CANTERA", new[] { new Vector2(583f, 1433f), new Vector2(605f, 1420f), new Vector2(650f, 1385f), new Vector2(697f, 1345f), new Vector2(700f, 1300f), new Vector2(722f, 1240f) },
-                "electra", new[] { "site0", "agora", "site1" }, 2, new Color(0.45f, 0.34f, 0.27f), 0.05f),
+                "electra", new[] { "site1", "agora", "site0" }, 2, new Color(0.45f, 0.34f, 0.27f), 0.05f),
             ("troncos", "logs", "LOS LEÑADORES", new[] { new Vector2(62f, 1051f), new Vector2(150f, 1030f), new Vector2(232f, 985f), new Vector2(262f, 925f), new Vector2(262f, 861f), new Vector2(300f, 860f) },
-                "neita", new[] { "carpenter", "site1", "tavern_door" }, 2, new Color(0.55f, 0.42f, 0.33f), 0.35f),
+                "neita", new[] { "site1", "tavern_door", "carpenter" }, 2, new Color(0.55f, 0.42f, 0.33f), 0.35f),
             ("gente", "people", "EL ARRABAL", new[] { new Vector2(716f, 440f), new Vector2(734f, 500f) },
-                "proitide", new[] { "agora", "market", "tavern_door", "inn_parra_door" }, 1, new Color(0.66f, 0.56f, 0.45f), 0.6f),
+                "proitide", new[] { "market", "tavern_door", "inn_parra_door", "agora" }, 1, new Color(0.66f, 0.56f, 0.45f), 0.6f),
             ("vino", "wine", "LA GRANJA DEL ISMENO", new[] { new Vector2(1322f, 782f), new Vector2(1300f, 840f), new Vector2(1290f, 900f), new Vector2(1250f, 852f), new Vector2(1190f, 843f) },
                 "homoloide", new[] { "inn_tuerto_door", "market", "inn_parra_door", "tavern_door" }, 1, new Color(0.38f, 0.3f, 0.26f), 0.2f),
             ("heno", "hay", "LA GRANJA DEL CAMINO DEL SUR", new[] { new Vector2(776f, 1314f), new Vector2(740f, 1308f), new Vector2(704f, 1296f), new Vector2(722f, 1240f) },
-                "electra", new[] { "barracks", "jail", "cadmea_gate" }, 2, new Color(0.62f, 0.5f, 0.38f), 0.75f),
+                "electra", new[] { "cadmea_gate", "jail", "barracks" }, 2, new Color(0.62f, 0.5f, 0.38f), 0.75f),
             ("mercancias", "goods", "", new Vector2[0],
-                "proitide", new[] { "market", "armorer", "carpenter", "jail", "barracks" }, 1, new Color(0.5f, 0.4f, 0.3f), 0.9f),
+                "proitide", new[] { "armorer", "carpenter", "jail", "barracks", "market" }, 1, new Color(0.5f, 0.4f, 0.3f), 0.9f),
         };
         static readonly Dictionary<string, string> StopName = new Dictionary<string, string>
         {
             { "site0", "LA OBRA DEL TEMPLO" }, { "site1", "LA OBRA DE LA CASA" }, { "inn_parra_door", "LA TABERNA DE LA PARRA" }, { "inn_tuerto_door", "LA TABERNA DEL TUERTO" },
         };
+        static readonly Dictionary<string, string> BayNames = new Dictionary<string, string>
+        {
+            { "site0", "EL DESCARGADERO DE LA OBRA DEL TEMPLO" }, { "carpenter", "EL DESCARGADERO DEL CARPINTERO" }, { "agora", "LA PARADA DEL AGORA" },
+            { "tavern_door", "EL DESCARGADERO DE LA TABERNA" }, { "barracks", "EL DESCARGADERO DEL CUARTEL" }, { "market", "EL DESCARGADERO DEL MERCADO" },
+        };
         static string NameOfStop(string id) { foreach (var r in Round) if (r.id == id) return r.name; return StopName.TryGetValue(id, out var n) ? n : id.ToUpperInvariant(); }
         public const float Pace = 2.2f, Dwell = 12f, EndDwell = 25f;
+        /// <summary>How long a cart stands in the bay at the end of its way, unloading (seconds of play), before it goes
+        /// back out of Thebes.</summary>
+        public const float BayDwell = 200f;
         /// <summary>Each cart keeps to the right of the way it goes (going and coming back on its two sides of the street),
         /// as far as there is room: so two that meet pass each other.</summary>
         public const float LaneOff = 1.35f;
@@ -378,14 +391,41 @@ namespace Gladiator.Arena
         IEnumerator BuildCarts()
         {
             var sw = System.Diagnostics.Stopwatch.StartNew(); float worst = 0f;
+            // first every cart's bay, shut on the plan so that no other cart's way runs through one
+            var bayOf = new (bool got, Vector2 bay, Vector2 axis)[Defs.Length];
+            for (int n = 0; n < Defs.Length; n++)
+            {
+                var d = Defs[n];
+                if (d.stops.Length == 0 || !FindBay(StopPoint(d.stops[d.stops.Length - 1]), out var b, out var a)) continue;
+                bayOf[n] = (true, b, a); Bays.Add(b);
+                Vector2 sd = new Vector2(-a.y, a.x);
+                for (float u = -BayHalfL - 0.5f; u <= BayHalfL + 0.5f; u += CellM * 0.5f)
+                    for (float v = -BayHalfW - 0.3f; v <= BayHalfW + 0.3f; v += CellM * 0.5f)
+                    {
+                        var r = b + a * u + sd * v; if (r.x < X0 || r.y < Y0 || r.x >= X1 || r.y >= Y1) continue;
+                        var cl = CellOf(r.x, r.y); int kk = Idx(cl.x, cl.y); if (open[kk]) { open[kk] = false; OpenCells--; }
+                    }
+            }
             for (int n = 0; n < Defs.Length; n++)
             {
                 var d = Defs[n];
                 GateEnds(d.gate, out var o0, out var i0);
                 var gname = ThebesGen.GateOf(d.gate).Name;
                 var stops = new List<(Vector2 p, string name, float dwell)> { (o0, d.far.Length > 0 ? "FUERA DE " + gname : "FUERA DE " + gname, d.far.Length > 0 ? 0f : EndDwell), (i0, gname, 0f) };
-                for (int k = 0; k < d.stops.Length; k++) stops.Add((StopPoint(d.stops[k]), NameOfStop(d.stops[k]), k == d.stops.Length - 1 ? EndDwell : Dwell));
                 var c = new Cart { Name = "carro_" + d.id, Offset = d.offset, Load = d.load };
+                for (int k = 0; k < d.stops.Length; k++)
+                {
+                    var sp = StopPoint(d.stops[k]);
+                    bool last = k == d.stops.Length - 1;
+                    // the last: a bay off the street by it, where it stands a few minutes unloading (the way in, then in)
+                    if (last && bayOf[n].got)
+                    {
+                        var bay = bayOf[n].bay; var axis = bayOf[n].axis;
+                        c.HasBay = true; c.Bay = bay; c.BayAxis = axis; c.BayName = BayNames.TryGetValue(d.stops[k], out var bn) ? bn : "EL DESCARGADERO";
+                        stops.Add((bay - axis * BayIn, NameOfStop(d.stops[k]), 0f));
+                    }
+                    else stops.Add((sp, NameOfStop(d.stops[k]), last ? EndDwell : Dwell));
+                }
                 var knots = new List<(float s, float dwell, string name)>();
                 bool ok = true;
                 Vector2Int? prev = null;
@@ -416,6 +456,14 @@ namespace Gladiator.Arena
                     prev = cell;
                 }
                 if (!ok || c.Length < 50f) continue;
+                if (c.HasBay)
+                {
+                    // straight in from the way in (the plan's last cell may lie a little aside), and the stand there
+                    AddPoint(c, c.Bay - c.BayAxis * BayIn);
+                    AddPoint(c, c.Bay);
+                    knots.Add((c.Length, BayDwell, c.BayName)); c.StopNames.Add(c.BayName); c.Knots.Add(c.Length);
+                    DressBay(c, n);
+                }
                 Timetable(c, knots);
                 c.Root = Chapter1Carts.Rig("Cart_" + c.Name, d.horses, d.coat, c.Horses, c.Wheels);
                 LoadCart(c, n);
@@ -430,6 +478,150 @@ namespace Gladiator.Arena
             cartsBuilt = true;
         }
         bool cartsBuilt;
+
+        // ------------------------------------------------------------------ the bays where the carts unload
+        public readonly List<Vector2> Bays = new List<Vector2>();
+        const float BayIn = 9f, BayHalfW = 2.6f, BayHalfL = 5.2f;
+        Transform bayRoot;
+
+        /// <summary>A bay for a cart near a stop: a box off the street (its middle off the paving, the street's traffic
+        /// not stopped by it), all of it with room on the plan and nothing built in it, nearly flat, a way in before it
+        /// along its length; not another cart's. The nearest, the way in toward the stop preferred.</summary>
+        bool FindBay(Vector2 P, out Vector2 bay, out Vector2 axis)
+        {
+            bay = P; axis = Vector2.up;
+            float best = float.MaxValue; bool got = false;
+            var dirs = new[] { Vector2.right, Vector2.left, Vector2.up, Vector2.down };
+            for (float dy = -32f; dy <= 32f; dy += CellM)
+                for (float dx = -32f; dx <= 32f; dx += CellM)
+                {
+                    Vector2 q = P + new Vector2(dx, dy);
+                    float dist = new Vector2(dx, dy).magnitude;
+                    if (dist > 32f || dist + 0f >= best) continue;
+                    if (ThebesGen.CityDepth(q.x, q.y) < 6f || ThebesGen.RoadDist(q.x, q.y, out _) < 0.8f) continue;
+                    bool near = false; foreach (var b in Bays) if ((b - q).magnitude < 12f) near = true;
+                    if (near) continue;
+                    foreach (var a in dirs)
+                    {
+                        Vector2 sd = new Vector2(-a.y, a.x);
+                        bool room = true;
+                        for (float u = -BayHalfL; u <= BayHalfL + 0.01f && room; u += CellM * 0.8f)
+                            for (float v = -BayHalfW + 0.4f; v <= BayHalfW - 0.4f + 0.01f && room; v += CellM * 0.8f)
+                            {
+                                var r = q + a * u + sd * v; var cl = CellOf(r.x, r.y);
+                                if (r.x < X0 || r.y < Y0 || r.x >= X1 || r.y >= Y1 || !open[Idx(cl.x, cl.y)]) room = false;
+                            }
+                        if (!room) continue;
+                        // the way in: room along it
+                        for (float u = 0f; u <= BayIn && room; u += CellM) { var r = q - a * (BayHalfL + u * 0.5f); var cl = CellOf(r.x, r.y); if (!open[Idx(cl.x, cl.y)]) room = false; }
+                        if (!room) continue;
+                        // nothing built in it (the plan's cells are coarse), the ground nearly flat
+                        Vector3 w = ThebesGen.At(q.x, q.y, 0f);
+                        var rot = Quaternion.LookRotation(new Vector3(a.x, 0f, -a.y));
+                        if (Physics.CheckBox(w + Vector3.up * 1.2f, new Vector3(BayHalfW, 0.9f, BayHalfL), rot, Ragdoll.GroundMask & ~(1 << 2), QueryTriggerInteraction.Ignore)) continue;
+                        // and nothing on the way in, a cart's width
+                        Vector3 win = ThebesGen.At(q.x - a.x * (BayHalfL + BayIn) * 0.5f, q.y - a.y * (BayHalfL + BayIn) * 0.5f, 0f);
+                        if (Physics.CheckBox(win + Vector3.up * 1.2f, new Vector3(1.3f, 0.9f, (BayIn - BayHalfL) * 0.5f + 0.5f), rot, Ragdoll.GroundMask & ~(1 << 2), QueryTriggerInteraction.Ignore)) continue;
+                        float h0 = ThebesGen.HeightAt(ThebesGen.WX(q.x + a.x * BayHalfL), ThebesGen.WZ(q.y + a.y * BayHalfL)), h1 = ThebesGen.HeightAt(ThebesGen.WX(q.x - a.x * BayHalfL), ThebesGen.WZ(q.y - a.y * BayHalfL));
+                        if (Mathf.Abs(h0 - h1) > 1.2f) continue;
+                        float score = dist + 0.25f * ((q - a * BayIn) - P).magnitude;
+                        if (score < best) { best = score; bay = q; axis = a; got = true; }
+                    }
+                }
+            return got;
+        }
+
+        /// <summary>The bay itself: the ground beaten and strewn with straw, a rail to tie the horses to and their trough
+        /// on one side, and what this cart brings piled on the other (blocks, logs, jars, hay, crates; for the people's
+        /// cart a bench to wait on).</summary>
+        void DressBay(Cart c, int n)
+        {
+            if (bayRoot == null) bayRoot = new GameObject("CartBays").transform;
+            var root = new GameObject("Bay_" + c.Name).transform; root.SetParent(bayRoot, false);
+            Vector3 mid = ThebesGen.At(c.Bay.x, c.Bay.y, 0f);
+            Vector3 fw = new Vector3(c.BayAxis.x, 0f, -c.BayAxis.y), rt = new Vector3(fw.z, 0f, -fw.x);
+            var rot = Quaternion.LookRotation(fw);
+            root.SetPositionAndRotation(mid, rot);
+            var M = Gladiator.PS2Style.PS2Materials.Get("bay_earth", Gladiator.PS2Style.PS2Textures.Sand, new Color(0.55f, 0.46f, 0.34f));
+            var straw = Gladiator.PS2Style.PS2Materials.Get("cart_straw", Gladiator.PS2Style.PS2Textures.Cloth, new Color(0.78f, 0.68f, 0.42f));
+            var wood = Gladiator.PS2Style.PS2Materials.Get("wagon_dark", Gladiator.PS2Style.PS2Textures.Wood, new Color(0.4f, 0.29f, 0.19f));
+            var plank = Gladiator.PS2Style.PS2Materials.Get("wagon_plank", Gladiator.PS2Style.PS2Textures.Wood, new Color(0.62f, 0.47f, 0.32f));
+            var lime = Gladiator.PS2Style.PS2Materials.Get("cart_stone", Gladiator.PS2Style.PS2Textures.Stone, new Color(0.84f, 0.8f, 0.7f));
+            var water = Gladiator.PS2Style.PS2Materials.Get("bay_water", Gladiator.PS2Style.PS2Textures.White, new Color(0.3f, 0.42f, 0.48f));
+            var rnd = new System.Random(8900 + n);
+            float Rr(float a, float b) => a + (float)rnd.NextDouble() * (b - a);
+            // each piece set on the ground where it stands (the bay is only nearly flat)
+            Vector3 At(float x, float z, float up) { var p = mid + rt * x + fw * z; p.y = ThebesGen.HeightAt(p.x, p.z) + up; return root.InverseTransformPoint(p); }
+            void B(string nm, Vector3 size, float x, float z, float up, Material m, float yaw = 0f, bool solid = true)
+            {
+                var go = Gladiator.PS2Style.PS2Spawn.Box(root, nm, size, At(x, z, up), m, Quaternion.Euler(0f, yaw, 0f));
+                if (solid) Gladiator.PS2Style.PS2Spawn.BoxCollider(root, At(x, z, up), size, Quaternion.Euler(0f, yaw, 0f));
+            }
+            // the beaten ground, the straw dropped about
+            for (float z = -BayHalfL + 1f; z <= BayHalfL - 1f; z += 2f) B("Ground", new Vector3(BayHalfW * 2f - 1.2f, 0.04f, 2.05f), 0f, z, 0.03f, M, 0f, false);
+            for (int i = 0; i < 7; i++) B("Straw", new Vector3(Rr(0.4f, 0.9f), 0.03f, Rr(0.3f, 0.7f)), Rr(-1.4f, 1.4f), Rr(-4f, 4f), 0.06f, straw, Rr(0f, 180f), false);
+            // the rail and the trough at the horses' end, on its left
+            float sx = -(BayHalfW - 0.35f);
+            foreach (float z in new[] { 1.6f, 4.4f }) B("Post", new Vector3(0.14f, 1.2f, 0.14f), sx, z, 0.6f, wood);
+            B("Rail", new Vector3(0.08f, 0.08f, 3f), sx, 3f, 1.05f, wood, 0f, false);
+            B("Trough", new Vector3(0.6f, 0.45f, 1.6f), sx + 0.1f, 3f, 0.23f, plank);
+            B("Water", new Vector3(0.48f, 0.02f, 1.48f), sx + 0.1f, 3f, 0.44f, water, 0f, false);
+            // what it brings, on its right toward the tail
+            float px = BayHalfW - 0.6f;
+            switch (c.Load)
+            {
+                case "stone":
+                    for (int l = 0; l < 2; l++) for (int i = 0; i < 3 - l; i++) B("Block", new Vector3(0.75f, 0.5f, 1f), px - 0.1f, -3.6f + i * 1.05f + l * 0.5f, 0.25f + l * 0.5f, lime, Rr(-4f, 4f));
+                    break;
+                case "logs":
+                    for (int l = 0; l < 3; l++) for (int i = 0; i < 3 - l; i++)
+                        {
+                            var go = new GameObject("Log"); go.transform.SetParent(root, false);
+                            go.transform.localPosition = At(px - 0.55f + i * 0.4f + l * 0.2f, -4.8f, 0.2f + l * 0.34f); go.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                            go.AddComponent<MeshFilter>().sharedMesh = Gladiator.PS2Style.LowPolyMesh.Cylinder(0.18f, 3.6f, 7);
+                            go.AddComponent<MeshRenderer>().sharedMaterial = Gladiator.PS2Style.PS2Materials.Get("cart_log", Gladiator.PS2Style.PS2Textures.Wood, new Color(0.5f, 0.38f, 0.26f));
+                        }
+                    Gladiator.PS2Style.PS2Spawn.BoxCollider(root, At(px - 0.15f, -3f, 0.5f), new Vector3(1.4f, 1f, 3.6f));
+                    break;
+                case "wine":
+                    for (int i = 0; i < 6; i++) { var a = Gladiator.PS2Style.ModelProps.Spawn(root, "greek_amphora", mid, 0.85f, Rr(0f, 360f)); if (a != null) a.transform.localPosition = At(px - (i % 2) * 0.55f, -4f + (i / 2) * 0.6f, 0f); }
+                    break;
+                case "hay":
+                    { var h = Gladiator.PS2Style.ModelProps.Spawn(root, "haystack", mid, 1.4f, Rr(0f, 90f)); if (h != null) h.transform.localPosition = At(BayHalfW - 0.2f, -3f, 0f); }
+                    break;
+                case "people":
+                    B("Bench", new Vector3(0.45f, 0.08f, 2.4f), px, -2.5f, 0.45f, plank);
+                    foreach (float z in new[] { -3.5f, -1.5f }) B("BenchLeg", new Vector3(0.35f, 0.42f, 0.1f), px, z, 0.21f, wood, 0f, false);
+                    break;
+                default:
+                    { var g = Gladiator.PS2Style.ModelProps.Spawn(root, "crates_sacks", mid, 0.9f, Rr(0f, 360f)); if (g != null) g.transform.localPosition = At(px, -3f, 0f); }
+                    break;
+            }
+        }
+
+        /// <summary>For the tests: the cart's clock moved so that it stands in its bay now, <paramref name="into"/> seconds
+        /// after it got there.</summary>
+        public void DebugAtBay(Cart c, float into)
+        {
+            if (!c.HasBay) return;
+            float sBay = c.Knots[c.Knots.Count - 1];
+            foreach (var L in c.Legs)
+                if (L.s0 == L.s1 && Mathf.Abs(L.s0 - sBay) < 0.5f)
+                {
+                    float now = Mathf.Repeat(PlayTime(c), c.Cycle);
+                    c.Delay += now - (L.t0 + into);
+                    c.Placed = false;
+                    return;
+                }
+        }
+        /// <summary>For the tests: seconds it stands in its bay.</summary>
+        public static float BayStand(Cart c)
+        {
+            if (!c.HasBay) return 0f;
+            float sBay = c.Knots[c.Knots.Count - 1];
+            foreach (var L in c.Legs) if (L.s0 == L.s1 && Mathf.Abs(L.s0 - sBay) < 0.5f) return L.t1 - L.t0;
+            return 0f;
+        }
 
         static void AddPoint(Cart c, Vector2 P)
         {
@@ -507,7 +699,8 @@ namespace Gladiator.Arena
                 // standing at a stop: facing the way it goes on
                 float s2 = Along(c, time + 60f, out int w2, out _);
                 if (w2 != 0) { PointAt(c, s2, out dir); if (w2 < 0) dir = -dir; }
-                else dir = c.Root.forward;
+                else if (!snap) dir = c.Root.forward;
+                // (put there at once: as it came in, along its way; at the end of the way, the way in)
             }
             dir.y = 0f; if (dir.sqrMagnitude < 1e-4f) dir = Vector3.forward;
             // its side of the street: to the right of the way it goes, less where the street is narrow
@@ -546,7 +739,7 @@ namespace Gladiator.Arena
             float X = ThebesGen.PX(w.x), Y = ThebesGen.PY(w.z);
             if (X >= X0 && X <= X1 && Y >= Y0 && Y <= Y1 && !Open(w)) return false;
             // in the city only on a street's paving (its two sides), not across a square, a yard or a gateway
-            if (ThebesGen.CityDepth(X, Y) > -2f && (ThebesGen.RoadDist(X, Y, out _) > -0.5f || ThebesGen.InLot(X, Y, 1.5f, out _))) return false;
+            if (ThebesGen.CityDepth(X, Y) > -2f && (ThebesGen.RoadDist(X, Y, out _) > 0.4f || ThebesGen.InLot(X, Y, 1.5f, out _))) return false;
             // the cart's own width and length there, a little over the ground: nothing built in it (people, horses and
             // the other carts move, they do not count)
             float g = ThebesGen.HeightAt(w.x, w.z);

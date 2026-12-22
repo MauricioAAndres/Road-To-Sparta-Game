@@ -15,7 +15,7 @@ namespace Gladiator.Arena
     {
         public static readonly List<Vector3> Sites = new List<Vector3>(); // (plan X, Y, yaw)
         static readonly List<Vector2> SiteHalf = new List<Vector2>();
-        static readonly Vector2[] SiteSize = { new Vector2(8.5f, 11.5f), new Vector2(8f, 12f) };
+        static readonly Vector2[] SiteSize = { new Vector2(8.5f, 11.5f), new Vector2(8f, 12f), new Vector2(12f, 10.5f) };
         public static int SiteHousesLeft;
 
         /// <summary>Where the two works go, chosen before the houses rise: near the middle of the city, off the streets
@@ -32,13 +32,15 @@ namespace Gladiator.Arena
             Vector2 mid = new Vector2(770f, 840f);
             cand.Sort((a, b) => (a - mid).sqrMagnitude.CompareTo((b - mid).sqrMagnitude));
             int tried = 0;
-            for (int s = 0; s < 2; s++)
+            // (the third: the theatre, bigger: it may take up to six plain houses, a little more slope)
+            for (int s = 0; s < 3; s++)
             {
                 float hw = SiteSize[s].x, hd = SiteSize[s].y;
                 bool got = false;
+                roomHouses = s == 2 ? 6 : 2; roomSlope = s == 2 ? 3.2f : 2.2f;
                 foreach (var c in cand)
                 {
-                    bool near = false; foreach (var a in away) if ((a - c).magnitude < 70f) near = true;
+                    bool near = false; foreach (var a in away) if ((a - c).magnitude < (s == 2 ? 45f : 70f)) near = true;
                     if (near) continue;
                     if (ThebesGen.CityDepth(c.x, c.y) < hd + 8f || ThebesGen.InLot(c.x, c.y, hd + 2f, out _)) continue;
                     float bestYaw = -1f, bestFront = 1e9f; int bestHouses = 0;
@@ -92,17 +94,18 @@ namespace Gladiator.Arena
                     foreach (var cl in m.GetComponentsInChildren<Collider>()) cl.enabled = false;
                     Object.Destroy(m); cleared++;
                 }
-                if (s == 0) TempleRising(v.x, v.y, v.z); else MudbrickHouse(v.x, v.y, v.z);
+                if (s == 0) TempleRising(v.x, v.y, v.z); else if (s == 1) MudbrickHouse(v.x, v.y, v.z); else Theater(v.x, v.y, v.z);
                 Debug.Log($"[TEB] work {s} built at ({v.x:0},{v.y:0}) ({cleared} small things cleared)");
             }
         }
 
         static readonly int[] Why = new int[6];
+        static int roomHouses = 2; static float roomSlope = 2.2f;
         static bool Room(float X, float Y, float hw, float hd, float yaw, out int houses)
         {
             houses = 0;
             var sp = Span(X, Y, hw, hd, yaw);
-            if (sp.y - sp.x > 2.2f) { Why[0]++; return false; }
+            if (sp.y - sp.x > roomSlope) { Why[0]++; return false; }
             var q = Quaternion.Euler(0f, yaw, 0f);
             for (float a = -hw; a <= hw + 0.01f; a += 2f)
                 for (float b = -hd; b <= hd + 0.01f; b += 2f)
@@ -120,7 +123,7 @@ namespace Gladiator.Arena
                 {
                     if (Mathf.Abs(h.x - X) > hw + hd + h.w + h.d) continue;
                     if (!HouseOnSite(h, X, Y, hw, hd, yaw)) continue;
-                    if (h.kind == "entrable" || h.kind == "noble" || ++houses > 2) { Why[4]++; return false; }
+                    if (h.kind == "entrable" || h.kind == "noble" || ++houses > roomHouses) { Why[4]++; return false; }
                 }
             return true;
         }

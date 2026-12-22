@@ -461,12 +461,13 @@ namespace Gladiator.Combat
         bool FreeToMove => state == FighterState.Idle || state == FighterState.Blocking || state == FighterState.Recovery;
 
         /// <summary>Activities (held until the fighter gets up): 0 lie down, 1 sit on the ground, 2 eat, 3 cook,
-        /// 4 sit on a chair, 5 pray (kneeling), 6 hammer on an anvil.</summary>
-        public const int ActivityKinds = 8;
-        public const int ActLie = 0, ActSitGround = 1, ActEat = 2, ActCook = 3, ActChair = 4, ActPray = 5, ActHammer = 6, ActDrink = 7;
-        public static readonly string[] ActivityNames = { "ACOSTARSE", "SENTARSE", "COMER", "COCINAR", "SENTARSE", "REZAR", "MARTILLAR", "BEBER" };
+        /// 4 sit on a chair, 5 pray (kneeling), 6 hammer on an anvil, 7 drink with the hands, 8 lean back on a wall (a foot
+        /// up on it, arms crossed), 9 warm the hands squatting by a fire, 10 rest on the ground back on the elbows.</summary>
+        public const int ActivityKinds = 11;
+        public const int ActLie = 0, ActSitGround = 1, ActEat = 2, ActCook = 3, ActChair = 4, ActPray = 5, ActHammer = 6, ActDrink = 7, ActLean = 8, ActWarm = 9, ActRest = 10;
+        public static readonly string[] ActivityNames = { "ACOSTARSE", "SENTARSE", "COMER", "COCINAR", "SENTARSE", "REZAR", "MARTILLAR", "BEBER", "APOYARSE", "CALENTARSE", "DESCANSAR" };
         /// <summary>Length of each activity's "in" clip (sitting down...); getting up plays it backwards, a bit faster.</summary>
-        static readonly float[] ActivityInTimes = { 2.63f, 1.67f, 1.67f, 0.97f, 1.67f, 1.67f, 1.2f, 1.4f };
+        static readonly float[] ActivityInTimes = { 2.63f, 1.67f, 1.67f, 0.97f, 1.67f, 1.67f, 1.2f, 1.4f, 1.33f, 1.4f, 2.63f };
 
         // On a piece of furniture (a bed, a chair, the altar): the controller is off and the body is placed exactly
         // on it; getting up it goes back to the floor next to it.
