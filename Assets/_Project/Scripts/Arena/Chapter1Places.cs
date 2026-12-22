@@ -1551,7 +1551,7 @@ namespace Gladiator.Arena
 
         /// <summary>The people of the village (living in the refugees' camp until it is rebuilt): the elder, the woman
         /// who keeps the market, and the others by their doors.</summary>
-        static readonly string[] Villagers = { "Nicias, anciano de la aldea", "Dorcas la mercader", "Lisandro", "Eunice", "Cleon", "Filis", "Aristeo", "Mirta" };
+        static readonly string[] Villagers = { "Nicias, anciano de la aldea", "Dorcas la mercader", "Teopompo", "Eunice", "Cleon", "Filis", "Aristeo", "Mirta" };
 
         static void Village()
         {

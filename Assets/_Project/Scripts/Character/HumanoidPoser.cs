@@ -1217,7 +1217,7 @@ namespace Gladiator.Character
             actionWeight = Mathf.MoveTowards(actionWeight, target, dt * (target > actionWeight ? 14f : 6f));
             if (clip != null) actionWeight = Mathf.Min(actionWeight, actionCap);
             actionCap = 1f;
-            bool swinging = armed && clip != null && (clip == swordLight || clip == swordHeavy || clip == dualHeavy);
+            bool swinging = armed && clip != null && (clip == swordLight || clip == swordHeavy || clip == dualHeavy || (oneArm && (clip == h2Light || clip == h2Heavy)));
             bool spear1h = Fighter != null && Fighter.WeaponInHand && Fighter.ActiveStats.Style == WeaponStyle.Spear && !Fighter.TwoHanded;
             bladeAlign = Mathf.MoveTowards(bladeAlign, spear1h ? 1f : swinging ? 0.6f : 0f, dt * 5f);
             leftBladeAlign = Mathf.MoveTowards(leftBladeAlign, armed && clip != null && (clip == dualLeft || clip == dualHeavy) ? 0.6f : 0f, dt * 5f);
@@ -1229,10 +1229,12 @@ namespace Gladiator.Character
             clip.Sample(clip.loop ? t : Mathf.Min(t, 0.999f), layer, out Vector3 ah);
             if (airborne) ah.y = Mathf.Min(ah.y, hips.y); // the jump arc is real; the clip must not add to it
             bool full = dead || fullBody || move < 0.3f;
+            bool leftOut = oneArm && !dead && (clip == h2Light || clip == h2Heavy);
             for (int i = 0; i < SK.Count; i++)
             {
                 float w = actionWeight * (IsUpper(i) || full ? 1f : 0.35f);
                 if (!dead && (i == SK.Head || i == SK.Neck2)) w *= 0.6f;
+                if (leftOut && i >= SK.LeftShoulder && i < SK.RightShoulder) w *= i == SK.LeftShoulder ? 0.5f : 0.1f; // (the shield arm stays up)
                 Mix(i, layer[i], w);
             }
             float hwa = actionWeight * (full ? 1f : 0.3f);
@@ -1250,15 +1252,22 @@ namespace Gladiator.Character
         }
 
         /// <summary>Attack clip for the weapon style, the grip and (two weapons) the hand.</summary>
+        /// <summary>The attack clip is a two-handed one swung with the right arm alone: the left arm keeps the guard.</summary>
+        bool oneArm;
+
         MotionClip AttackClipFor(bool heavy)
         {
+            oneArm = false;
             if (!Fighter.WeaponInHand) return heavy ? attackHeavy : attackLight;
             var w = Fighter.ActiveStats;
+            // a javelin hurled: the overhand thrust from the shoulder, the arm whipping through
+            if (Fighter.ThrowSwing && w.Javelin && spearHeavy != null) return spearHeavy;
             // sword and spear: the light blows chained are a combo of three different blows (Fighter.ComboStep)
             if (!heavy && Fighter.ComboStep > 0 && Fighter.ComboWeapon)
             {
                 bool fin = Fighter.ComboStep == 2;
-                MotionClip cc = w.Shape == WeaponShape.Sword ? (fin ? attackHeavy : attackLight)          // a backhand cut, then a cut down from over the shoulder
+                MotionClip cc = w.Shape == WeaponShape.Dagger ? (fin ? spearHeavy : swordLight)              // a quick slash, then the stab from above
+                              : w.Shape == WeaponShape.Sword ? (fin ? attackHeavy : attackLight)          // a backhand cut, then a cut down from over the shoulder
                               : Fighter.TwoHanded ? (fin ? spear2Heavy : trident2Light)                  // a jab from the hip, then the heavy thrust
                               : (fin ? spearHeavy : tridentHeavy);                                      // a rising thrust, then the overhand thrust stepping in
                 if (cc != null) return cc;
@@ -1278,7 +1287,13 @@ namespace Gladiator.Character
                     return (heavy ? spearHeavy : spearLight) ?? (heavy ? swordHeavy : swordLight);
                 case WeaponStyle.Dagger:
                     if (Fighter.DualWielding && Fighter.AttackHand == 1 && dualLeft != null) return dualLeft;
-                    return heavy ? swordHeavy : attackLight; // quick jabs, overhand stab
+                    return heavy ? (spearHeavy ?? swordHeavy) : attackLight; // quick jabs; the heavy: the stab from above, the point down
+                case WeaponStyle.Chop:
+                    // axes, maces, hammers, picks: the big two-handed blows swung with one arm, the shield arm kept in guard
+                    // (the light a slanting chop, the heavy the smash from over the head)
+                    if (Fighter.DualWielding) break;
+                    { var cc2 = heavy ? h2Heavy : h2Light; if (cc2 != null) { oneArm = true; return cc2; } }
+                    return heavy ? swordHeavy : swordLight;
             }
             if (Fighter.DualWielding)
             {

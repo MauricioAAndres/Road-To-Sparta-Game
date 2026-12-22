@@ -130,7 +130,8 @@ namespace Gladiator.Arena
         static void Roads()
         {
             var dirt = new MeshBuilder(); var paved = new[] { new MeshBuilder(), new MeshBuilder(), new MeshBuilder() }; // (by rank: flagstones, cobbles, bricks)
-            foreach (var r in ThebesGen.Roads)
+            var lines = new List<ThebesGen.Line>(ThebesGen.Roads); lines.AddRange(ThebesGen.Tracks);
+            foreach (var r in lines)
             {
                 int rank = Mathf.Clamp(r.Rank, 0, 2);
                 var m = r.Paved ? paved[rank] : dirt;
@@ -266,6 +267,7 @@ namespace Gladiator.Arena
         {
             if (ThebesGen.RiverDist(X, Y) < pad + 4f) return false;
             if (ThebesGen.RoadDist(X, Y, out _) < pad + 2f) return false;
+            if (ThebesGen.TrackDist(X, Y) < pad + 2f || ThebesGen.InField(X, Y, pad + 2f)) return false;
             if (ThebesGen.CityDepth(X, Y) > -18f - pad) return false;
             if (X > ThebesGen.CoastX(Y) - 70f) return false;
             if (Y < ThebesGen.BoeotiaY + 14f && Y > ThebesGen.BoeotiaY - 14f) return false;
@@ -310,6 +312,7 @@ namespace Gladiator.Arena
                     {
                         Vector2 at = q + side * s * (r.Width * 0.5f + 4f);
                         if (ThebesGen.CityDepth(at.x, at.y) > -14f || ThebesGen.RiverDist(at.x, at.y) < 5f || ThebesGen.Hash(at.x, at.y, 6) < 0.35f) continue;
+                        { float ex = (at.x - 140f) / 118f, ey = (at.y - 845f) / 130f; if (ex * ex + ey * ey < 1f) continue; } // (not inside the Persians' stakes)
                         Tree("cypress_tree", at.x, at.y, R(9f, 13f));
                     }
                 }

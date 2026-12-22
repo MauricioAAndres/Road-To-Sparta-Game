@@ -14,7 +14,8 @@ namespace Gladiator.Character
         public string Id, Name, Description;
         public ArmorSlot Slot;
         public bool Heavy;
-        /// <summary>Helmets: 0 leather cap, 1 bronze galea, 2 closed murmillo helm.</summary>
+        /// <summary>Helmets: 0 leather cap, 1 bronze galea, 2 closed murmillo helm, 3 Corinthian helmet. Chest: 0 as the
+        /// arena's (leather / iron bands), 1 Greek (linen linothorax / bronze muscle cuirass), 2 Persian scales. Ankles: 1 bronze greaves over the knee.</summary>
         public int Model;
         public float Weight;
         /// <summary>Fraction of the damage stopped for Head, Torso, Arms, Legs.</summary>
@@ -62,13 +63,24 @@ namespace Gladiator.Character
         public static readonly ArmorPiece[] Relics =
         {
             P("casco_micenico", "Casco micenico", ArmorSlot.Helmet, false, 3f, 0.42f, 0, 0, 0, 140, "El casco de bronce del señor de la fortaleza, con carrilleras. Cabeza -42%.", 1),
+            P("escamas_cazador", "Coraza de escamas", ArmorSlot.Chest, true, 6f, 0, 0.38f, 0.05f, 0, 200, "Escamas de bronce cosidas sobre lino: la coraza de los cazadores del Rey. Torso -38%, brazos -5%.", 2),
             P("piel_lobo", "Piel del lobo alfa", ArmorSlot.Shoulders, false, 2f, 0, 0.1f, 0.1f, 0, 90, "La piel del gran lobo gris sobre los hombros. Torso y brazos -10%."),
+        };
+
+        /// <summary>The hoplite's panoply (chapter I's smith): not in the arena's shop nor on its opponents.</summary>
+        public static readonly ArmorPiece[] Greek =
+        {
+            P("casco_corintio", "Casco corintio", ArmorSlot.Helmet, true, 3.5f, 0.52f, 0, 0, 0, 130, "El casco de los hoplitas: de una pieza de bronce, cubre la cara entera menos los ojos y la boca. Cabeza -52%.", 3),
+            P("linotorax", "Linotorax", ArmorSlot.Chest, false, 3f, 0, 0.3f, 0, 0, 100, "Capas de lino encolado y cuero: casi tan duro como el bronce y mucho mas liviano. Torso -30%.", 1),
+            P("coraza_bronce", "Coraza de bronce", ArmorSlot.Chest, true, 7f, 0, 0.42f, 0, 0, 180, "Coraza musculada de bronce batido, hecha a la medida de un torso. Torso -42%.", 1),
+            P("cnemides", "Cnemides de bronce", ArmorSlot.Ankles, true, 1.8f, 0, 0, 0, 0.18f, 80, "Grebas de bronce que abrazan la pantorrilla y cubren la rodilla. Piernas -18%.", 1),
         };
 
         public static ArmorPiece ById(string id)
         {
             if (string.IsNullOrEmpty(id)) return null;
             foreach (var p in All) if (p.Id == id) return p;
+            foreach (var p in Greek) if (p.Id == id) return p;
             foreach (var p in Relics) if (p.Id == id) return p;
             return null;
         }

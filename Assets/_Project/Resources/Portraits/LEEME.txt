@@ -2,4 +2,37 @@ Retratos del recuadro de dialogo.
 Un PNG por personaje, con el nombre del personaje: Leonidas.png, Aristodemo.png, Dienekes.png, Eforo.png
 Cuadrado (512x512 ideal), del pecho para arriba, mirando un poco hacia la derecha, fondo liso.
 El juego lo reduce a 96x96 y a menos colores para que combine con el estilo PS2.
-Si falta la imagen, se usa la cara 3D del personaje.
+Los PNG pueden ir aca o en Assets/Resources/Portraits (donde estan los de ahora).
+
+Como elige el retrato el juego, en este orden:
+  1. El nombre completo del que habla   (ej. "Nicias, anciano de la aldea" -> no hay)
+  2. La primera palabra del nombre      (ej. "Nicias.png", "Pantites.png", "Hidarnes.png")
+  3. El TIPO de personaje               (ej. "Aldeano.png" para todos los aldeanos sin retrato propio)
+  4. Si no hay nada: su cara en 3D.
+
+RETRATOS POR TIPO (los que mas sirven: cada uno cubre a muchos personajes del capitulo I)
+  Aldeana.png      aldeanas, refugiadas y mujeres del puerto (unas 16). Griega, tunica de lana sencilla, pañuelo.
+  Hoplita.png      soldados aliados: focios, corintios, locrios y sus capitanes (unos 15). Casco corintio, coraza de lino.
+  Espartano.png    los espartanos del campamento de Leonidas, los hoplitas de Pantites (unos 13). Capa roja, casco con cresta.
+  Aldeano.png      aldeanos, refugiados, carreteros y gente de los caminos (unos 8+). Campesino griego, barba, tunica parda.
+  Pescador.png     los pescadores del puerto, Teon entre ellos (unos 8). Curtido por el sol, gorro de fieltro.
+  Persa.png        soldados persas y los cazadores del Rey. Gorro de tela, barba rizada, tunica de colores.
+  Inmortal.png     los Inmortales: Arsames, los jefes de los cazadores, Hidarnes (si no tienen el suyo). Purpura y oro.
+  Bandido.png      los bandidos de las colinas. Harapos y cuero, cicatrices.
+  Mercenario.png   los mercenarios de Kleandros y los de los campamentos grises. Tracio, capa gris.
+  Cazador.png      cazadores (Lisias y los de la cueva de los lobos). Pieles, arco.
+  Sacerdotisa.png  la sacerdotisa y las acolitas del santuario de Artemisa.
+  Herrero.png      Brontes, el herrero. Delantal de cuero, brazos fuertes.
+  Buhonero.png     Filon, el buhonero de los caminos. Fardo a la espalda, sonrisa de vendedor.
+  Sabio.png        el sabio.
+  (Tebano.png ya existe: lo usan todos los guardias tebanos)
+
+RETRATOS PROPIOS (opcionales: los personajes importantes; si faltan usan el de su tipo)
+  Pantites.png     el mensajero de Leonidas, sin casco, capa roja. Aparece mucho al final del capitulo y en el II.
+  Nicias.png       el anciano de la aldea.
+  Kleandros.png    el jefe de los mercenarios.
+  Teon.png         el pescador de la barca.
+  Cleon.png        el aldeano del carro.
+  Lykos.png        el jefe de los bandidos.
+  Arsames.png      el capitan de los Inmortales del gran campamento persa.
+  Hidarnes.png     el capitan de los cazadores del Rey (la ultima noche).

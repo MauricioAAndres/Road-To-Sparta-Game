@@ -34,6 +34,37 @@ namespace Gladiator.Arena
             Destroy(tex);
         }
 
+        static Vector2 ScreenOf(RectTransform r)
+        {
+            var cv = r.GetComponentInParent<Canvas>();
+            var c = new Vector3[4]; r.GetWorldCorners(c);
+            Vector3 at = (c[0] + c[2]) * 0.5f;
+            var cam = cv.renderMode == RenderMode.ScreenSpaceOverlay ? null : cv.worldCamera;
+            Vector2 p = RectTransformUtility.WorldToScreenPoint(cam, at);
+            var rt = cam != null ? cam.targetTexture : null;
+            if (rt != null) p = new Vector2(p.x * Screen.width / rt.width, p.y * Screen.height / rt.height);
+            return p;
+        }
+
+        static IEnumerator MoveTo(RectTransform r)
+        {
+            var m = UnityEngine.InputSystem.Mouse.current; if (m == null) yield break;
+            UnityEngine.InputSystem.InputSystem.QueueStateEvent(m, new UnityEngine.InputSystem.LowLevel.MouseState { position = ScreenOf(r) });
+            yield return null; yield return null;
+        }
+
+        static IEnumerator Click(RectTransform r)
+        {
+            var m = UnityEngine.InputSystem.Mouse.current; if (m == null) yield break;
+            Vector2 p = ScreenOf(r);
+            UnityEngine.InputSystem.InputSystem.QueueStateEvent(m, new UnityEngine.InputSystem.LowLevel.MouseState { position = p });
+            yield return null; yield return null;
+            UnityEngine.InputSystem.InputSystem.QueueStateEvent(m, new UnityEngine.InputSystem.LowLevel.MouseState { position = p }.WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Left));
+            yield return null;
+            UnityEngine.InputSystem.InputSystem.QueueStateEvent(m, new UnityEngine.InputSystem.LowLevel.MouseState { position = p });
+            yield return null; yield return null;
+        }
+
         IEnumerator Start()
         {
             yield return Wait(1.5f);
@@ -118,6 +149,26 @@ namespace Gladiator.Arena
             yield return Wait(0.3f);
             Log("MISION:\n" + inv.Listing + "card:\n" + inv.CardText);
             yield return Shot("7_mision");
+
+            // the mouse: a click on a category, the hover on a row, the button under the card, a double click
+            {
+                Log($"mouse: cursor free={Cursor.lockState == CursorLockMode.None && Cursor.visible}, left button taken from the game={InputBindings.Reserved.Contains("mouse:leftButton")}");
+                yield return Click(inv.CatRect(InventoryView.CatWeapons));
+                Log($"mouse: clicked ARMAS: category {InventoryView.Cats[inv.Cat]}");
+                yield return MoveTo(inv.RowRect(2));
+                Log($"mouse: over row 2: selected row {inv.Selected}\n" + inv.Listing);
+                yield return Shot("8_mouse_armas");
+                string before = inv.Listing;
+                yield return Click(inv.UseButton);
+                yield return Wait(0.4f);
+                Log($"mouse: clicked the button: listing changed={inv.Listing != before}\n" + inv.Listing);
+                yield return Click(inv.CatRect(InventoryView.CatWorn));
+                yield return Click(inv.RowRect(1)); yield return Click(inv.RowRect(1));
+                yield return Wait(0.4f);
+                Log($"mouse: double click on EQUIPADO row 1:\n" + inv.Listing);
+                yield return Shot("9_mouse_equipado");
+                Log($"mouse: the player struck while clicking: {pl.IsAttacking}; buttons on an empty place: use {inv.UseButton.gameObject.activeSelf}, card [{inv.CardText}]");
+            }
 
             hud.InfoOpen = false;
             yield return Wait(0.4f);

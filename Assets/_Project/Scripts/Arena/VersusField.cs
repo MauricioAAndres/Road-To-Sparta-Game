@@ -14,8 +14,9 @@ namespace Gladiator.Arena
     /// </summary>
     public static class VersusField
     {
-        /// <summary>The pass, closed: from the rockfall in the west to the one in the east.</summary>
-        public const float PassWest = -14f, PassEast = 17f, PassHalfZ = 7.6f;
+        /// <summary>The pass, closed: from the rockfall in the west to the one in the east (long towards the Persian
+        /// host, whose front stands a few steps beyond the eastern rockfall).</summary>
+        public const float PassWest = -14f, PassEast = 44f, PassHalfZ = 7.6f;
         const float ArenaSide = 8f, ArenaRing = 9f;
 
         public static bool PassMap(NetSession s) => s != null && s.Room.Map == RoomSettings.MapPass &&
@@ -79,6 +80,29 @@ namespace Gladiator.Arena
                         rng.NextDouble() < 0.5 ? rock : rockDark, Quaternion.Euler(R(-8f, 8f), R(0f, 360f), R(-8f, 8f)), 0.2f);
                 }
                 PS2Spawn.BoxCollider(root, new Vector3(x, 3f, (north + south) * 0.5f), new Vector3(1.6f, 6f, north - south));
+            }
+            // the long stretch towards the Persians: fallen boulders and Persian wreckage to fight round, off the road
+            var cover = new System.Random(91);
+            float C(float a, float b) => a + (float)cover.NextDouble() * (b - a);
+            Material wood = PS2Materials.Get("wood", PS2Textures.Wood, Color.white);
+            for (int k = 0; k < 9; k++)
+            {
+                float x = Mathf.Lerp(Prologue.WallX + 8f, PassEast - 5f, (k + C(0.1f, 0.9f)) / 9f);
+                float z = (k % 2 == 0 ? 1f : -1f) * C(2.6f, PassHalfZ - 1.2f);
+                float s = C(0.9f, 1.6f);
+                if (k % 3 == 2)
+                {
+                    // a broken Persian cart on its side
+                    var rot = Quaternion.Euler(0f, C(0f, 360f), 0f);
+                    PS2Spawn.Box(root, "WreckBed", new Vector3(2.2f, 0.5f, 1.2f), new Vector3(x, 0.45f, z), wood, rot * Quaternion.Euler(0f, 0f, 70f));
+                    PS2Spawn.Box(root, "WreckWheel", new Vector3(1f, 1f, 0.15f), new Vector3(x + 1.1f, 0.12f, z + 0.6f), wood, Quaternion.Euler(90f, C(0f, 90f), 0f));
+                    PS2Spawn.BoxCollider(root, new Vector3(x, 0.8f, z), new Vector3(1.8f, 1.6f, 1.8f));
+                    continue;
+                }
+                var yaw = C(0f, 360f);
+                if (ModelProps.Spawn(root, "boulder_rock", new Vector3(x, -0.1f, z), s * 1.1f, yaw) == null)
+                    PS2Spawn.Box(root, "Boulder", new Vector3(s * 1.3f, s, s * 1.1f), new Vector3(x, s * 0.45f, z), rock, Quaternion.Euler(0f, yaw, 0f));
+                PS2Spawn.BoxCollider(root, new Vector3(x, 0.8f, z), new Vector3(s * 1.2f, 1.6f, s));
             }
             Debug.Log("[VERSUS] the pass, closed between x=" + PassWest + " and x=" + PassEast);
         }

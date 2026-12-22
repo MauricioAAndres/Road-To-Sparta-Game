@@ -372,6 +372,7 @@ namespace Gladiator.Arena
             if (Gladiator.UI.PauseMenu.Instance != null && Gladiator.UI.PauseMenu.Instance.IsOpen) return true;
             if (Gladiator.UI.ArenaGateMenu.Instance != null && Gladiator.UI.ArenaGateMenu.Instance.IsOpen) return true;
             if (Gladiator.UI.ChoiceMenu.Instance != null && Gladiator.UI.ChoiceMenu.Instance.IsOpen) return true;
+            if (Gladiator.UI.InventoryView.Instance != null && Gladiator.UI.InventoryView.Instance.isActiveAndEnabled) return true; // (the mouse works the inventory)
             if (Time.unscaledTime >= menuCheck)
             {
                 menuCheck = Time.unscaledTime + 0.25f;

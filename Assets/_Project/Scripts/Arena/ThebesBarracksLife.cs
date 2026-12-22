@@ -96,13 +96,13 @@ namespace Gladiator.Arena
             foreach (var ai in f.GetComponents<EnemyAI>()) ai.enabled = false;
             switch (s.Role)
             {
-                case Role.Drill: case Role.Master: f.Equip(WeaponFactory.Create(s.Role == Role.Master ? WeaponLibrary.Kopis : WeaponLibrary.Spear)); break;
+                case Role.Drill: case Role.Master: f.Equip(WeaponFactory.Create(s.Role == Role.Master ? WeaponLibrary.Kopis : WeaponLibrary.Dory)); break;
                 case Role.Spar: case Role.Hack: f.Equip(WeaponFactory.Create(WeaponLibrary.Rudis)); break;
-                case Role.Archer: f.Equip(WeaponFactory.Create(WeaponLibrary.Bow)); break;
+                case Role.Archer: f.Equip(WeaponFactory.Create(WeaponLibrary.GreekBow)); break;
             }
             if (s.Role == Role.Drill || s.Role == Role.Spar)
             {
-                var sh = ShieldLibrary.ById("clipeus");
+                var sh = ShieldLibrary.Boeotian;
                 if (sh != null) Shield.Attach(f, sh, new Color(0.12f, 0.14f, 0.3f), 1.3f);
             }
             f.Health.Unkillable = true; f.Harmless = true; f.Civilian = true; // (blows that hurt nobody; whoever strikes one has the watch on him)

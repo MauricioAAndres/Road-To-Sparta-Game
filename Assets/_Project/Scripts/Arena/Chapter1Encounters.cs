@@ -94,6 +94,8 @@ namespace Gladiator.Arena
             if (Current != null) { Tick(Current); return; }
             if ((check -= Time.deltaTime) > 0f) return;
             check = CheckEvery;
+            if ((Chapter1LastNight.Instance != null && Chapter1LastNight.Instance.Running) || Chapter1Crossings.Busy) return; // (the last night: nothing else)
+            if (AmbushDue() && TryAmbush()) return; // (the King's hunters first: they do not wait for a road)
             if (Force == null && Random.value > Chance) return;
             TryBegin();
         }
@@ -125,6 +127,69 @@ namespace Gladiator.Arena
             var fresh = new List<Fighter>(enc.People); fresh.AddRange(enc.Foes);
             if (Net != null) Gladiator.Net.NetArena.Instance?.AddBots(fresh);
             Debug.Log($"[ENC] {kind} at {at.x:0},{at.z:0} ({Flat(at - p):0} m ahead): {enc.People.Count} people, {enc.Foes.Count} foes");
+            return true;
+        }
+
+        // ------------------------------------------------------------------ the hunters (a Persian band sent to kill him)
+        /// <summary>Once every three days from the second: four or five Persians come for the Spartan wherever he walks in
+        /// the open (a fact "ambush_N" of the quests keeps each three days' one, saved with the chapter).</summary>
+        public const int AmbushFirstDay = 2, AmbushEvery = 3;
+        static readonly string[] HunterNames = { "Bagoas", "Datis", "Otanes", "Megabazo", "Artafernes" };
+
+        /// <summary>The three days' turn now (-1 before the second day).</summary>
+        public static int AmbushTurn => Chapter1.Day < AmbushFirstDay ? -1 : (Chapter1.Day - AmbushFirstDay) / AmbushEvery;
+
+        /// <summary>Tests: is the band due now.</summary>
+        public bool AmbushIsDue => AmbushDue();
+
+        bool AmbushDue()
+        {
+            int k = AmbushTurn;
+            var Q = Chapter1Quests.Instance;
+            if (k < 0 || Q == null || Q.Has("ambush_" + k)) return false;
+            // not at the turn's very start: some hour of its first day (from mid-morning), or any time on the next two
+            int dayIn = (Chapter1.Day - AmbushFirstDay) % AmbushEvery;
+            float hour = 9f + ((k * 7919) % 9);
+            return dayIn > 0 || Chapter1.Hour >= hour;
+        }
+
+        /// <summary>The band comes out of the land round him (not near the places, not under the ground, not in a fight).</summary>
+        public bool TryAmbush()
+        {
+            if (Current != null || Chapter1Foes.Inside != null || !player.IsAlive) return false;
+            var dir = Chapter1Director.Instance; if (dir != null && dir.Down) return false;
+            if ((ChoiceMenu.Instance != null && ChoiceMenu.Instance.IsOpen) || Gladiator.Core.GameInput.Paused) return false; // (not in the middle of a talk)
+            Vector3 p = player.transform.position;
+            if (p.y < Chapter1Places.Under + 100f || Chapter1Gen.PixelY(p.z) > 606f) return false;
+            foreach (var pl in Chapter1Gen.Places) { var s = Chapter1Places.Spot(pl.Id); if (s != Vector3.zero && Flat(s - p) < 70f + pl.R * Chapter1Gen.Cell) return false; }
+            foreach (var e in boot.Enemies) if (e != null && e.IsAlive && e.isActiveAndEnabled && Flat(e.transform.position - p) < 55f) { var ai = e.GetComponent<EnemyAI>(); if (ai != null && ai.enabled) return false; }
+            int turn = AmbushTurn;
+            Chapter1Quests.Instance?.Set("ambush_" + turn, false);
+            var enc = new Enc { Kind = "hunters", At = p, Dir = player.transform.forward, Since = Time.time, Engaged = true, Story = turn };
+            int n = 4 + (turn % 2 == 0 ? 0 : 1) + (turn >= 3 ? 1 : 0); // four or five, six once he is a legend
+            int wave = Mathf.Min(4, 1 + turn); // (the first band: plain Persians, a sergeant at their head; the Immortals come later)
+            Vector3 back = -player.transform.forward; back.y = 0f; back = back.sqrMagnitude > 1e-4f ? back.normalized : Vector3.back;
+            for (int k = 0; k < n; k++)
+            {
+                // in a half ring behind him and to his sides, 20-28 m off
+                float a = (k - (n - 1) * 0.5f) * 38f + Random.Range(-8f, 8f);
+                Vector3 at = OnGround(p + Quaternion.Euler(0f, a, 0f) * back * Random.Range(20f, 28f)) + Vector3.up * 0.2f;
+                bool leader = k == 0, archer = k == n - 1;
+                var f = boot.SpawnPersian(at, wave, 130 + k + turn * 7, leader && turn >= 1);
+                Chapter1Director.Put(f, at);
+                if (archer) { f.UnequipAll(); f.Equip(WeaponFactory.Create(WeaponLibrary.PersianBow)); }
+                f.DisplayName = leader ? HunterNames[turn % HunterNames.Length] + ", cazador del Rey" : archer ? "Arquero cazador" : "Cazador persa";
+                if (leader) f.Health.SetMax(f.Health.Max * (turn == 0 ? 1.3f : 1.5f));
+                var ai = f.GetComponent<EnemyAI>(); if (ai != null) ai.OnlyTarget = Net != null || SplitScreen.Second != null ? null : player;
+                if (ai != null && turn == 0) { ai.Aggression *= 0.8f; ai.HeavyChance *= 0.6f; } // (on the second day he may still wear his tunic only)
+                enc.Foes.Add(f);
+            }
+            Current = enc;
+            Begun["hunters"] = (Begun.TryGetValue("hunters", out int nb) ? nb : 0) + 1;
+            if (Net != null) Gladiator.Net.NetArena.Instance?.AddBots(new List<Fighter>(enc.Foes));
+            Banner("¡EMBOSCADA!", "EL REY PERSA HA PUESTO PRECIO A TU CABEZA");
+            Say("¡AHI ESTA EL ESPARTANO! ¡EL GRAN REY PAGA EN ORO SU CABEZA! ¡QUE NO ESCAPE!", 4f, enc.Foes[0]);
+            Debug.Log($"[ENC] hunters: turn {turn} (day {Chapter1.Day} {Chapter1.Hour:0.0} h): {n} Persians, wave {wave}, round {p.x:0},{p.z:0}");
             return true;
         }
 
@@ -177,6 +242,7 @@ namespace Gladiator.Arena
             if (f == null) return null;
             foreach (var ai in f.GetComponents<EnemyAI>()) ai.enabled = false;
             f.Health.Unkillable = true; f.Harmless = true;
+            Portraits.Tag(f, woman ? "Aldeana" : "Aldeano");
             return f;
         }
 
@@ -483,10 +549,10 @@ namespace Gladiator.Arena
                     if (v != null) Say(e.Kind == "wolves" ? "¡AYUDA, ESPARTANO! ¡LOS LOBOS ME VAN A DESPEDAZAR EL REBAÑO!" : "¡ESPARTANO! ¡ESTOS PERROS PERSAS ME QUIEREN ROBAR TODO LO QUE TENGO!", 3f, v);
                 }
             }
-            if (!e.Done && (e.Kind == "wolves" || e.Kind == "persians") && e.Foes.Count > 0)
+            if (!e.Done && (e.Kind == "wolves" || e.Kind == "persians" || e.Kind == "hunters") && e.Foes.Count > 0)
             {
                 bool any = false; foreach (var f in e.Foes) if (f != null && f.IsAlive) any = true;
-                if (!any) { e.Done = true; if (e.People.Count > 0 && e.People[0] != null) { e.People[0].SetCrouch(false); e.People[0].SetBlock(false); } if (near < 45f) Reward(e); }
+                if (!any) { e.Done = true; if (e.People.Count > 0 && e.People[0] != null) { e.People[0].SetCrouch(false); e.People[0].SetBlock(false); } if (near < 45f || e.Kind == "hunters") Reward(e); }
             }
             // the people look at whoever comes near
             if (!e.Done || Time.time - e.DoneAt < 40f)
@@ -510,9 +576,26 @@ namespace Gladiator.Arena
             int coins = 0, xp = 0; string line = null;
             switch (e.Kind)
             {
-                case "wolves": coins = 5; xp = 30; line = "¡LOS DIOSES TE BENDIGAN, ESPARTANO! NO TENGO MUCHO, PERO TOMA ESTAS DRACMAS... Y ESTE QUESO, QUE DA FUERZAS."; player.Health.Heal(player.Health.Max * 0.2f); break;
-                case "persians": coins = 5; xp = 35; line = "¡MALDITOS PERSAS! SIN TI ME HABRIAN DEJADO SIN NADA. ACEPTA ESTO, TE LO HAS GANADO."; break;
-                case "escort": coins = 15; xp = 40; Supplies.Bandages += 2; line = "¡LLEGAMOS ENTEROS! NUNCA HABIA VISTO PELEAR ASI. AQUI TIENES LO PROMETIDO, Y QUE HERMES TE GUARDE EN EL CAMINO."; SeatCarter(e, true); break;
+                case "wolves": coins = 3; xp = 30; line = "¡LOS DIOSES TE BENDIGAN, ESPARTANO! NO TENGO MUCHO, PERO TOMA ESTAS DRACMAS... Y ESTE QUESO, QUE DA FUERZAS."; player.Health.Heal(player.Health.Max * 0.2f); break;
+                case "persians": coins = 3; xp = 35; line = "¡MALDITOS PERSAS! SIN TI ME HABRIAN DEJADO SIN NADA. ACEPTA ESTO, TE LO HAS GANADO."; break;
+                case "escort": coins = 8; xp = 40; Supplies.Bandages += 2; line = "¡LLEGAMOS ENTEROS! NUNCA HABIA VISTO PELEAR ASI. AQUI TIENES LO PROMETIDO, Y QUE HERMES TE GUARDE EN EL CAMINO."; SeatCarter(e, true); break;
+                case "hunters":
+                {
+                    coins = 6 + 2 * Mathf.Min(e.Story, 4); xp = 90 + 20 * Mathf.Min(e.Story, 4);
+                    // the first leader to fall wears the King's scales (if he has neither room nor need, the next one)
+                    string scales = null;
+                    var Qh = Chapter1Quests.Instance;
+                    if (Qh != null && !Qh.Has("hunter_scales"))
+                    {
+                        scales = Chapter1Loot.Give(player, "escamas_cazador");
+                        if (scales != null) Qh.Set("hunter_scales", false);
+                    }
+                    Chapter1Loot.Drachmas += coins;
+                    hud?.ShowMessage("EN EL CINTO DEL CAZADOR: UNA ORDEN CON EL SELLO DEL REY Y " + coins + " DARICOS (TIENES " + Chapter1Loot.Drachmas + ")" + (scales != null ? "\nY SU CORAZA DE ESCAMAS: " + scales : ""), 5f);
+                    Debug.Log($"[ENC] hunters' leader: +{coins} darics, scales: {scales ?? "-"}");
+                    coins = 0; // (already paid and told)
+                    break;
+                }
                 case "cart": coins = 0; xp = 0; line = "¡DE UN SOLO EMPUJON! ERES FUERTE COMO UN BUEY, ESPARTANO. NO TENGO DRACMAS, PERO TOMA ESTA VENDA LIMPIA, POR SI ACASO."; Supplies.Bandages++; break;
             }
             if (coins > 0) Chapter1Loot.Drachmas += coins;
@@ -569,7 +652,7 @@ namespace Gladiator.Arena
         {
             hello = null;
             if (!Mine(man)) return false;
-            if (man == Pedlar) { hello = Random.value < 0.5f ? "¡SALUD, HOPLITA! FILON EL BUHONERO, PARA SERVIRTE. ¿UN CUCHILLO? ¿VENDAS? ¿UN ARCO? POCO, PERO BARATO." : "¡ESPARTANO! JUSTO A QUIEN BUSCABA. LLEVO COSAS QUE TE VAN A SERVIR EN EL CAMINO."; return true; }
+            if (man == Pedlar) { hello = Random.value < 0.5f ? "¡SALUD, HOPLITA! FILON EL BUHONERO, PARA SERVIRTE. ¿UNA CUCHILLA? ¿VENDAS? ¿UN ARCO? POCO, PERO BARATO." : "¡ESPARTANO! JUSTO A QUIEN BUSCABA. LLEVO COSAS QUE TE VAN A SERVIR EN EL CAMINO."; return true; }
             var e = Current;
             switch (e.Kind)
             {
@@ -592,7 +675,8 @@ namespace Gladiator.Arena
             if (man == Pedlar)
             {
                 System.Action home = () => T?.Converse(man, "¿ALGO MAS, HOPLITA?");
-                opts.Add(new ChoiceMenu.Option { Label = "¿QUE VENDES?", OnChoose = () => T?.WareList(man, "NO LLEVO MUCHO, PERO TODO SIRVE: UN CUCHILLO, VENDAS LIMPIAS Y UN ARCO DE CAZA.", PedlarWares, -1f, home) });
+                opts.Add(new ChoiceMenu.Option { Label = "¿QUE VENDES?", OnChoose = () => T?.WareList(man, "NO LLEVO MUCHO, PERO TODO SIRVE: UNA CUCHILLA, VENDAS LIMPIAS, ALGUN REMEDIO Y UN ARCO DE CAZA.", PedlarWares, -1f, home) });
+                opts.Add(new ChoiceMenu.Option { Label = "¿Y ESAS ARMAS PERSAS?", OnChoose = () => T?.WareList(man, "DE LOS MUERTOS DEL CAMINO, NO PREGUNTES. A LOS PERSAS NO LES VAN A HACER FALTA.", PedlarPersian, 1.15f, home) });
                 opts.Add(new ChoiceMenu.Option { Label = "QUIERO VENDERTE ALGO.", OnChoose = () => T?.Selling(man, "A VER... TE DOY POCO, QUE CARGAR PESA.", home) });
                 opts.Add(new ChoiceMenu.Option { Label = "¿QUE SE CUENTA POR LOS CAMINOS?", OnChoose = () => T?.Converse(man, PedlarNews[Random.Range(0, PedlarNews.Length)]) });
             }
@@ -665,7 +749,9 @@ namespace Gladiator.Arena
         GameObject donkey; AnimalLife donkeyLife;
         readonly List<Vector3> route = new List<Vector3>();
         float routeAt, routeLen; int routeDir = 1;
-        public static readonly string[] PedlarWares = { "w:cuchillo", "bandage", "w:arco" };
+        public static readonly string[] PedlarWares = { "w:cuchillo", "w:garrote", "bandage", "potion", "w:arco_caza" };
+        /// <summary>What he takes off the Persian dead (sold a bit above its worth: a pedlar's price).</summary>
+        public static readonly string[] PedlarPersian = { "w:akinakes", "w:daga_persa", "w:lanza_persa", "w:maza_persa", "w:sagaris", "w:arco_persa", "w:arco_escita", "s:taka", "s:spara" };
         static readonly string[] PedlarNews =
         {
             "DICEN QUE EL HERRERO DEL CAMINO DEL CENTRO COMPRA TODO EL HIERRO QUE LE LLEVES. YO NO LE VENDO: ES MI COMPETENCIA.",
@@ -687,6 +773,7 @@ namespace Gladiator.Arena
             routeAt = routeLen * 0.35f;
             Vector3 at = RouteAt(routeAt, out Vector3 dir);
             Pedlar = Person("Filon el buhonero", 8800, at, dir, false, new Color(0.3f, 0.42f, 0.35f), true, a => { a.Beard = 3; a.HairStyle = 0; a.HairColor = 2; a.Fat = 0.45f; a.Muscle = 0.55f; a.Outfit = 2; a.Shirt = 2; });
+            Portraits.Tag(Pedlar, "Buhonero");
             if (Pedlar == null) return;
             Pedlar.Spectator = true;
             Pedlar.MoveSpeed = 3.2f;

@@ -162,6 +162,7 @@ namespace Gladiator.Arena
             // the waters
             foreach (var r in ThebesGen.Rivers) Poly(r.Pts, r.Width * 0.5f + 1.5f, WaterC * 0.85f, 0.9f);
             // the roads, the streets
+            foreach (var r in ThebesGen.Tracks) Poly(r.Pts, 2f, new Color(0.58f, 0.44f, 0.28f), 0.7f);
             foreach (var r in ThebesGen.Roads) Poly(r.Pts, Mathf.Max(2.2f, r.Width * 0.45f), r.Paved ? new Color(0.62f, 0.52f, 0.38f) : new Color(0.58f, 0.44f, 0.28f), 0.85f);
             // the city: the quarters' houses as hatching, the great buildings as blocks
             for (float X = 350f; X < 1160f; X += Scale)

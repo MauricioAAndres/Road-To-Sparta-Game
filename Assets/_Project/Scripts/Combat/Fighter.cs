@@ -223,7 +223,7 @@ namespace Gladiator.Combat
         /// blows, 0, 1, 2, then back to 0. The third lands harder and steps in further. Other weapons: always 0.</summary>
         public int ComboStep { get; private set; }
         /// <summary>The weapon in hand has the three-blow combo (a sword or a spear, not two weapons, not the trident).</summary>
-        public bool ComboWeapon => !DualWielding && CurrentWeapon != null && (ActiveStats.Shape == WeaponShape.Sword || ActiveStats.Shape == WeaponShape.Spear);
+        public bool ComboWeapon => !DualWielding && CurrentWeapon != null && (ActiveStats.Shape == WeaponShape.Sword || ActiveStats.Shape == WeaponShape.Spear || ActiveStats.Shape == WeaponShape.Dagger);
         public const float ComboFinisherDamage = 1.4f, ComboSecondDamage = 1.1f;
         bool throwing, threwThisSwing;
         public static event Action<Fighter, Weapon> AnyWeaponThrown;
@@ -1071,6 +1071,7 @@ namespace Gladiator.Combat
             if (!IsAlive || !WeaponInHand || sheathT >= 0f || (state != FighterState.Idle && state != FighterState.Blocking)) return false;
             throwing = true;
             StartAttack(AttackType.Light);
+            ThrowSwing = true;
             return true;
         }
 
@@ -1086,19 +1087,21 @@ namespace Gladiator.Combat
             {
                 if (f == this || !f.IsAlive || !IsFoe(f)) continue;
                 Vector3 to = f.transform.position - transform.position;
-                if (to.magnitude > 18f) continue;
+                if (to.magnitude > (w.Stats.ThrowingSpear ? 28f : w.Stats.Javelin ? 22f : 18f)) continue;
                 float a = Vector3.Angle(dir, new Vector3(to.x, 0f, to.z));
                 if (a < bestA) { bestA = a; best = f; }
             }
             Vector3 from = transform.position + Vector3.up * (Controller != null ? Controller.height * 0.75f : 1.35f) + dir * 0.6f;
-            Vector3 v = dir * 17f + Vector3.up * 2.2f;
+            bool jav = w.Stats.Javelin;
+            float speed = w.Stats.ThrowingSpear ? 24f : jav ? 20f : 17f; // a javelin goes from the shoulder, fast and far; a war spear less so
+            Vector3 v = dir * speed + Vector3.up * (jav ? 3.2f : 2.2f);
             if (best != null)
             {
                 Vector3 to = best.transform.position + Vector3.up * 1.1f - from;
-                float t = new Vector3(to.x, 0f, to.z).magnitude / 17f;
-                v = new Vector3(to.x, 0f, to.z).normalized * 17f + Vector3.up * (to.y / Mathf.Max(0.05f, t) + 0.5f * 9.81f * t);
+                float t = new Vector3(to.x, 0f, to.z).magnitude / speed;
+                v = new Vector3(to.x, 0f, to.z).normalized * speed + Vector3.up * (to.y / Mathf.Max(0.05f, t) + 0.5f * 9.81f * t);
             }
-            float dmg = w.Stats.LightDamage * 1.3f * DamageMultiplier;
+            float dmg = (w.Stats.ThrowingSpear ? w.Stats.HeavyDamage * 1.6f : jav ? w.Stats.HeavyDamage * 0.8f : w.Stats.LightDamage * 1.3f) * DamageMultiplier;
             DropWeapon(Vector3.zero);
             w.transform.position = from;
             w.Throw(this, v, dmg);
@@ -1465,8 +1468,12 @@ namespace Gladiator.Combat
             AnyArrowFired?.Invoke(this, arrow);
         }
 
+        /// <summary>The swing under way is a throw (the body hurls from the shoulder).</summary>
+        public bool ThrowSwing { get; private set; }
+
         void StartAttack(AttackType type, AirAttackKind air = AirAttackKind.None, bool shieldThrust = false)
         {
+            ThrowSwing = false;
             attackType = type;
             AirAttack = air;
             ShieldThrust = shieldThrust && type == AttackType.Light && air == AirAttackKind.None;

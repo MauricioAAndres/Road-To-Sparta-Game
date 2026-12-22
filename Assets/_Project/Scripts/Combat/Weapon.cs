@@ -92,6 +92,13 @@ namespace Gladiator.Combat
             body.position = transform.position;
             body.linearVelocity = velocity;
             body.angularVelocity = by.transform.right * 18f;
+            if (Stats.Javelin)
+            {
+                // point first, no spin: it turns along its flight like an arrow (FixedUpdate) and sticks where it lands
+                body.angularVelocity = Vector3.zero;
+                body.rotation = transform.rotation = Quaternion.LookRotation(velocity);
+                dart = true;
+            }
             thrownBy = by;
             thrownDamage = damage;
             thrownUntil = Time.time + 1.6f;
@@ -134,10 +141,36 @@ namespace Gladiator.Combat
                 if (f == null || f == thrownBy || !f.IsAlive || !thrownBy.IsFoe(f)) continue;
                 Vector3 dir = body.linearVelocity; dir.y = 0f;
                 f.ReceiveHit(thrownBy, thrownDamage, AttackType.Light, dir.sqrMagnitude > 0.01f ? dir.normalized : thrownBy.transform.forward);
-                body.linearVelocity *= 0.25f;
+                if (!body.isKinematic) body.linearVelocity *= 0.25f;
+                if (dart) { dart = false; body.angularVelocity = Random.insideUnitSphere * 6f; } // (it falls off him)
                 thrownBy = null;
                 break;
             }
+        }
+
+        bool dart;
+
+        void FixedUpdate()
+        {
+            if (!dart) return;
+            if (Holder != null || body.isKinematic) { dart = false; return; }
+            Vector3 v = body.linearVelocity;
+            if (v.sqrMagnitude > 4f) body.MoveRotation(Quaternion.LookRotation(v));
+        }
+
+        void OnCollisionEnter(Collision c)
+        {
+            if (!dart) return;
+            dart = false;
+            if (c.collider.GetComponentInParent<Fighter>() != null) return;
+            // into the ground (or a wall) point first: it stays there, quivering, until someone pulls it out
+
+            // (a flat landing still digs its point in: at least 30 degrees down, the iron buried)
+            Vector3 f = transform.forward, flat = new Vector3(f.x, 0f, f.z);
+            if (flat.sqrMagnitude > 1e-4f && Vector3.Angle(f, flat) < 30f) transform.rotation = Quaternion.LookRotation(Quaternion.AngleAxis(30f, Vector3.Cross(Vector3.up, flat.normalized)) * flat.normalized);
+            transform.position += transform.forward * (Stats.Length * 0.12f);
+            body.linearVelocity = Vector3.zero; body.angularVelocity = Vector3.zero;
+            body.isKinematic = true;
         }
 
         void OnDisable() { ground.Remove(this); }

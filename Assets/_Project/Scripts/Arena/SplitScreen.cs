@@ -104,9 +104,9 @@ namespace Gladiator.Arena
                 var body = ArenaBootstrap.SpartanBody(look, tint);
                 body.ClothOverride = tint; // his tunic and cloak in his colour: the two are told apart at a glance
                 p2 = CharacterFactory.Create(P2Name, body, at, p1.transform.rotation, p1.TeamId, Prologue.SpartanArmor());
-                p2.Equip(WeaponFactory.Create(WeaponLibrary.Spear));
-                WeaponSwap.Give(p2, WeaponFactory.Create(WeaponLibrary.Gladius));
-                var aspis = ShieldLibrary.ById("clipeus");
+                p2.Equip(WeaponFactory.Create(WeaponLibrary.Dory));
+                WeaponSwap.Give(p2, WeaponFactory.Create(WeaponLibrary.XiphosSparta));
+                var aspis = ShieldLibrary.AspisSparta;
                 if (aspis != null) Shield.Attach(p2, aspis, tint, Prologue.AspisSize);
                 StatEffects.ApplyToPlayer(p2, profile);
             }
@@ -285,7 +285,7 @@ namespace Gladiator.Arena
             Check(kb && pad, "chapter I: one on keyboard+mouse, one on the gamepad");
             var p1 = SplitScreen.First; var p2 = SplitScreen.Second;
             Check(p1 != null && p2 != null && p1.TeamId == p2.TeamId, "chapter I: the two on the same side");
-            Check(p2 != null && p2.CurrentWeapon != null && p2.CurrentWeapon.Stats.Name == WeaponLibrary.Spear.Name, $"chapter I: player 2 a hoplite with the spear ({(p2 != null && p2.CurrentWeapon != null ? p2.CurrentWeapon.Stats.Name : "-")})");
+            Check(p2 != null && p2.CurrentWeapon != null && p2.CurrentWeapon.Stats.Name == WeaponLibrary.Dory.Name, $"chapter I: player 2 a hoplite with the spear ({(p2 != null && p2.CurrentWeapon != null ? p2.CurrentWeapon.Stats.Name : "-")})");
             Check(Experience.Earning, "chapter I: player 1 earns experience (the campaign)");
             var h1 = SplitScreen.FirstHud; var h2 = SplitScreen.SecondHud;
             for (float w = 0f; w < 3f && h1 != null && h1.Status.Length == 0; w += Time.unscaledDeltaTime) yield return null; // (written every 20 frames: slow while the land loads)

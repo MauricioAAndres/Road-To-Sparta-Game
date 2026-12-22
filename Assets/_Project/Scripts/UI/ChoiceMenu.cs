@@ -58,7 +58,7 @@ namespace Gladiator.UI
             descText = PS2UI.Text(panel, "", 15, TextAnchor.UpperCenter, new Vector2(0.5f, 0f), new Vector2(0, 70), new Vector2(560, 40), PS2UI.Parchment);
             descText.horizontalOverflow = HorizontalWrapMode.Wrap;
             // what the one spoken to answers (a conversation), under the title
-            saidText = PS2UI.Text(panel, "", 17, TextAnchor.UpperCenter, new Vector2(0.5f, 1f), new Vector2(0, -60), new Vector2(560, 40), new Color(1f, 0.93f, 0.78f));
+            saidText = PS2UI.Text(panel, "", 17, TextAnchor.UpperCenter, new Vector2(0.5f, 1f), new Vector2(0, -78), new Vector2(560, 40), new Color(1f, 0.93f, 0.78f)); // (its top under the title's box, -34..-70)
             saidText.horizontalOverflow = HorizontalWrapMode.Wrap; saidText.verticalOverflow = VerticalWrapMode.Overflow;
             saidText.rectTransform.pivot = new Vector2(0.5f, 1f);
             PS2UI.Text(panel, "W/S elegir   E / ENTER aceptar   ESC volver", 13, TextAnchor.MiddleCenter,
@@ -85,11 +85,12 @@ namespace Gladiator.UI
             for (int i = 0; i < options.Count; i++)
             {
                 var row = PS2UI.Anchored(PS2UI.Rect(panel, "Row" + i, new Color(0.16f, 0.11f, 0.07f, 0.85f)), new Vector2(0.5f, 1f),
-                    new Vector2(0, -70 - saidH - i * step), new Vector2(520, rowH));
+                    new Vector2(0, -70 - (saidH > 0f ? saidH + 16f : 0f) - i * step), new Vector2(520, rowH));
                 PS2UI.Text(row, Gladiator.Character.PlayerVoice.Adapt(options[i].Label), many ? 17 : 20, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(500, 28), PS2UI.Parchment);
                 rows.Add(row);
             }
-            panel.sizeDelta = new Vector2(600, (many ? 150f : 190f) + saidH + options.Count * step);
+            bool blurbs = options.Exists(o => !string.IsNullOrEmpty(o.Blurb)); // (room under the rows for the chosen one's description)
+            panel.sizeDelta = new Vector2(600, (many ? 150f : 190f) + (saidH > 0f ? saidH + 16f : 0f) + options.Count * step + (blurbs ? 34f : 0f));
             Selected = Mathf.Max(0, options.FindIndex(o => o.Enabled));
             openedFrame = Time.frameCount;
             root.SetActive(true);

@@ -21,7 +21,8 @@ namespace Gladiator.UI
         public const int CatWorn = 0, CatWeapons = 1, CatArmor = 2, CatClothes = 3, CatPack = 4, CatQuest = 5;
 
         static readonly string[] Keys = { "kb:upArrow", "kb:downArrow", "kb:leftArrow", "kb:rightArrow", "kb:e", "kb:g",
-            "pad:dpad/up", "pad:dpad/down", "pad:dpad/left", "pad:dpad/right", "pad:buttonSouth", "pad:select" };
+            "pad:dpad/up", "pad:dpad/down", "pad:dpad/left", "pad:dpad/right", "pad:buttonSouth", "pad:select",
+            "mouse:leftButton", "mouse:rightButton" }; // (the mouse works the panel: it does not strike while it is open)
         const int Rows = 13;
         const float RowH = 19f;
 
@@ -35,7 +36,8 @@ namespace Gladiator.UI
         readonly Text[] rowText = new Text[Rows];
         readonly Text[] rowKg = new Text[Rows];
         readonly RectTransform[] rowBar = new RectTransform[Rows];
-        RectTransform catBar;
+        RectTransform catBar, useBtn, dropBtn;
+        Text useTxt, dropTxt;
         readonly List<Row> rows = new List<Row>();
         public int Cat { get; private set; }
         int sel, top;
@@ -81,7 +83,12 @@ namespace Gladiator.UI
                 rowText[i].supportRichText = true;
                 rowKg[i] = Pivot(PS2UI.Text(r, "", 12, TextAnchor.MiddleRight, Vector2.zero, Vector2.zero, Vector2.zero, Dim), 0f, 1f, 430f, -42f - i * RowH, 58f, RowH);
             }
-            card = Pivot(PS2UI.Text(r, "", 12, TextAnchor.UpperLeft, Vector2.zero, Vector2.zero, Vector2.zero, Ink), 0f, 1f, 512f, -44f, 254f, 264f);
+            card = Pivot(PS2UI.Text(r, "", 12, TextAnchor.UpperLeft, Vector2.zero, Vector2.zero, Vector2.zero, Ink), 0f, 1f, 512f, -44f, 254f, 232f);
+            // two buttons under the card, for the mouse (the same as E and G)
+            useBtn = PS2UI.Rect(r, "UseBtn", new Color(0.24f, 0.18f, 0.1f, 0.95f)); Pivot(useBtn, 0f, 1f, 512f, -282f, 124f, 22f);
+            useTxt = Pivot(PS2UI.Text(useBtn, "", 12, TextAnchor.MiddleCenter, Vector2.zero, Vector2.zero, Vector2.zero, Ink), 0.5f, 0.5f, 0f, 0f, 124f, 22f);
+            dropBtn = PS2UI.Rect(r, "DropBtn", new Color(0.24f, 0.18f, 0.1f, 0.95f)); Pivot(dropBtn, 0f, 1f, 642f, -282f, 124f, 22f);
+            dropTxt = Pivot(PS2UI.Text(dropBtn, "SOLTAR", 12, TextAnchor.MiddleCenter, Vector2.zero, Vector2.zero, Vector2.zero, Ink), 0.5f, 0.5f, 0f, 0f, 124f, 22f);
             card.supportRichText = true; card.horizontalOverflow = HorizontalWrapMode.Wrap; card.verticalOverflow = VerticalWrapMode.Truncate;
             note = Pivot(PS2UI.Text(r, "", 12, TextAnchor.MiddleCenter, Vector2.zero, Vector2.zero, Vector2.zero, PS2UI.Gold), 0.5f, 0f, 0f, 30f, 760f, 18f);
             help = Pivot(PS2UI.Text(r, "", 11, TextAnchor.MiddleCenter, Vector2.zero, Vector2.zero, Vector2.zero, Dim), 0.5f, 0f, 0f, 8f, 760f, 18f);
@@ -127,9 +134,67 @@ namespace Gladiator.UI
             if (Key(UnityEngine.InputSystem.Key.RightArrow) || Pad(g => g.dpad.right.wasPressedThisFrame)) SetCat((Cat + 1) % Cats.Length);
             if (Key(UnityEngine.InputSystem.Key.E) || Pad(g => g.buttonSouth.wasPressedThisFrame)) Use();
             if (Key(UnityEngine.InputSystem.Key.G) || Pad(g => g.selectButton.wasPressedThisFrame)) Drop();
+            MouseInput();
             if (noteT > 0f && (noteT -= Time.unscaledDeltaTime) <= 0f) note.text = "";
             // the things change under him (a weapon dropped in a fight, a chest): the list follows
             if (Time.frameCount % 15 == 0) Refresh();
+        }
+
+        // ------------------------------------------------------------------ the mouse
+        /// <summary>Tests: where the mouse would click.</summary>
+        public RectTransform RowRect(int i) => rowBar[i];
+        public RectTransform CatRect(int i) => (RectTransform)catText[i].transform;
+        public RectTransform UseButton => useBtn;
+        public int Selected => sel - top;
+
+        Vector2 lastMouse = new Vector2(-1f, -1f);
+        float lastClickT; int lastClickRow = -1;
+
+        /// <summary>The mouse on the screen, in the pixels of the camera the HUD is drawn with (the PS2 picture is smaller
+        /// than the window, and in split screen it is one half of it).</summary>
+        Vector2 MouseOnCanvas(out Camera cam)
+        {
+            var cv = GetComponentInParent<Canvas>();
+            cam = cv != null && cv.renderMode != RenderMode.ScreenSpaceOverlay ? cv.worldCamera : null;
+            Vector2 p = Mouse.current.position.ReadValue();
+            var rt = cam != null ? cam.targetTexture : null;
+            if (rt == null) return p;
+            var ps2 = cam.GetComponent<Gladiator.PS2Style.PS2RenderSetup>();
+            Rect sr = ps2 != null ? ps2.ScreenRect : new Rect(0f, 0f, 1f, 1f);
+            return new Vector2((p.x / Screen.width - sr.x) / sr.width * rt.width, (p.y / Screen.height - sr.y) / sr.height * rt.height);
+        }
+
+        static bool Over(RectTransform r, Vector2 p, Camera cam) => r != null && RectTransformUtility.RectangleContainsScreenPoint(r, p, cam);
+
+        /// <summary>Hover picks a row, a click on a category opens it, a double click (or the right button) on a row
+        /// is E, the buttons under the card are E and G, the wheel moves through the list.</summary>
+        void MouseInput()
+        {
+            var m = Mouse.current;
+            if (m == null || GameInput.SeatMouse == null) return;
+            Vector2 p = MouseOnCanvas(out Camera cam);
+            bool moved = (p - lastMouse).sqrMagnitude > 0.5f;
+            lastMouse = p;
+            bool click = m.leftButton.wasPressedThisFrame, right = m.rightButton.wasPressedThisFrame;
+            float wheel = m.scroll.ReadValue().y;
+            if (Mathf.Abs(wheel) > 0.01f) Move(wheel > 0f ? -1 : 1);
+            for (int i = 0; i < Cats.Length; i++)
+                if (click && Over((RectTransform)catText[i].transform, p, cam)) { SetCat(i); return; }
+            if (click && Over(useBtn, p, cam) && useBtn.gameObject.activeSelf) { Use(); return; }
+            if (click && Over(dropBtn, p, cam) && dropBtn.gameObject.activeSelf) { Drop(); return; }
+            for (int i = 0; i < Rows; i++)
+            {
+                int ri = top + i;
+                if (ri >= rows.Count || rows[ri].Header || !Over(rowBar[i], p, cam)) continue;
+                if ((moved || click || right) && sel != ri) { sel = ri; Refresh(); Gladiator.Audio.AudioManager.UI("ui_move"); }
+                if (right) Use();
+                else if (click)
+                {
+                    if (lastClickRow == ri && Time.unscaledTime - lastClickT < 0.35f) { Use(); lastClickRow = -1; }
+                    else { lastClickRow = ri; lastClickT = Time.unscaledTime; }
+                }
+                return;
+            }
         }
 
         public void SetCat(int c)
@@ -247,7 +312,7 @@ namespace Gladiator.UI
                 case CatPack:
                     AddPacked(k => true);
                     if (Pack.Items.Count == 0) rows.Add(new Row { Header = true, Text = "LA MOCHILA ESTA VACIA" });
-                    if (WeaponWear.Here) rows.Add(new Row { Header = true, Text = "PIEDRAS DE AFILAR: " + Supplies.Whetstones + "   ·   POCIONES: " + Supplies.Potions + "   ·   VENDAJES: " + Supplies.Bandages + "   (SE USAN CON V)" });
+                    if (WeaponWear.Here) rows.Add(new Row { Header = true, Text = "PIEDRAS " + Supplies.Whetstones + "  ·  POCIONES " + Supplies.Potions + "  ·  VENDAS " + Supplies.Bandages });
                     break;
                 case CatQuest:
                     var q = Pack.QuestSource != null ? Pack.QuestSource() : null;
@@ -305,7 +370,12 @@ namespace Gladiator.UI
             string e = GameInput.UsingGamepad ? "(A)" : "[E]", g = GameInput.UsingGamepad ? "(SELECT)" : "[G]", lr = GameInput.UsingGamepad ? "(CRUCETA)" : "[← →]";
             var c = Current;
             string use = Cat == CatQuest ? "SIGUIENTE MISION" : c == null ? "" : c.Slot != null ? (c.Slot.Index == Pack.SlotClothes ? "" : "QUITAR") : "EQUIPAR";
-            help.text = (use != "" ? e + " " + use + "    " : "") + (Cat != CatQuest && c != null && !(c.Slot != null && c.Slot.Index == Pack.SlotClothes) ? g + " SOLTAR    " : "") + lr + " CATEGORIA    " + (GameInput.UsingGamepad ? "" : "[↑ ↓] ELEGIR    ") + "[" + InputBindings.Short(GameAction.Info) + "] CERRAR";
+            bool empty = c != null && c.Slot != null && c.Slot.Key == null; // (an empty place: nothing to take off or drop)
+            if (empty) use = "";
+            bool canDrop = Cat != CatQuest && c != null && !(c.Slot != null && c.Slot.Index == Pack.SlotClothes) && !c.Quest && !empty;
+            useBtn.gameObject.SetActive(use != "" && !empty && !GameInput.UsingGamepad); useTxt.text = use;
+            dropBtn.gameObject.SetActive(canDrop && !GameInput.UsingGamepad);
+            help.text = (GameInput.UsingGamepad ? "" : "[CLIC] ELEGIR    [DOBLE CLIC / CLIC DER.] " + (use != "" ? use : "USAR") + "    ").Replace("[DOBLE CLIC / CLIC DER.] USAR    ", "") + (use != "" ? e + " " + use + "    " : "") + (canDrop ? g + " SOLTAR    " : "") + lr + " CATEGORIA    " + (GameInput.UsingGamepad ? "" : "[↑ ↓] ELEGIR    ") + "[" + InputBindings.Short(GameAction.Info) + "] CERRAR";
         }
 
         string Head()
@@ -349,7 +419,7 @@ namespace Gladiator.UI
             bool on = r.Slot != null;
             string other = on ? null : Pack.WornFor(player, key);
             if (other == key) other = null;
-            sb.Append("<color=#f2c14e><size=15>").Append(Pack.NameOf(key).ToUpperInvariant()).Append("</size></color>\n");
+            sb.Append("<color=#f2c14e><size=15>").Append(Pack.NameOf(key).ToUpperInvariant()).Append("</size></color>\n<size=5> </size>\n"); // (a little room: the big name is taller than a line)
             sb.Append("<color=#a8977a>").Append(on ? "LO LLEVAS PUESTO" : "EN LA MOCHILA").Append("</color>\n\n");
             switch (Pack.KindOf(key))
             {
@@ -361,6 +431,7 @@ namespace Gladiator.UI
                     sb.Append(Line2("ALCANCE", w.Reach.ToString("0.0") + " m" + (o != null ? Up(w.Reach - o.Reach, "0.0") : "")));
                     sb.Append(Line2("RAPIDEZ", w.Speed.ToString("0.00") + (o != null ? Up(w.Speed - o.Speed, "0.00") : "")));
                     sb.Append(Line2("EMPUÑADURA", w.GripLabel.ToUpperInvariant()));
+                    if (w.Unique) sb.Append("<color=#f2c14e>ARMA UNICA</color>  <color=#a8977a>no hay otra; no se vende</color>\n");
                     break;
                 }
                 case Pack.Kind.Shield:

@@ -14,6 +14,7 @@ namespace Gladiator.Combat
         {
             var root = new GameObject("Weapon_" + stats.Name);
             var metal = PS2Materials.Get("metal_" + ColorUtility.ToHtmlStringRGB(stats.Tint), PS2Textures.Metal, stats.Tint);
+            var edgeM = PS2Materials.Get("metal_edge_" + ColorUtility.ToHtmlStringRGB(stats.Tint), PS2Textures.Metal, Color.Lerp(stats.Tint, Color.white, 0.45f)); // (a honed edge, brighter)
             var dark = PS2Materials.Get("metal_dark", PS2Textures.Metal, new Color(0.45f, 0.45f, 0.5f));
             var wood = PS2Materials.Get("wood", PS2Textures.Wood, Color.white);
             var leather = PS2Materials.Get("leather", PS2Textures.Leather, Color.white);
@@ -56,19 +57,30 @@ namespace Gladiator.Combat
                     zMin = -0.1f; zMax = L + 0.12f;
                     break;
                 case WeaponShape.Axe:
+                {
                     Part(root, "Haft", new Vector3(0.05f, 0.05f, L + 0.25f), new Vector3(0, 0, (L + 0.25f) * 0.5f - 0.15f), wood);
-                    Part(root, "Head", new Vector3(0.04f, 0.3f, 0.2f), new Vector3(0, 0.1f, L - 0.08f), metal);
-                    Part(root, "Edge", new Vector3(0.03f, 0.36f, 0.05f), new Vector3(0, 0.12f, L + 0.04f), metal);
+                    // a real axe head: the eye round the haft, a narrow neck, the blade flaring to a wide curved edge that
+                    // hangs down towards the hand (bearded); the woodcutter's a thick wedge, the bandit's small and crude
+                    bool wood2 = stats.Id == "hacha_lena", crude = stats.Id == "hacha_bandido";
+                    var head = Group(root, "Head");
+                    AxeBlade(head, 1f, L - 0.06f, crude ? 0.15f : 0.21f, 0.06f, wood2 ? 0.15f : crude ? 0.14f : 0.22f, wood2 ? 0.02f : 0.06f, wood2 ? 0.05f : 0.032f, metal, edgeM, dark);
+                    Part(head, "Poll", new Vector3(wood2 ? 0.07f : 0.055f, wood2 ? 0.07f : 0.05f, 0.07f), new Vector3(0, -0.05f, L - 0.06f), dark); // the back of the eye
                     break;
+                }
                 case WeaponShape.GreatAxe:
+                {
                     Part(root, "Haft", new Vector3(0.06f, 0.06f, L + 0.5f), new Vector3(0, 0, (L + 0.5f) * 0.5f - 0.45f), wood);
                     Part(root, "Wrap", new Vector3(0.07f, 0.07f, 0.3f), new Vector3(0, 0, -0.2f), leather);
-                    Part(root, "HeadA", new Vector3(0.05f, 0.42f, 0.26f), new Vector3(0, 0.16f, L - 0.1f), metal);
-                    Part(root, "EdgeA", new Vector3(0.035f, 0.5f, 0.06f), new Vector3(0, 0.18f, L + 0.05f), metal);
-                    Part(root, "HeadB", new Vector3(0.05f, 0.3f, 0.2f), new Vector3(0, -0.12f, L - 0.1f), metal);
+                    Part(root, "Ring", new Vector3(0.075f, 0.075f, 0.04f), new Vector3(0, 0, L - 0.28f), dark);
+                    // a great crescent: the edge as long as a forearm, both horns swept up and down; a hammer behind
+                    var headA = Group(root, "HeadA");
+                    AxeBlade(headA, 1f, L - 0.08f, 0.3f, 0.08f, 0.46f, 0f, 0.04f, metal, edgeM, dark);
+                    var headB = Group(root, "HeadB");
+                    Part(headB, "Poll", new Vector3(0.07f, 0.11f, 0.09f), new Vector3(0, -0.08f, L - 0.08f), dark);
                     Part(root, "Spike", new Vector3(0.04f, 0.04f, 0.18f), new Vector3(0, 0, L + 0.12f), dark);
                     zMin = -0.45f; zMax = L + 0.22f;
                     break;
+                }
                 case WeaponShape.Club: // rudis / old club
                     Part(root, "Haft", new Vector3(0.06f, 0.06f, L), new Vector3(0, 0, L * 0.5f - 0.15f), wood);
                     Part(root, "Head", new Vector3(0.17f, 0.17f, 0.26f), new Vector3(0, 0, L - 0.12f), wood);
@@ -147,7 +159,7 @@ namespace Gladiator.Combat
             var gold = PS2Materials.Get("brass", PS2Textures.Metal, new Color(1f, 0.78f, 0.35f));
             switch (stats.Id)
             {
-                case "akinakes": // the heart-shaped golden guard and a flat pommel bar
+                case "akinakes": case "akinakes_arsames": // the heart-shaped golden guard and a flat pommel bar
                     Part(root, "Heart", new Vector3(0.16f, 0.06f, 0.1f), new Vector3(0, 0, 0.1f), gold);
                     Part(root, "Bar", new Vector3(0.16f, 0.05f, 0.04f), new Vector3(0, 0, -0.13f), gold);
                     break;
@@ -160,8 +172,106 @@ namespace Gladiator.Combat
                 case "garrote": // nails driven through the head
                     for (int k = 0; k < 4; k++) Part(root, "Nail" + k, new Vector3(k % 2 == 0 ? 0.26f : 0.03f, k % 2 == 0 ? 0.03f : 0.26f, 0.03f), new Vector3(0, 0, L - 0.2f + k * 0.05f), dark);
                     break;
-                case "venablo": // a crosspiece under the head, as on boar spears
+                case "venablo": case "venablo_lisias": // a crosspiece under the head, as on boar spears
                     Part(root, "Lug", new Vector3(0.22f, 0.03f, 0.03f), new Vector3(0, 0, L - L * 0.32f - 0.03f), dark);
+                    break;
+                // ---- the campaign's Greek arsenal
+                case "xiphos_esparta": case "xiphos": case "xiphos_tebano": // the leaf-shaped blade, widest near the point
+                    Part(root, "Leaf", new Vector3(0.115f, 0.021f, L * 0.36f), new Vector3(0, 0, 0.145f + L * 0.62f), metal);
+                    if (stats.Id == "xiphos_tebano") Part(root, "Guard2", new Vector3(0.28f, 0.06f, 0.06f), new Vector3(0, 0, 0.12f), gold);
+                    if (stats.Id == "xiphos_esparta") Part(root, "Bar", new Vector3(0.18f, 0.05f, 0.05f), new Vector3(0, 0, 0.12f), gold);
+                    break;
+                case "majaira": case "kopis":
+                {
+                    // one edge: the blade bends forward and swells toward the point (the kopis more, cleaver-like), the grip
+                    // ends in a hook round the little finger
+                    foreach (var n in new[] { "Blade", "Tip" }) { var c = root.transform.Find(n); if (c != null) Object.DestroyImmediate(c.gameObject); }
+                    bool k = stats.Id == "kopis";
+                    float z0 = 0.145f;
+                    float[] lenF = { 0.36f, 0.34f, 0.3f }, wid = { 0.055f, k ? 0.095f : 0.075f, k ? 0.12f : 0.085f }, yaw = { 4f, k ? -6f : -3f, k ? -16f : -8f };
+                    float x = 0f, z = z0;
+                    for (int i = 0; i < 3; i++)
+                    {
+                        float l = L * lenF[i], a = yaw[i] * Mathf.Deg2Rad;
+                        Vector3 dir = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a));
+                        Vector3 mid = new Vector3(x, 0f, z) + dir * (l * 0.5f);
+                        Turned(root, "Blade" + i, new Vector3(wid[i], 0.02f, l + 0.012f), mid + new Vector3(wid[i] * 0.3f, 0f, 0f), metal, Quaternion.Euler(0f, yaw[i], 0f));
+                        x += dir.x * l; z += dir.z * l;
+                    }
+                    Turned(root, "Tip", new Vector3(0.07f, 0.02f, 0.1f), new Vector3(x + 0.01f, 0f, z + 0.02f), metal, Quaternion.Euler(0f, yaw[2] - 25f, 0f));
+                    Turned(root, "Hook", new Vector3(0.04f, 0.035f, 0.11f), new Vector3(-0.035f, 0, -0.14f), brass, Quaternion.Euler(0f, -35f, 0f));
+                    break;
+                }
+                case "rhomfaia": // the long blade bent at the end
+                    Turned(root, "Bend", new Vector3(0.1f, 0.025f, 0.3f), new Vector3(0.05f, 0, 0.17f + L + 0.1f), metal, Quaternion.Euler(0, 22f, 0));
+                    break;
+                case "dory": // the sauroter, the bronze butt-spike
+                    Part(root, "Sauroter", new Vector3(0.05f, 0.05f, 0.24f), new Vector3(0, 0, -L * 0.32f - 0.14f), gold);
+                    Part(root, "Leaf", new Vector3(0.11f, 0.022f, 0.16f), new Vector3(0, 0, L - L * 0.32f + 0.17f), metal);
+                    break;
+                case "xyston": // a head at each end
+                    Part(root, "Head2", new Vector3(0.07f, 0.02f, 0.22f), new Vector3(0, 0, -L * 0.32f - 0.14f), metal);
+                    break;
+                case "jabalina": // a thin long iron point and a leather throwing loop at the balance
+                    Part(root, "Point", new Vector3(0.03f, 0.03f, 0.28f), new Vector3(0, 0, L - L * 0.32f + 0.08f), metal);
+                    Part(root, "Loop", new Vector3(0.05f, 0.05f, 0.09f), new Vector3(0, 0, 0.06f), leather);
+                    break;
+                case "lanza_mercenario":
+                    Part(root, "Wide", new Vector3(0.13f, 0.022f, 0.2f), new Vector3(0, 0, L - L * 0.32f + 0.2f), metal);
+                    break;
+                case "maza_pinchos": // spikes all round the head
+                    for (int k = 0; k < 3; k++)
+                    {
+                        float z = L - 0.16f + k * 0.08f;
+                        Part(root, "SpX" + k, new Vector3(0.32f, 0.03f, 0.03f), new Vector3(0, 0, z), dark);
+                        Part(root, "SpY" + k, new Vector3(0.03f, 0.32f, 0.03f), new Vector3(0, 0, z), dark);
+                    }
+                    break;
+                case "martillo": case "martillo_guerra": // a square hammer-head across the haft
+                    {
+                        float hw = stats.Id == "martillo" ? 0.26f : 0.4f, ht = stats.Id == "martillo" ? 0.1f : 0.17f;
+                        Part(root, "Face", new Vector3(hw, ht, ht), new Vector3(0, 0, L - 0.06f), metal);
+                    }
+                    break;
+                case "pico": // no blade: a long point, and a short one behind
+                    foreach (var n in new[] { "Head", "Edge" }) { var c = root.transform.Find(n); if (c != null) Object.DestroyImmediate(c.gameObject); }
+                    Part(root, "Pick", new Vector3(0.035f, 0.36f, 0.045f), new Vector3(0, 0.16f, L - 0.06f), metal);
+                    Part(root, "Back", new Vector3(0.05f, 0.1f, 0.06f), new Vector3(0, -0.07f, L - 0.06f), dark);
+                    break;
+                case "sagaris":
+                {
+                    // the Scythians' and Persians' axe: a long slim haft, a small narrow blade one side, a pick the other
+                    foreach (var n in new[] { "Head", "Edge" }) { var c = root.transform.Find(n); if (c != null) Object.DestroyImmediate(c.gameObject); }
+                    Part(root, "Socket", new Vector3(0.065f, 0.08f, 0.1f), new Vector3(0, 0, L - 0.07f), gold);
+                    Part(root, "Blade", new Vector3(0.03f, 0.15f, 0.1f), new Vector3(0, 0.11f, L - 0.07f), metal);
+                    Part(root, "BladeEdge", new Vector3(0.025f, 0.03f, 0.15f), new Vector3(0, 0.19f, L - 0.07f), metal);
+                    Turned(root, "Pick", new Vector3(0.03f, 0.22f, 0.035f), new Vector3(0, -0.13f, L - 0.1f), metal, Quaternion.Euler(-14f, 0f, 0f));
+                    Part(root, "Cap", new Vector3(0.04f, 0.04f, 0.06f), new Vector3(0, 0, L + 0.01f), gold);
+                    break;
+                }
+                case "labrys": case "labrys_cnosos": // the double axe: the second blade as big as the first, butterfly-wise
+                {
+                    var hb = root.transform.Find("HeadB"); if (hb != null) Object.DestroyImmediate(hb.gameObject);
+                    var hc = Group(root, "HeadC");
+                    AxeBlade(hc, -1f, L - 0.08f, 0.3f, 0.08f, 0.46f, 0f, 0.04f, metal, edgeM, dark);
+                    if (stats.Id == "labrys_cnosos") Part(root, "Boss", new Vector3(0.1f, 0.1f, 0.12f), new Vector3(0, 0, L - 0.08f), gold);
+                    break;
+                }
+                case "maza_persa": // a gilded bull's head on the mace
+                    Part(root, "Bull", new Vector3(0.16f, 0.12f, 0.14f), new Vector3(0, 0.03f, L + 0.04f), gold);
+                    Part(root, "Horns", new Vector3(0.28f, 0.03f, 0.03f), new Vector3(0, 0.1f, L + 0.07f), gold);
+                    break;
+                case "maza_dos_manos": // a flanged iron head
+                    Part(root, "FlX", new Vector3(0.36f, 0.05f, 0.3f), new Vector3(0, 0, L - 0.05f), dark);
+                    Part(root, "FlY", new Vector3(0.05f, 0.36f, 0.3f), new Vector3(0, 0, L - 0.05f), dark);
+                    break;
+                case "hacha_lykos": // a spike behind the blade, a wolf's tail tied under the head
+                    { var hb = root.transform.Find("HeadB"); if (hb != null) Object.DestroyImmediate(hb.gameObject); }
+                    Turned(root, "Hook", new Vector3(0.035f, 0.22f, 0.04f), new Vector3(0, -0.13f, L - 0.12f), dark, Quaternion.Euler(18f, 0f, 0f));
+                    Part(root, "Tail", new Vector3(0.06f, 0.06f, 0.22f), new Vector3(0, 0.03f, L - 0.38f), leather);
+                    break;
+                case "hacha_bandido": case "daga_bandido": case "arco_bandido": case "espada_corta": // rags round the grip
+                    Part(root, "Rag", new Vector3(0.07f, 0.07f, 0.1f), new Vector3(0, 0, stats.Shape == WeaponShape.Bow ? 0f : -0.02f), leather);
                     break;
             }
 
@@ -184,6 +294,7 @@ namespace Gladiator.Combat
 
             var w = root.AddComponent<Weapon>();
             w.Init(stats, rb, box);
+            if (stats.Unique) w.Relic = true; // (one in the world: it never sinks away)
             LowPolyMesh.BakeAmbient(root, new Color(0.62f, 0.6f, 0.64f), new Color(0.32f, 0.26f, 0.2f));
             return w;
         }
@@ -255,6 +366,45 @@ namespace Gladiator.Combat
             Part(root, "FletchB", new Vector3(0.005f, 0.07f, 0.12f), new Vector3(0, 0, -0.68f), feather);
             LowPolyMesh.BakeAmbient(root, new Color(0.62f, 0.6f, 0.64f), new Color(0.32f, 0.26f, 0.2f));
             return root;
+        }
+
+        static GameObject Group(GameObject root, string name)
+        {
+            var g = new GameObject(name);
+            g.transform.SetParent(root.transform, false);
+            return g;
+        }
+
+        /// <summary>An axe blade on one side (<paramref name="side"/> +1: +Y) of the haft, its eye at <paramref name="z"/>:
+        /// slices from the neck out to the edge, each longer along the haft than the last (the flare), their middles
+        /// sinking towards the hand by <paramref name="beard"/> at the edge, thinner towards it; a bright honed edge.</summary>
+        static void AxeBlade(GameObject head, float side, float z, float reach, float neck, float flare, float beard, float thick, Material body, Material edge, Material eye)
+        {
+            Part(head, "Eye", new Vector3(0.075f, 0.075f, Mathf.Max(0.1f, neck + 0.04f)), new Vector3(0, 0, z), eye);
+            const int N = 10;
+            float y0 = 0.035f, step = (reach - y0) / N;
+            for (int i = 0; i < N; i++)
+            {
+                float u = (i + 0.5f) / N;
+                float w = neck + (flare - neck) * Mathf.Pow(u, 1.7f);
+                float zc = z - beard * u * u;
+                float t = thick * (1f - 0.55f * u);
+                Part(head, "Blade" + i, new Vector3(t, step + 0.004f, w), new Vector3(0, side * (y0 + step * (i + 0.5f)), zc), body);
+            }
+            // the edge: a thin bright strip a touch longer than the last slice, its two horns curling in
+            float we = flare * 1.04f, ze = z - beard;
+            Part(head, "Honed", new Vector3(thick * 0.35f, 0.022f, we), new Vector3(0, side * (reach + 0.006f), ze), edge);
+            Part(head, "HornUp", new Vector3(thick * 0.4f, 0.05f, 0.03f), new Vector3(0, side * (reach - 0.02f), ze + we * 0.5f - 0.005f), edge);
+            Part(head, "HornDn", new Vector3(thick * 0.4f, 0.05f, 0.03f), new Vector3(0, side * (reach - 0.02f), ze - we * 0.5f + 0.005f), edge);
+        }
+
+        /// <summary>A part turned about its own centre.</summary>
+        static GameObject Turned(GameObject root, string name, Vector3 size, Vector3 center, Material mat, Quaternion rot)
+        {
+            var go = Part(root, name, size, Vector3.zero, mat);
+            go.transform.localPosition = center;
+            go.transform.localRotation = rot;
+            return go;
         }
 
         static GameObject Part(GameObject root, string name, Vector3 size, Vector3 center, Material mat)

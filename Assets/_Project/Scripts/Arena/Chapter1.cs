@@ -97,7 +97,9 @@ namespace Gladiator.Arena
             Chapter1Critters.Attach(gameObject, p);
             Chapter1Main.Attach(gameObject, p, h);
             Chapter1Quests.Attach(gameObject, p, h);
-            Chapter1Encounters.Attach(gameObject, p, h, GetComponent<ArenaBootstrap>()); // what one comes upon on the roads; Filon the pedlar
+            Chapter1Encounters.Attach(gameObject, p, h, GetComponent<ArenaBootstrap>());
+            Chapter1LastNight.Attach(gameObject, p, h, GetComponent<ArenaBootstrap>()); // the fight before the crossing
+            Chapter1Crossings.Attach(gameObject, p, h); // the crossing itself, seen // what one comes upon on the roads; Filon the pedlar
             Chapter1Allies.Attach(gameObject, p, h, GetComponent<ArenaBootstrap>()); // the allied Greeks' camps: their jobs, their strong men
             Chapter1Map.Attach(gameObject, h);
             // a fallen hoplite lies there: E to come back at his last resting place (together: a companion can raise him)
@@ -141,8 +143,9 @@ namespace Gladiator.Arena
             bool under = Chapter1Foes.Inside != null;
             if (!under) Mist(p, dt);
             if (bannerOff > 0f && Time.time > bannerOff) { bannerOff = 0f; hud?.HideBanner(); }
-            if (!under && !Down) Bounds(p, dt);
-            if ((placeT -= dt) <= 0f) { placeT = 0.4f; Places(p); }
+            bool seen = Chapter1Crossings.Busy; // (the crossing seen: no borders, no places found on the way)
+            if (!under && !Down && !seen) Bounds(p, dt);
+            if (!seen && (placeT -= dt) <= 0f) { placeT = 0.4f; Places(p); }
             // (the chapter ends over the wall of Thebes: Chapter1Main)
             if (hud != null && Time.frameCount % 20 == 0)
                 hud.SetStatus(Journey.Clock(Chapter1.Hour) + "   " + (Chapter1Foes.InsideName ?? Region(p)));
@@ -385,8 +388,10 @@ namespace Gladiator.Arena
         IEnumerator End()
         {
             Chapter1Saver.Instance?.Finish();
+            // how he goes over, seen (everybody, each in his own game)
+            if (Chapter1Crossings.Instance != null) { hud?.HideBanner(); yield return Chapter1Crossings.Instance.Play(Thebes.Way); }
             // the clothes the five wear over the wall: the villagers' only when they had no mercenary's
-            { var Qe = Chapter1Quests.Instance; Thebes.Villager = Qe != null && !Qe.Has("disguise") && Qe.Has("disguise_v"); }
+            { var Qe = Chapter1Quests.Instance; Thebes.Villager = Qe != null && !Qe.Has("disguise") && Qe.Has("disguise_v"); Thebes.TakePast(Qe); }
             ScreenCard.Still("ch_end", "FIN DEL CAPITULO I", "DE NOCHE, AL OTRO LADO DE LA MURALLA DE BEOCIA. PANTITES Y SUS HOPLITAS ESPERAN TU SOGA FUERA: TEBAS ESTA CERCA", "");
             Debug.Log("[CH1] over the wall of Boeotia: end of the chapter, on to Thebes");
             yield return new WaitForSecondsRealtime(4f);
@@ -676,7 +681,7 @@ namespace Gladiator.Arena
                     yield return Wait(1.5f);
                     Log($"ruins: out of the ruins the ghost's weapon is gone={w == null} (expected True), in hand now {pl.CurrentWeapon?.Stats.Name}");
                     var mine = pl.CurrentWeapon;
-                    if (mine == null) { pl.Equip(WeaponFactory.Create(WeaponLibrary.Spear)); }
+                    if (mine == null) { pl.Equip(WeaponFactory.Create(WeaponLibrary.Dory)); }
                 }
             }
             // the crypt
@@ -1288,7 +1293,7 @@ namespace Gladiator.Arena
             Fighter gh = h2 != null && h2.Foes.Count > 0 ? h2.Foes[0] : null;
             if (gh != null)
             {
-                var keep = pl.CurrentWeapon != null ? pl.CurrentWeapon.Stats : WeaponLibrary.Spear;
+                var keep = pl.CurrentWeapon != null ? pl.CurrentWeapon.Stats : WeaponLibrary.Dory;
                 var tw = WeaponFactory.Create(WeaponLibrary.PoseidonTrident); pl.Equip(tw);
                 yield return Wait(0.3f);
                 yield return View("108_tridente_nuevo", tw.transform.position + pl.transform.right * 0.9f + Vector3.up * 0.35f, tw.transform.position + tw.transform.forward * 0.9f);
@@ -2032,9 +2037,429 @@ namespace Gladiator.Arena
             Log("prices: " + sb);
         }
 
+        /// <summary>"-ch1arms": the campaign's own arsenal laid out on the ground by family (pictures), the Spartan with several
+        /// of them in hand and each new shield on his arm, and the smith's lists.</summary>
+        IEnumerator ArmsRun()
+        {
+            var T = Chapter1Things.Instance;
+            Chapter1.Hour = 11f;
+            Vector3 c = Chapter1Places.Marks.TryGetValue("forge", out var fm) ? fm + new Vector3(0f, 0f, 22f) : pl.transform.position;
+            c.y = Chapter1Land.HeightAt(c.x, c.z);
+            Chapter1Director.Put(pl, c + new Vector3(0f, 0.4f, -6f));
+            yield return Wait(2f);
+            var made = new List<GameObject>();
+            var fams = new[] { WeaponShape.Sword, WeaponShape.Spear, WeaponShape.Mace, WeaponShape.Axe, WeaponShape.Bow, WeaponShape.Dagger };
+            int row = 0; var rowLen = new List<int>();
+            foreach (var fam in fams)
+            {
+                int col = 0;
+                foreach (var ws in WeaponLibrary.Greek)
+                {
+                    bool mine = fam == WeaponShape.Sword ? (ws.Shape == WeaponShape.Sword || ws.Shape == WeaponShape.Greatsword)
+                              : fam == WeaponShape.Spear ? (ws.Shape == WeaponShape.Spear || ws.Shape == WeaponShape.Trident)
+                              : fam == WeaponShape.Mace ? (ws.Shape == WeaponShape.Mace || ws.Shape == WeaponShape.Maul)
+                              : fam == WeaponShape.Axe ? (ws.Shape == WeaponShape.Axe || ws.Shape == WeaponShape.GreatAxe)
+                              : ws.Shape == fam;
+                    if (!mine) continue;
+                    var w = WeaponFactory.Create(ws);
+                    Vector3 p = c + new Vector3(col * 0.62f, 0f, row * 6f);
+                    p.y = Chapter1Land.HeightAt(p.x, p.z) + 0.6f;
+                    w.transform.position = p;
+                    w.transform.rotation = ws.IsBow ? Quaternion.Euler(0f, 90f, 0f) : Quaternion.Euler(-90f, 0f, 0f); // (standing, point up)
+                    foreach (var rb in w.GetComponentsInChildren<Rigidbody>()) rb.isKinematic = true;
+                    w.gameObject.SetActive(true);
+                    made.Add(w.gameObject);
+                    col++;
+                }
+                Log($"arms {fam}: {col} laid out");
+                rowLen.Add(col);
+                row++;
+            }
+            yield return Wait(0.5f);
+            string[] shots = { "arms_swords", "arms_spears", "arms_maces", "arms_axes", "arms_bows", "arms_daggers" };
+            for (int r = 0; r < shots.Length; r++)
+            {
+                float mid = (rowLen[r] - 1) * 0.31f, far = Mathf.Max(2.2f, rowLen[r] * 0.5f), up = r == 1 ? 1.2f : r == 5 ? 0.6f : 0.85f;
+                Vector3 m = c + new Vector3(mid, 0f, r * 6f); m.y = Chapter1Land.HeightAt(m.x, m.z) + up;
+                yield return View(shots[r], m + new Vector3(0f, 0.25f, -far), m);
+            }
+            foreach (var g in made) Destroy(g);
+            // the blades up close, lying flat
+            {
+                var flat = new List<GameObject>();
+                var close = new[] { WeaponLibrary.BanditHatchet, WeaponLibrary.BanditAxe, WeaponLibrary.WarAxe, WeaponLibrary.Sagaris, WeaponLibrary.GreatWarAxe, WeaponLibrary.LykosAxe, WeaponLibrary.Labrys, WeaponLibrary.KnossosLabrys };
+                Vector3 f0 = c + new Vector3(-12f, 0f, 0f);
+                for (int i = 0; i < close.Length; i++)
+                {
+                    var w = WeaponFactory.Create(close[i]);
+                    Vector3 p = f0 + new Vector3(i * 0.62f, 0f, 0f); p.y = Chapter1Land.HeightAt(p.x, p.z) + 0.05f;
+                    bool axe = close[i].Shape == WeaponShape.Axe || close[i].Shape == WeaponShape.GreatAxe;
+                    w.transform.position = p + Vector3.up * 0.04f; w.transform.rotation = axe ? Quaternion.Euler(0f, 0f, 90f) : Quaternion.identity; // (the flat of the blade up, the point north; the axes on their side)
+                    foreach (var rb in w.GetComponentsInChildren<Rigidbody>()) rb.isKinematic = true;
+                    w.gameObject.SetActive(true); flat.Add(w.gameObject);
+                }
+                Vector3 fm2 = f0 + new Vector3(2.2f, 0f, 0.7f); fm2.y = Chapter1Land.HeightAt(fm2.x, fm2.z);
+                yield return View("arms_close", fm2 + new Vector3(0f, 2.6f, -0.9f), fm2);
+                yield return View("arms_close_heads", fm2 + new Vector3(0f, 1.5f, 0.2f), fm2 + new Vector3(0f, 0f, 0.55f));
+                foreach (var g in flat) Destroy(g);
+            }
+            // in his hand, and each shield on his arm
+            Vector3 at = c + new Vector3(8f, 0.4f, 0f);
+            Chapter1Director.Put(pl, at); pl.SetFacing(Vector3.back);
+            yield return Wait(1f);
+            var keep = pl.EquippedShield != null ? pl.EquippedShield.Stats : null;
+            foreach (var ws in new[] { WeaponLibrary.Dory, WeaponLibrary.XiphosSparta, WeaponLibrary.Kopis, WeaponLibrary.Machaira, WeaponLibrary.Sagaris, WeaponLibrary.Labrys, WeaponLibrary.WarHammer, WeaponLibrary.ScythianBow, WeaponLibrary.PersianMace, WeaponLibrary.Rhomphaia })
+            {
+                pl.UnequipAll();
+                pl.Equip(WeaponFactory.Create(ws));
+                yield return Wait(0.6f);
+                Vector3 me = pl.transform.position;
+                yield return View("arms_hand_" + ws.Id, me + new Vector3(1.6f, 1.5f, -2.6f), me + Vector3.up * 1.1f);
+                Log($"arms in hand: {pl.CurrentWeapon?.Stats.Name} ({ws.Grip}, {ws.Style})");
+            }
+            // the javelin: thrown into the open (it flies point first and sticks), then at a bandit standing still
+            {
+                var jb = FindAnyObjectByType<ArenaBootstrap>();
+                pl.UnequipAll();
+                if (pl.EquippedShield != null) pl.EquippedShield.Remove();
+                pl.Equip(WeaponFactory.Create(WeaponLibrary.Javelin));
+                Shield.Attach(pl, ShieldLibrary.AspisSparta, ShieldLibrary.AspisSparta.Face, ShieldLibrary.AspisSparta.Size);
+                pl.SetFacing(Vector3.forward); pl.transform.rotation = Quaternion.LookRotation(Vector3.forward);
+                yield return Wait(0.8f);
+                Vector3 me = pl.transform.position;
+                cam.enabled = false;
+                cam.transform.position = me + new Vector3(3.6f, 1.7f, 0.8f);
+                cam.transform.rotation = Quaternion.LookRotation(me + new Vector3(0f, 1.4f, 1.2f) - cam.transform.position);
+                var jw = pl.CurrentWeapon;
+                Time.timeScale = 0.3f;
+                bool thrown = pl.TryThrow();
+                bool sA = false;
+                float maxTilt = 0f;
+                for (float t = 0f; t < 6f; t += Time.unscaledDeltaTime)
+                {
+                    if (!sA && pl.State == FighterState.Windup && pl.StatePhase > 0.8f) { sA = true; yield return Shot("javelin_a"); continue; }
+                    if (jw != null && jw.OnGround && t > 0.4f && t < 2.5f)
+                    {
+                        var rb = jw.GetComponent<Rigidbody>();
+                        if (rb != null && !rb.isKinematic && rb.linearVelocity.sqrMagnitude > 4f) maxTilt = Mathf.Max(maxTilt, Vector3.Angle(jw.transform.forward, rb.linearVelocity));
+                        if (Mathf.Abs(t - 1.0f) < Time.unscaledDeltaTime) { cam.transform.position = jw.transform.position + new Vector3(4f, 0.6f, -1.5f); cam.transform.rotation = Quaternion.LookRotation(jw.transform.position - cam.transform.position); yield return Shot("javelin_b"); }
+                    }
+                    yield return null;
+                }
+                Time.timeScale = 1f;
+                yield return Wait(1f);
+                if (jw != null)
+                {
+                    var rb = jw.GetComponent<Rigidbody>();
+                    Vector3 lay = jw.transform.position;
+                    Log($"javelin: thrown {thrown}, flew {Vector3.Distance(new Vector3(me.x, 0, me.z), new Vector3(lay.x, 0, lay.z)):0.0} m, off its flight at most {maxTilt:0} deg, stuck {(rb != null && rb.isKinematic)}, point down {Vector3.Angle(jw.transform.forward, Vector3.down):0} deg from straight down");
+                    cam.transform.position = lay + new Vector3(2.2f, 1.2f, -1.6f);
+                    cam.transform.rotation = Quaternion.LookRotation(lay + Vector3.up * 0.3f - cam.transform.position);
+                    yield return Wait(0.4f);
+                    yield return Shot("javelin_c");
+                    // pulled out again
+                    Chapter1Director.Put(pl, lay + Vector3.back * 0.6f + Vector3.up * 0.4f);
+                    yield return Wait(0.6f);
+                    pl.Equip(jw);
+                    yield return Wait(0.3f);
+                    Log($"javelin: picked up again: {pl.CurrentWeapon == jw}");
+                }
+                cam.enabled = true;
+                // at a bandit
+                if (jb != null && pl.CurrentWeapon != null)
+                {
+                    Vector3 fw = Vector3.forward;
+                    Vector3 jat = pl.transform.position + fw * 14f;
+                    var dummy = jb.SpawnBandit(jat, 96, 1);
+                    Chapter1Director.Put(dummy, jat + Vector3.up * 0.2f);
+                    var dai = dummy.GetComponent<EnemyAI>(); if (dai != null) dai.enabled = false;
+                    dummy.Health.Unkillable = true;
+                    yield return Wait(0.5f);
+                    dummy.Health.SetMax(400f); float hp0 = dummy.Health.Current;
+                    pl.SetFacing(dummy.transform.position - pl.transform.position);
+                    pl.TryThrow();
+                    yield return Wait(2.5f);
+                    Log($"javelin: at a bandit 14 m off: he lost {hp0 - dummy.Health.Current:0.0} health (a light blow does {WeaponLibrary.Javelin.LightDamage:0})");
+                    // the other spears fly the same way; the trident still spins
+                    foreach (var sp in new[] { WeaponLibrary.Dory, WeaponLibrary.Xyston, WeaponLibrary.FisherTrident })
+                    {
+                        pl.UnequipAll();
+                        pl.Equip(WeaponFactory.Create(sp));
+                        var sw = pl.CurrentWeapon;
+                        yield return Wait(1.2f);
+                        dummy.Health.SetMax(400f); float h1 = dummy.Health.Current;
+                        pl.SetFacing(dummy.transform.position - pl.transform.position);
+                        Vector3 st = pl.transform.position;
+                        bool tw = pl.TryThrow();
+                        float tilt = 0f;
+                        for (float t = 0f; t < 2.5f; t += Time.deltaTime)
+                        {
+                            var rb = sw != null ? sw.GetComponent<Rigidbody>() : null;
+                            if (sw != null && sw.OnGround && rb != null && !rb.isKinematic && rb.linearVelocity.sqrMagnitude > 4f && t < 0.6f) tilt = Mathf.Max(tilt, Vector3.Angle(sw.transform.forward, rb.linearVelocity));
+                            yield return null;
+                        }
+                        Log($"javelin: {sp.Name} thrown {tw} from {Vector3.Distance(st, dummy.transform.position):0.0} m, landed {(sw != null ? Vector3.Distance(sw.transform.position, dummy.transform.position) : -1f):0.0} m from him: he lost {h1 - dummy.Health.Current:0.0}, off its flight at most {tilt:0} deg, point first {sp.Javelin}");
+                        if (sw != null) Destroy(sw.gameObject);
+                    }
+                    jb.Enemies.Remove(dummy); Destroy(dummy.gameObject);
+                }
+                pl.UnequipAll();
+                if (pl.EquippedShield != null) pl.EquippedShield.Remove();
+            }
+            // the styles: each family's light and heavy blow, caught as it lands (slowed down), from the side
+            {
+                var kits = new (WeaponStats w, ShieldStats s, string tag)[]
+                {
+                    (WeaponLibrary.XiphosSparta, ShieldLibrary.AspisSparta, "espada"),
+                    (WeaponLibrary.WarAxe, ShieldLibrary.AspisSparta, "hacha"),
+                    (WeaponLibrary.BronzeMace, ShieldLibrary.Pelta, "maza"),
+                    (WeaponLibrary.Encheiridion, null, "daga"),
+                    (WeaponLibrary.Dory, ShieldLibrary.AspisSparta, "lanza1"),
+                    (WeaponLibrary.Dory, null, "lanza2"),
+                    (WeaponLibrary.GreatWarAxe, null, "pesada2"),
+                };
+                foreach (var kit in kits)
+                {
+                    pl.UnequipAll();
+                    if (pl.EquippedShield != null) pl.EquippedShield.Remove();
+                    pl.Equip(WeaponFactory.Create(kit.w));
+                    if (kit.s != null) Shield.Attach(pl, kit.s, kit.s.Face, kit.s.Size);
+                    pl.SetFacing(Vector3.forward); pl.transform.rotation = Quaternion.LookRotation(Vector3.forward);
+                    yield return Wait(0.8f);
+                    foreach (var type in new[] { AttackType.Light, AttackType.Heavy })
+                    {
+                        Vector3 me = pl.transform.position;
+                        cam.enabled = false;
+                        cam.transform.position = me + new Vector3(2.6f, 1.5f, 1.2f);
+                        cam.transform.rotation = Quaternion.LookRotation(me + Vector3.up * 1.1f + Vector3.forward * 0.5f - cam.transform.position);
+                        Time.timeScale = 0.25f;
+                        bool ok = pl.TryAttack(type);
+                        string tag = kit.tag + (type == AttackType.Light ? "_ligero" : "_fuerte");
+                        bool shotA = false, shotB = false;
+                        for (float t = 0f; t < 8f && (pl.IsAttacking || t < 0.05f); t += Time.unscaledDeltaTime)
+                        {
+                            if (!shotA && pl.State == FighterState.Windup && pl.StatePhase > 0.85f) { shotA = true; yield return Shot("style_" + tag + "_a"); }
+                            else if (!shotB && pl.State == FighterState.Active && pl.StatePhase > 0.5f) { shotB = true; yield return Shot("style_" + tag + "_b"); }
+                            else yield return null;
+                        }
+                        Time.timeScale = 1f;
+                        Log($"style {tag}: {kit.w.Name} style {kit.w.Style} two hands {pl.TwoHanded} attacked={ok} shots {shotA}/{shotB}");
+                        cam.enabled = true;
+                        yield return Wait(0.6f);
+                    }
+                }
+                pl.UnequipAll();
+                if (pl.EquippedShield != null) pl.EquippedShield.Remove();
+            }
+            pl.UnequipAll();
+            pl.Equip(WeaponFactory.Create(WeaponLibrary.Dory));
+            foreach (var ss in ShieldLibrary.Greek)
+            {
+                Pack.Items.Clear(); Pack.Items.Add("s:" + ss.Id);
+                string why = Pack.Equip(pl, "s:" + ss.Id);
+                yield return Wait(0.5f);
+                Vector3 me = pl.transform.position;
+                yield return View("arms_shield_" + ss.Id, me + new Vector3(2.2f, 1.5f, -1.4f), me + Vector3.up * 1.1f);
+                Log($"arms shield: {ss.Id} -> on his arm {pl.EquippedShield?.Stats.Name} (block {ss.BlockLight:0.00}/{ss.BlockHeavy:0.00}, move x{ss.MoveMul:0.00}) {why}");
+            }
+            // old saves: their Roman arms come back Greek
+            Pack.Restore(new List<string> { "w:lanza", "s:clipeus", "w:gladius", "edge:w:gladius=0.500", "w:kopis" });
+            Log($"arms old save: {string.Join(",", Pack.Items)} edge kept on xiphos_esparta {Pack.TakeEdge("w:xiphos_esparta"):0.00}");
+            // the smith's lists
+            var keys = new List<string>(); keys.AddRange(Chapter1Things.SmithSwords); keys.AddRange(Chapter1Things.SmithSpears); keys.AddRange(Chapter1Things.SmithAxes); keys.AddRange(Chapter1Things.SmithDaggers); keys.AddRange(Chapter1Things.SmithShields);
+            keys.AddRange(Chapter1Things.SmithMaces); keys.AddRange(Chapter1Things.SmithBows);
+            var sb = new System.Text.StringBuilder();
+            int missing = 0;
+            foreach (var k in keys) { int pr = Chapter1Things.WarePrice(k); if (pr <= 0 || (k.StartsWith("w:") && Pack.WeaponOf(k) == null)) { missing++; sb.Append("MISSING "); } sb.Append(Pack.NameOf(k)).Append(' ').Append(pr).Append(", "); }
+            Log($"arms smith ({keys.Count} wares, {missing} missing): " + sb);
+            sb.Clear(); missing = 0;
+            foreach (var k in Chapter1Encounters.PedlarPersian) { int pr = Chapter1Things.WarePrice(k, 1.15f); if (pr <= 0 || (k.StartsWith("w:") && Pack.WeaponOf(k) == null)) { missing++; sb.Append("MISSING "); } sb.Append(Pack.NameOf(k)).Append(' ').Append(pr).Append(", "); }
+            foreach (var k in Chapter1Encounters.PedlarWares) { int pr = Chapter1Things.WarePrice(k, -1f); if (pr <= 0) { missing++; sb.Append("MISSING "); } sb.Append(k).Append(' ').Append(pr).Append(", "); }
+            Log($"arms pedlar ({missing} missing): " + sb);
+            // the chests: the window, one thing taken, all taken, what is left kept in the save; the unique arms
+            {
+                Ch1Thing Chest(string where) { foreach (var t in Chapter1Places.Things) if (t.Kind == "chest" && t.Where == where) return t; return null; }
+                pl.UnequipAll(); Pack.Items.Clear(); Chapter1Loot.Clear();
+                pl.Equip(WeaponFactory.Create(WeaponLibrary.Dory));
+                var ch = Chest("falls_cave");
+                if (ch != null && T != null)
+                {
+                    Chapter1Director.Put(pl, ch.Pos + ch.Front * 1.6f + Vector3.up * 0.4f);
+                    pl.SetFacing(-ch.Front);
+                    yield return Wait(1f);
+                    cam.enabled = false;
+                    cam.transform.position = ch.Pos + ch.Front * 3.2f + Vector3.up * 2f + Vector3.Cross(Vector3.up, ch.Front) * 1.2f;
+                    cam.transform.rotation = Quaternion.LookRotation(ch.Pos + Vector3.up * 0.5f - cam.transform.position);
+                    T.ChestWindow(ch, null);
+                    yield return Wait(0.4f);
+                    Log($"chest: {Chapter1Things.MenuText}");
+                    ChoiceMenu.Instance?.Select(2);
+                    yield return Wait(0.2f);
+                    yield return Shot("chest_window");
+                    int d0 = Chapter1Loot.Drachmas;
+                    ChoiceMenu.Instance?.ChooseLabel("MONEDAS ANTIGUAS"); yield return Wait(0.3f);
+                    Log($"chest: took the coins: drachmas {d0} -> {Chapter1Loot.Drachmas}; now {Chapter1Things.MenuText}");
+                    var saved = Chapter1Loot.Saved();
+                    Log($"chest: saved [{string.Join(", ", saved)}]");
+                    ChoiceMenu.Instance?.Close();
+                    Chapter1Loot.Restore(saved, Chapter1Loot.Drachmas);
+                    T.ChestWindow(ch, null); yield return Wait(0.3f);
+                    Log($"chest: opened again after a reload: {Chapter1Things.MenuText}");
+                    ChoiceMenu.Instance?.ChooseLabel("TOMAR TODO"); yield return Wait(0.3f);
+                    Log($"chest: all taken: pack [{string.Join(", ", Pack.Items)}] drachmas {Chapter1Loot.Drachmas}; open {(ChoiceMenu.Instance != null && ChoiceMenu.Instance.IsOpen)}");
+                    T.ChestWindow(ch, null); yield return Wait(0.3f);
+                    Log($"chest: once more: {Chapter1Things.MenuText}");
+                    yield return Shot("chest_empty");
+                    ChoiceMenu.Instance?.Close();
+                    cam.enabled = true;
+                    // the unique arms: never sold, never sink, marked in the inventory
+                    var sm = default(Fighter); foreach (var f in FindObjectsByType<Fighter>(FindObjectsSortMode.None)) if (f.DisplayName != null && f.DisplayName.Contains("Brontes")) sm = f;
+                    if (sm != null) { T.Selling(sm, "A VER", () => { }); yield return Wait(0.3f); Log($"chest: the smith would buy: {Chapter1Things.MenuText}"); ChoiceMenu.Instance?.Close(); }
+                    var lw = WeaponFactory.Create(WeaponLibrary.KnossosLabrys);
+                    Log($"unique: {string.Join(", ", System.Array.ConvertAll(WeaponLibrary.UniqueIds, id => id + "=" + (WeaponLibrary.ByName(id) != null)))}; the labrys a relic {lw.Relic}; sell price {Chapter1Things.WarePrice("w:labrys_cnosos")}");
+                    Destroy(lw.gameObject);
+                    var hud = FindAnyObjectByType<GameHUD>();
+                    if (hud != null && hud.Inventory != null)
+                    {
+                        hud.InfoOpen = true; yield return Wait(0.4f);
+                        hud.Inventory.SetCat(InventoryView.CatPack); hud.Inventory.Pick("w:labrys_cnosos"); yield return Wait(0.3f);
+                        Log("unique card: " + hud.Inventory.CardText.Replace("\n", " | "));
+                        yield return Shot("chest_unique_card");
+                        hud.InfoOpen = false; yield return Wait(0.3f);
+                    }
+                }
+                else Log("chest: FAIL no falls_cave chest");
+            }
+        }
+
         /// <summary>"-ch1enc": the roadside encounters (each of the five, seen through), Filon the pedlar, the smithy (buying
         /// and selling), the philosopher's house, the signposts off the roads, a boss's stomp against a rider, a weapon
         /// picked up going to the second place (never two in the hands), the Thebans' blue cloak.</summary>
+        /// <summary>"-ch1cross": the four ways over the wall seen, a picture of every shot.</summary>
+        IEnumerator CrossRun()
+        {
+            var C = Chapter1Crossings.Instance; var Q = Chapter1Quests.Instance;
+            if (C == null || Q == null) { Log("cross: FAIL nothing to test"); yield break; }
+            foreach (var f in new[] { "way_boat", "way_cart", "way_grate", "way_mine", "clothes_given", "q_main", "main_met", "wall_crossed", "port_free", "village_rebuilt" }) Q.Set(f, false);
+            pl.Health.Unkillable = true;
+            {
+                var byKind = new Dictionary<string, int>(); var own = new List<string>(); int faces = 0, n = 0;
+                var people = new List<Fighter>(Fighter.All);
+                if (Chapter1Things.Instance != null) foreach (var f in Chapter1Things.Instance.Folk) if (f != null && !people.Contains(f)) people.Add(f);
+                foreach (var f in people)
+                {
+                    if (f == null || f == pl || string.IsNullOrEmpty(f.DisplayName)) continue;
+                    n++;
+                    string src = Gladiator.UI.Portraits.SourceOf(f), role = Gladiator.UI.Portraits.KindOf(f);
+                    if (src != null && (role == null || !string.Equals(src, role, System.StringComparison.OrdinalIgnoreCase))) own.Add(f.DisplayName);
+                    else if (src == null) { faces++; string k = role ?? "(sin tipo) " + f.DisplayName; byKind[k] = (byKind.TryGetValue(k, out int c) ? c : 0) + 1; }
+                }
+                Log($"portraits: {n} people; their own picture: {own.Count} [{string.Join(", ", own)}]; a 3D face: {faces}");
+                foreach (var kv in byKind) Log($"portraits: missing {kv.Key}.png for {kv.Value}");
+            }
+            foreach (var way in new[] { "boat", "cart", "grate", "mine" })
+            {
+                Chapter1.Hour = 21.5f;
+                Chapter1Director.Put(pl, Chapter1Places.Spot("gates") + Vector3.up * 0.4f);
+                yield return Wait(1f);
+                float t0 = Time.time; string last = null; int shots = 0;
+                StartCoroutine(C.Play(way));
+                yield return null;
+                while (C.Playing && Time.time - t0 < 90f)
+                {
+                    if (C.Stage != null && C.Stage != last) { last = C.Stage; yield return Wait(1.3f); yield return Shot("cross_" + last); shots++; Log($"cross: {way}: {last} at {Time.time - t0:0.0} s; player at {pl.transform.position:F0}"); }
+                    yield return null;
+                }
+                Log($"cross: {way}: done in {Time.time - t0:0.0} s, {shots} shots; playing {C.Playing}; player parent {(pl.transform.parent != null ? pl.transform.parent.name : "none")}, controller {pl.Controller.enabled}");
+            }
+            // skipped with E halfway
+            {
+                float t0 = Time.time;
+                StartCoroutine(C.Play("boat"));
+                yield return Wait(3f);
+                C.Skip();
+                while (C.Playing && Time.time - t0 < 30f) yield return null;
+                Log($"cross: boat skipped: over in {Time.time - t0:0.0} s");
+            }
+        }
+
+        bool lastKeep;
+        IEnumerator KeepUp() { while (lastKeep) { if (pl != null) pl.Health.Heal(pl.Health.Max); yield return new WaitForSeconds(0.25f); } }
+
+        /// <summary>"-ch1last": the last night before the gates: alone, with every ally, and beaten once.</summary>
+        IEnumerator LastRun()
+        {
+            var L = Chapter1LastNight.Instance; var Q = Chapter1Quests.Instance;
+            if (L == null || Q == null) { Log("last: FAIL nothing to test"); yield break; }
+            L.NoCross = true;
+            Q.Set("clothes_given", false);
+            int Fighting() { int n = 0; foreach (var f in Chapter1Main.Escort()) { var ai = f != null ? f.GetComponent<EnemyAI>() : null; if (ai != null && ai.enabled && !f.Harmless) n++; } return n; }
+            int Alive() { int n = 0; foreach (var f in L.Foes) if (f != null && f.IsAlive) n++; return n; }
+            IEnumerator KillAll() { foreach (var f in new List<Fighter>(L.Foes)) if (f != null && f.IsAlive) f.Health.TakeDamage(99999f); yield return Wait(0.5f); }
+            IEnumerator Views(string tag)
+            {
+                Vector3 me = pl.transform.position, fw = pl.transform.forward, rt = pl.transform.right;
+                yield return View(tag + "_wide", me - fw * 7f + rt * 6f + Vector3.up * 8f, me + fw * 8f);
+                yield return View(tag + "_close", me - fw * 3f + rt * 2.2f + Vector3.up * 2.2f, me + fw * 4f + Vector3.up * 1f);
+            }
+            // 1. nobody comes: the Spartan and Pantites' four (kept on his feet while the shots are taken)
+            pl.Health.Unkillable = true;
+            lastKeep = true; StartCoroutine(KeepUp());
+            Log($"last: due={L.Due} helpers [{string.Join(", ", Chapter1LastNight.Helpers())}] hour {Chapter1.Hour:0.0}");
+            L.Begin("cart");
+            yield return Wait(13f);
+            Log($"last: 1 alone: running={L.Running} hour {Chapter1.Hour:0.0} foes {L.Foes.Count} alive {Alive()} captain '{L.Captain?.DisplayName}' hp {L.Captain?.Health.Max:0}; escort fighting {Fighting()}/4");
+            yield return Shot("last_1_start");
+            yield return Wait(6f);
+            yield return Views("last_1");
+            Log($"last: 1 after 6 s: alive {Alive()}, on him {L.OnHim} (cap {Chapter1LastNight.OnPlayer} + the captain)");
+            int dr = Chapter1Loot.Drachmas;
+            yield return KillAll();
+            for (float t = 0f; t < 30f && L.Running; t += 0.5f) yield return Wait(0.5f);
+            Log($"last: 1 won: fact {Q.Has(Chapter1LastNight.Fact)} running {L.Running} drachmas {dr} -> {Chapter1Loot.Drachmas}; escort back to rest: fighting {Fighting()}; due now {L.Due}");
+            // 2. every camp and Kleandros' men come
+            Q.Forget(Chapter1LastNight.Fact);
+            foreach (var j in Chapter1Allies.Jobs) Q.Set(j.Id + "_paid", false);
+            Q.Set("mercs_paid", false);
+            Log($"last: 2 helpers [{string.Join(", ", Chapter1LastNight.Helpers())}]");
+            L.Begin("boat");
+            yield return Wait(13f);
+            Log($"last: 2 all: foes {L.Foes.Count}");
+            int kill = Mathf.CeilToInt(L.Foes.Count * 0.45f);
+            foreach (var f in L.Foes) { if (kill <= 0) break; if (f != null && f.IsAlive && f != L.Captain) { f.Health.TakeDamage(99999f); kill--; } }
+            yield return Wait(1.5f);
+            Log($"last: 2 help came {L.HelpersCame}: {L.Allies.Count} men [{string.Join(", ", L.Allies.ConvertAll(a => a.DisplayName + " t" + a.TeamId))}]");
+            yield return Shot("last_2_help");
+            yield return Wait(5f);
+            yield return Views("last_2");
+            Log($"last: 2 after 6.5 s: alive {Alive()}, allies standing {L.AlliesStanding}, player hp {pl.Health.Current:0}");
+            yield return KillAll();
+            yield return Wait(7f);
+            yield return Shot("last_2_farewell");
+            for (float t = 0f; t < 40f && L.Running; t += 0.5f) yield return Wait(0.5f);
+            Log($"last: 2 won: fact {Q.Has(Chapter1LastNight.Fact)}");
+            L.Clear();
+            // 3. he falls: the night begins again
+            Q.Forget(Chapter1LastNight.Fact);
+            int tries = L.Tries;
+            L.Begin("grate");
+            yield return Wait(13f);
+            lastKeep = false;
+            yield return Wait(0.3f);
+            pl.Health.TakeDamage(99999f); // (as in the game: he never dies in chapter I, he falls at the last breath)
+            yield return Wait(1f);
+            Log($"last: 3 fell: down {Chapter1Director.Instance?.Down}");
+            yield return Shot("last_3_fallen");
+            for (float t = 0f; t < 20f && L.Tries == tries + 1; t += 0.5f) yield return Wait(0.5f);
+            lastKeep = true; StartCoroutine(KeepUp());
+            yield return Wait(13f);
+            Log($"last: 3 again: tries {L.Tries} (expected {tries + 2}) running {L.Running} down {Chapter1Director.Instance?.Down} foes alive {Alive()} hp {pl.Health.Current:0}");
+            yield return Shot("last_3_again");
+            yield return KillAll();
+            for (float t = 0f; t < 40f && L.Running; t += 0.5f) yield return Wait(0.5f);
+            Log($"last: 3 won: fact {Q.Has(Chapter1LastNight.Fact)}");
+        }
+
         IEnumerator EncRun()
         {
             var E = Chapter1Encounters.Instance; var T = Chapter1Things.Instance;
@@ -2161,11 +2586,15 @@ namespace Gladiator.Arena
             Log($"pedlar wares: {Chapter1Things.MenuText}");
             yield return Shot("enc_pedlar_2");
             int before = Pack.Items.Count, dp = Chapter1Loot.Drachmas, bp0 = Supplies.Bandages;
-            ChoiceMenu.Instance?.ChooseLabel("CUCHILLO"); yield return Wait(0.3f);
+            ChoiceMenu.Instance?.ChooseLabel("CUCHILLA"); yield return Wait(0.3f);
             Log($"pedlar: bought a knife: pack {before} -> {Pack.Items.Count} drachmas {dp} -> {Chapter1Loot.Drachmas} (expected -10) [{string.Join(", ", Pack.Items)}]");
             dp = Chapter1Loot.Drachmas;
             ChoiceMenu.Instance?.ChooseLabel("VENDAJE"); yield return Wait(0.3f);
             Log($"pedlar: bought a bandage: {bp0} -> {Supplies.Bandages}, drachmas {dp} -> {Chapter1Loot.Drachmas} (expected -5)");
+            ChoiceMenu.Instance?.ChooseLabel("VOLVER"); yield return Wait(0.3f);
+            ChoiceMenu.Instance?.ChooseLabel("¿Y ESAS ARMAS PERSAS"); yield return Wait(0.3f);
+            Log($"pedlar persian: {Chapter1Things.MenuText}");
+            yield return Shot("enc_pedlar_persian");
             ChoiceMenu.Instance?.ChooseLabel("VOLVER"); yield return Wait(0.3f);
             ChoiceMenu.Instance?.ChooseLabel("QUIERO VENDERTE"); yield return Wait(0.3f);
             Log($"pedlar sell: {Chapter1Things.MenuText}");
@@ -2214,11 +2643,13 @@ namespace Gladiator.Arena
                 ChoiceMenu.Instance?.ChooseLabel("KOPIS"); yield return Wait(0.3f);
                 Log($"forge: bought a kopis {d0} -> {Chapter1Loot.Drachmas}; pack [{string.Join(", ", Pack.Items)}]");
                 ChoiceMenu.Instance?.ChooseLabel("VOLVER"); yield return Wait(0.3f);
-                foreach (var cat in new[] { "VER LANZAS", "VER ESCUDOS", "VER ARMADURA" })
+                foreach (var cat in new[] { "VER LANZAS", "VER HACHAS", "VER MAZAS", "VER ARCOS", "VER DAGAS", "VER ESCUDOS", "VER ARMADURA", "VER LA PANOPLIA" })
                 {
                     ChoiceMenu.Instance?.ChooseLabel(cat); yield return Wait(0.3f);
                     Log($"forge {cat}: {Chapter1Things.MenuText}");
                     if (cat == "VER ARMADURA") yield return Shot("enc_forge_armour");
+                    if (cat == "VER LA PANOPLIA") yield return Shot("enc_forge_panoply");
+                    if (cat == "VER LANZAS" || cat == "VER ESCUDOS" || cat == "VER MAZAS") yield return Shot("enc_forge_" + cat.Substring(4).ToLowerInvariant());
                     ChoiceMenu.Instance?.ChooseLabel("VOLVER"); yield return Wait(0.3f);
                 }
                 d0 = Chapter1Loot.Drachmas; int st0 = Supplies.Whetstones;
@@ -2314,6 +2745,85 @@ namespace Gladiator.Arena
                 yield return Wait(1f);
                 yield return View("enc_theban", tp + th.transform.forward * -4f + th.transform.right * 2f + Vector3.up * 2f, tp + Vector3.up * 1.2f);
                 Destroy(th.gameObject);
+            }
+            // 9. the King's hunters: from the second day, once every three days, wherever he walks in the open
+            {
+                var Q = Chapter1Quests.Instance;
+                E.ForceEnd();
+                Chapter1Director.Put(pl, P(869, 356, 0.4f));
+                pl.Health.Unkillable = true;
+                yield return Wait(1f);
+                int d0 = Chapter1.Day; float h0 = Chapter1.Hour;
+                Chapter1.Day = 1; Chapter1.Hour = 12f;
+                Log($"hunters: day 1 due={E.AmbushIsDue} (expected False)");
+                Chapter1.Day = 2; Chapter1.Hour = 8f;
+                Log($"hunters: day 2 at 8 h due={E.AmbushIsDue} (expected False: later in the day)");
+                Chapter1.Hour = 17.5f;
+                Log($"hunters: day 2 at 17.5 h due={E.AmbushIsDue} (expected True)");
+                bool began = E.TryAmbush();
+                var cur = E.Current;
+                Log($"hunters: began={began} foes {(cur != null ? cur.Foes.Count : 0)} [{(cur != null ? string.Join(", ", cur.Foes.ConvertAll(f => f.DisplayName + " " + (f.CurrentWeapon != null ? f.CurrentWeapon.Stats.Name : "-") + " " + Vector3.Distance(f.transform.position, pl.transform.position).ToString("0") + " m")) : "")}]");
+                yield return Wait(2.5f);
+                Vector3 me = pl.transform.position;
+                yield return View("enc_hunters_1", me + new Vector3(-12f, 14f, -12f), me);
+                yield return Wait(2f);
+                float closest = 999f; if (cur != null) foreach (var f in cur.Foes) if (f != null) closest = Mathf.Min(closest, Vector3.Distance(f.transform.position, pl.transform.position));
+                Log($"hunters: after 4.5 s the nearest is {closest:0.0} m off (they come for him); hp {pl.Health.Current:0}/{pl.Health.Max:0}");
+                yield return View("enc_hunters_2", me + pl.transform.right * 6f + Vector3.up * 3f - pl.transform.forward * 4f, me + Vector3.up * 1f);
+                int dr = Chapter1Loot.Drachmas, xp = (Gladiator.Progression.Experience.Level * 10000 + Gladiator.Progression.Experience.Xp);
+                if (cur != null) foreach (var f in cur.Foes) if (f != null && f.IsAlive) f.Health.TakeDamage(99999f);
+                yield return Wait(2f);
+                Log($"hunters: all down: done={cur?.Done} paid={cur?.Paid} drachmas {dr} -> {Chapter1Loot.Drachmas} xp gained {(Gladiator.Progression.Experience.Level * 10000 + Gladiator.Progression.Experience.Xp) - xp} (level*10000+xp); fact ambush_0={Q?.Has("ambush_0")}; scales given={Q?.Has("hunter_scales")}, wears [{string.Join(", ", Chapter1Loot.Worn(pl))}], pack [{string.Join(", ", Pack.Items)}]");
+                E.ForceEnd();
+                Chapter1.Day = 4; Chapter1.Hour = 20f;
+                Log($"hunters: day 4 due={E.AmbushIsDue} (expected False: this turn's band came)");
+                Chapter1.Day = 5; Chapter1.Hour = 18f;
+                Log($"hunters: day 5 at 18 h due={E.AmbushIsDue} (expected True: the next turn)");
+                Chapter1.Day = d0; Chapter1.Hour = h0;
+                Log($"hunters: end: hp {pl.Health.Current:0} down={Chapter1Director.Instance?.Down} encounter {(E.Current != null ? E.Current.Kind : "none")}");
+                pl.Health.Heal(9999f);
+                pl.Health.Unkillable = false;
+            }
+            // 10. the hoplite's panoply (the smith's bronze): how it looks on him
+            {
+                var was = Chapter1Loot.Worn(pl);
+                var dirP = Chapter1Director.Instance;
+                Log($"panoply: before: down={dirP?.Down} alive={pl.IsAlive} hp {pl.Health.Current:0}");
+                if (dirP != null && dirP.Down) { dirP.Respawn(); yield return Wait(1.5f); }
+                E.ForceEnd();
+                pl.Health.Heal(9999f);
+                Chapter1.Hour = 12f;
+                Chapter1Director.Put(pl, P(869, 356, 0.4f));
+                Chapter1Loot.Dress(pl, new List<string> { "casco_corintio", "coraza_bronce", "cnemides" });
+                yield return Wait(1f);
+                Log($"panoply: wears [{string.Join(", ", Chapter1Loot.Worn(pl))}], weight {pl.Armor.Weight:0.0} kg");
+                Vector3 me = pl.transform.position, fw = pl.transform.forward, rt = pl.transform.right;
+                yield return View("enc_panoply_front", me + fw * 2.6f + Vector3.up * 1.5f, me + Vector3.up * 1.1f);
+                yield return View("enc_panoply_head", me + fw * 0.9f + rt * 0.35f + Vector3.up * 1.75f, me + Vector3.up * 1.65f);
+                yield return View("enc_panoply_side", me + rt * 2.6f + Vector3.up * 1.4f, me + Vector3.up * 1.0f);
+                yield return View("enc_panoply_back", me - fw * 2.6f + rt * 0.8f + Vector3.up * 1.5f, me + Vector3.up * 1.1f);
+                Chapter1Loot.Dress(pl, new List<string> { "casco_corintio", "linotorax", "cnemides" });
+                yield return Wait(1f);
+                yield return View("enc_panoply_linen", me + fw * 2.4f - rt * 0.9f + Vector3.up * 1.5f, me + Vector3.up * 1.1f);
+                Chapter1Loot.Dress(pl, new List<string> { "galea_bronce", "escamas_cazador", "grebas" });
+                yield return Wait(1f);
+                yield return View("enc_scales_front", me + fw * 2.2f + rt * 0.7f + Vector3.up * 1.5f, me + Vector3.up * 1.15f);
+                yield return View("enc_scales_back", me - fw * 2.2f - rt * 0.7f + Vector3.up * 1.5f, me + Vector3.up * 1.15f);
+                Chapter1Loot.Dress(pl, was);
+            }
+            // 11. the sellers buy only so much a day
+            {
+                var keep = new List<string>(Pack.Items);
+                Pack.Items.Clear();
+                for (int i = 0; i < 7; i++) Pack.Items.Add("w:cuchillo");
+                var said = new List<string>();
+                int dr = Chapter1Loot.Drachmas, sold0 = T.SoldToday;
+                for (int i = 0; i < 7; i++) said.Add(T.SellWare("w:cuchillo").Substring(0, 24));
+                Log($"selling: sold today before {sold0}; seven knives offered: drachmas {dr} -> {Chapter1Loot.Drachmas}, sold today {T.SoldToday} (cap {Chapter1Things.SellPerDay}); left in pack {Pack.Items.Count}; said [{string.Join(" | ", said)}]");
+                int d0 = Chapter1.Day; Chapter1.Day = d0 + 1;
+                Log($"selling: next day sold today {T.SoldToday} (expected 0); a knife sells: {T.SellWare("w:cuchillo").Substring(0, 24)}");
+                Chapter1.Day = d0;
+                Pack.Items.Clear(); Pack.Items.AddRange(keep);
             }
         }
 
@@ -3341,7 +3851,10 @@ namespace Gladiator.Arena
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1beasts") >= 0) { yield return BeastsRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1main") >= 0) { yield return MainRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1mine") >= 0) { yield return MineRun(); Log("DONE"); Application.Quit(0); yield break; }
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1cross") >= 0) { yield return CrossRun(); Log("DONE"); Application.Quit(0); yield break; }
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1last") >= 0) { yield return LastRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1enc") >= 0) { yield return EncRun(); Log("DONE"); Application.Quit(0); yield break; }
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1arms") >= 0) { yield return ArmsRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1allies") >= 0) { yield return AlliesRun(); Log("DONE"); Application.Quit(0); yield break; }
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1fixshots") >= 0)
             {

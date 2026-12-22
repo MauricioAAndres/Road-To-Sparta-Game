@@ -205,9 +205,9 @@ namespace Gladiator.Arena
             else if (hoplite)
             {
                 // a hoplite: the spear (dory) and the round bronze shield (aspis)
-                Player.Equip(WeaponFactory.Create(WeaponLibrary.Spear));
-                WeaponSwap.Give(Player, WeaponFactory.Create(WeaponLibrary.Gladius)); // Q: the short sword
-                var aspis = ShieldLibrary.ById("clipeus");
+                Player.Equip(WeaponFactory.Create(WeaponLibrary.Dory));
+                WeaponSwap.Give(Player, WeaponFactory.Create(WeaponLibrary.XiphosSparta)); // Q: the short sword
+                var aspis = ShieldLibrary.AspisSparta;
                 if (aspis != null) Shield.Attach(Player, aspis, new Color(0.6f, 0.08f, 0.06f), Prologue.AspisSize);
                 StatEffects.ApplyToPlayer(Player, profile);            }
             else if (!Online || net.ArenaUpgrades)
@@ -789,8 +789,8 @@ namespace Gladiator.Arena
             look.NoCrest = true;
             var f = CharacterFactory.Create(name, look, pos, Quaternion.LookRotation(Vector3.right), Player.TeamId, Prologue.SpartanArmor());
             BotLooks[f] = look;
-            f.Equip(WeaponFactory.Create(WeaponLibrary.Spear));
-            var aspis = ShieldLibrary.ById("clipeus");
+            f.Equip(WeaponFactory.Create(WeaponLibrary.Dory));
+            var aspis = ShieldLibrary.AspisSparta;
             if (aspis != null) Shield.Attach(f, aspis, new Color(0.6f, 0.08f, 0.06f), Prologue.AspisSize);
             f.Health.SetMax(f.Health.Max * 1.25f, true);
             f.Health.Unkillable = true; // the line does not fall in the prologue
@@ -838,8 +838,8 @@ namespace Gladiator.Arena
             look.ClothOverride = new Color(0.85f, 0.7f, 0.35f);
             var f = CharacterFactory.Create(MessengerName, look, pos, Quaternion.LookRotation(fwd), Player.TeamId, Prologue.SpartanArmor());
             BotLooks[f] = look;
-            f.Equip(WeaponFactory.Create(WeaponLibrary.Gladius));
-            var aspis = ShieldLibrary.ById("clipeus");
+            f.Equip(WeaponFactory.Create(WeaponLibrary.XiphosSparta));
+            var aspis = ShieldLibrary.AspisSparta;
             if (aspis != null) Shield.Attach(f, aspis, new Color(0.6f, 0.08f, 0.06f), Prologue.AspisSize);
             f.Health.SetMax(f.Health.Max * 2.4f, true);
             f.DisarmResistance = 1f;
@@ -861,9 +861,9 @@ namespace Gladiator.Arena
             look.CrestOverride = new Color(0.08f, 0.08f, 0.1f);
             look.CapeOverride = new Color(0.13f, 0.2f, 0.5f); // the Thebans' blue cloak (not the Spartan red)
             var f = CharacterFactory.Create(name, look, pos, Quaternion.LookRotation(Vector3.left), 1, Prologue.SpartanArmor());
-            BotLooks[f] = look;
-            f.Equip(WeaponFactory.Create(k % 4 == 3 ? WeaponLibrary.Gladius : WeaponLibrary.Spear));
-            var sh = ShieldLibrary.ById("clipeus");
+            BotLooks[f] = look; Gladiator.UI.Portraits.Tag(f, "Tebano");
+            f.Equip(WeaponFactory.Create(k % 4 == 3 ? WeaponLibrary.Xiphos : WeaponLibrary.Dory));
+            var sh = ShieldLibrary.Aspis;
             if (sh != null) Shield.Attach(f, sh, new Color(0.12f, 0.14f, 0.3f), 1.3f);
             StatEffects.ApplyToEnemy(f, strength, true);
             f.Health.SetMax(f.Health.Max * 0.6f, true);
@@ -874,6 +874,7 @@ namespace Gladiator.Arena
         }
 
         /// <summary>A bandit of the mountains: no armour, a sword or a spear, quick to come and quick to fall.</summary>
+        static readonly WeaponStats[] BanditArms = { WeaponLibrary.Club, WeaponLibrary.HuntingSpear, WeaponLibrary.BanditAxe, WeaponLibrary.BanditHatchet, WeaponLibrary.ShortSword, WeaponLibrary.CommonSpear };
         public Fighter SpawnBandit(Vector3 pos, int k, int strength)
         {
             int i = spawned++;
@@ -886,11 +887,11 @@ namespace Gladiator.Arena
             look.ClothOverride = new Color(0.42f, 0.36f, 0.26f) * (0.8f + 0.1f * (i % 4));
             look.Beard = 2 + (i & 1);
             var f = CharacterFactory.Create(name, look, pos, Quaternion.LookRotation(Vector3.left), 1, Gladiator.Character.ArmorSet.Empty);
-            BotLooks[f] = look;
-            // their own arms: a nailed club, a woodcutter's axe, a hunting spear, a knife at the belt if they lose it
-            var main = (k % 3) == 1 ? WeaponLibrary.HuntingSpear : (k % 3) == 2 ? WeaponLibrary.BanditAxe : WeaponLibrary.Club;
+            BotLooks[f] = look; Gladiator.UI.Portraits.Tag(f, "Bandido");
+            // their own arms: a nailed club, a woodcutter's axe, a hunting spear, a hatchet, a short sword; a blade at the belt if they lose it
+            var main = BanditArms[((k % BanditArms.Length) + BanditArms.Length) % BanditArms.Length];
             f.Equip(WeaponFactory.Create(main));
-            Sidearm.Give(f, WeaponLibrary.Knife);
+            Sidearm.Give(f, (k & 1) == 0 ? WeaponLibrary.Knife : WeaponLibrary.BanditDagger);
             StatEffects.ApplyToEnemy(f, strength, true);
             f.Health.SetMax(f.Health.Max * 0.45f, true);
             var ai = f.gameObject.AddComponent<EnemyAI>();
@@ -914,9 +915,9 @@ namespace Gladiator.Arena
             look.CrestOverride = new Color(0.2f, 0.18f, 0.16f);
             look.Helmet = k % 3 != 1;
             var f = CharacterFactory.Create(name, look, pos, Quaternion.LookRotation(Vector3.left), 1, Prologue.SpartanArmor());
-            BotLooks[f] = look;
-            f.Equip(WeaponFactory.Create(k % 3 == 0 ? WeaponLibrary.Spear : k % 3 == 1 ? WeaponLibrary.Kopis : WeaponLibrary.Gladius));
-            var sh = ShieldLibrary.ById("clipeus");
+            BotLooks[f] = look; Gladiator.UI.Portraits.Tag(f, "Mercenario");
+            f.Equip(WeaponFactory.Create(k % 3 == 0 ? WeaponLibrary.MercSpear : k % 3 == 1 ? WeaponLibrary.Kopis : WeaponLibrary.Machaira));
+            var sh = ShieldLibrary.Aspis;
             if (sh != null) Shield.Attach(f, sh, new Color(0.1f, 0.1f, 0.11f), 1.25f);
             StatEffects.ApplyToEnemy(f, strength, true);
             f.Health.SetMax(f.Health.Max * 0.6f, true);
@@ -941,7 +942,7 @@ namespace Gladiator.Arena
             var armor = Gladiator.Character.ArmorSet.FromIds(new[] { "pectoral_cuero", "hombreras_cuero", "manica_lino", "guantes_cuero", "musleras_cuero", "tobilleras_cuero", "botas_cuero" });
             var chief = CharacterFactory.Create("Lykos, jefe de los bandidos", look, pos, Quaternion.LookRotation(Vector3.left), 1, armor);
             BotLooks[chief] = look;
-            chief.Equip(WeaponFactory.Create(WeaponLibrary.GreatAxe));
+            chief.Equip(WeaponFactory.Create(WeaponLibrary.GreatWarAxe));
             StatEffects.ApplyToChampion(chief, day0);
             chief.Health.SetMax(chief.Health.Max * 1.3f, true); // less iron on him than on the champion: more of him to cut through
             var ai = chief.gameObject.AddComponent<EnemyAI>();
@@ -965,10 +966,10 @@ namespace Gladiator.Arena
             look.Muscle = 0.9f; look.Height = 0.85f; look.Shoulders = 0.8f; look.Fat = 0.15f; look.Femininity = 0f; look.Beard = 3;
             var armor = Gladiator.Character.ArmorSet.FromIds(new[] { "pectoral_cuero", "hombreras_hierro", "manica_hierro", "grebas", "botas_cuero" });
             var f = CharacterFactory.Create("Arsames, capitan de los Inmortales", look, pos, Quaternion.LookRotation(Vector3.left), 1, armor);
-            BotLooks[f] = look;
+            BotLooks[f] = look; Gladiator.UI.Portraits.Tag(f, "Inmortal");
             f.Equip(WeaponFactory.Create(WeaponLibrary.Akinakes));
-            Sidearm.Give(f, WeaponLibrary.PersianDagger);
-            var wicker = ShieldLibrary.ById("parma");
+            Sidearm.Give(f, WeaponLibrary.PersianMace);
+            var wicker = ShieldLibrary.Taka;
             if (wicker != null) Shield.Attach(f, wicker, new Color(0.55f, 0.42f, 0.12f), 1.3f);
             StatEffects.ApplyToChampion(f, day0);
             f.Health.SetMax(f.Health.Max * 1.5f, true);
@@ -1016,8 +1017,8 @@ namespace Gladiator.Arena
             var armor = Gladiator.Character.ArmorSet.Champion();
             var lord = CharacterFactory.Create("El Señor de Micenas", look, pos, Quaternion.LookRotation(Vector3.back), 1, armor);
             BotLooks[lord] = look;
-            lord.Equip(WeaponFactory.Create(WeaponLibrary.Spear));
-            var sh = ShieldLibrary.ById("clipeus");
+            lord.Equip(WeaponFactory.Create(WeaponLibrary.Dory));
+            var sh = ShieldLibrary.Aspis;
             if (sh != null) Shield.Attach(lord, sh, new Color(0.7f, 0.55f, 0.25f), 1.35f);
             StatEffects.ApplyToChampion(lord, day0);
             lord.Health.SetMax(lord.Health.Max * 1.5f, true);
@@ -1101,14 +1102,14 @@ namespace Gladiator.Arena
             if (immortal) look.ClothOverride = new Color(0.28f, 0.1f, 0.42f); // the Immortals: the king's deep purple
             var f = CharacterFactory.Create(name, look, pos, Quaternion.LookRotation(Vector3.left), 1,
                                             immortal ? Gladiator.Character.ArmorSet.FromIds(new[] { "pectoral_cuero" }) : Gladiator.Character.ArmorSet.Empty);
-            BotLooks[f] = look;
+            BotLooks[f] = look; Gladiator.UI.Portraits.Tag(f, immortal ? "Inmortal" : "Persa");
             // their own arms: the Persian spear with its bronze apple, the akinakes, and a dagger at the belt
             f.Equip(WeaponFactory.Create(spear ? WeaponLibrary.PersianSpear : WeaponLibrary.Akinakes));
             Sidearm.Give(f, WeaponLibrary.PersianDagger);
             if (shield)
             {
-                var wicker = ShieldLibrary.ById("parma");
-                if (wicker != null) Shield.Attach(f, wicker, new Color(0.62f, 0.5f, 0.3f), immortal ? 1.25f : 1.1f);
+                var wicker = spear && !immortal ? ShieldLibrary.Spara : ShieldLibrary.Taka; // (the spearmen's tall wicker spara; the Immortals' and the swordsmen's small taka)
+                if (wicker != null) Shield.Attach(f, wicker, new Color(0.62f, 0.5f, 0.3f), wicker == ShieldLibrary.Spara ? 0.95f : immortal ? 1.25f : 1.1f);
             }
             StatEffects.ApplyToEnemy(f, immortal ? 4 : 1 + wave, !immortal);
             f.Health.SetMax(f.Health.Max * (immortal ? 1.5f : 1.25f), true); // many of them, and they go down quicker (but they hold a while at the shields)

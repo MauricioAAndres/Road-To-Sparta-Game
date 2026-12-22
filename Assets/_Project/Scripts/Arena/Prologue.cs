@@ -400,8 +400,8 @@ namespace Gladiator.Arena
             var look = Prologue.SpartanLook("Leonidas", 480);
             look.Beard = 3; look.HairColor = 4; look.Muscle = 0.85f; look.Height = 0.62f;
             Leonidas = CharacterFactory.Create("Leonidas", look, Prologue.LeonidasSpot, Quaternion.LookRotation(Vector3.right), p.TeamId, Prologue.SpartanArmor());
-            Leonidas.Equip(WeaponFactory.Create(WeaponLibrary.Spear));
-            var sh = ShieldLibrary.ById("clipeus");
+            Leonidas.Equip(WeaponFactory.Create(WeaponLibrary.Dory));
+            var sh = ShieldLibrary.AspisSparta;
             if (sh != null) Shield.Attach(Leonidas, sh, new Color(0.6f, 0.08f, 0.06f), Prologue.AspisSize);
             Leonidas.SetSheathed(true, true);
             Leonidas.Harmless = true;

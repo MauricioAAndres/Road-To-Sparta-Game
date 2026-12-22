@@ -51,7 +51,7 @@ namespace Gladiator.Arena
         float checkT;
         void Update()
         {
-            if (player == null || Q == null) return;
+            if (player == null || Q == null || Chapter1Crossings.Busy) return;
             if ((checkT -= Time.deltaTime) > 0f) return;
             checkT = 0.4f;
             // out of Leonidas' camp: they catch him up on the road
@@ -88,7 +88,13 @@ namespace Gladiator.Arena
             if (!Ready) { if (hud != null && hud.Dialogue != null) hud.Dialogue.Say(who, NeedClothes, 5f); else hud?.ShowMessage(NeedClothes, 5f); return; }
             var opts = new List<ChoiceMenu.Option>
             {
-                new ChoiceMenu.Option { Label = go, OnChoose = () => { ChoiceMenu.Instance?.Close(); StartCoroutine(Cross(way)); } },
+                new ChoiceMenu.Option { Label = go, OnChoose = () =>
+                {
+                    ChoiceMenu.Instance?.Close();
+                    var night = Chapter1LastNight.Instance;
+                    if (night != null && night.Due) night.Begin(way); // (the King's hunters first: then over the wall)
+                    else StartCoroutine(Cross(way));
+                } },
                 new ChoiceMenu.Option { Label = stay, OnChoose = () => { ChoiceMenu.Instance?.Close(); hud?.ShowMessage("CUANDO ESTES LISTO, VUELVE AQUI", 2.5f); } },
             };
             ChoiceMenu.Ensure().Open(who, opts, null, said.Contains("NO PODRAS") ? said : said + "  " + NoReturn);
@@ -102,8 +108,8 @@ namespace Gladiator.Arena
             var look = Prologue.SpartanLook(name, 8800 + seed * 41);
             if (messenger) { look.Helmet = false; look.ClothOverride = new Color(0.55f, 0.12f, 0.1f); }
             var f = CharacterFactory.Create(name, look, at, Quaternion.identity, player.TeamId, messenger ? Gladiator.Character.ArmorSet.Empty : Prologue.SpartanArmor());
-            f.Equip(WeaponFactory.Create(WeaponLibrary.Spear));
-            var sh = ShieldLibrary.ById("clipeus");
+            f.Equip(WeaponFactory.Create(WeaponLibrary.Dory));
+            var sh = ShieldLibrary.AspisSparta;
             if (sh != null && !messenger) Shield.Attach(f, sh, Shield.SpartanRed, Prologue.AspisSize);
             f.Health.Unkillable = true; f.Harmless = true; f.Spectator = true;
             return f;

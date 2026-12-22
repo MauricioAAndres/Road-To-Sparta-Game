@@ -324,12 +324,58 @@ namespace Gladiator.UI
             if (string.IsNullOrEmpty(speaker)) return null;
             string key = speaker.ToUpperInvariant();
             if (cache.TryGetValue(key, out var t) && t != null) return t;
-            string nice = key.Substring(0, 1) + key.Substring(1).ToLowerInvariant();
-            var src = Resources.Load<Texture2D>("Portraits/" + nice) ?? Resources.Load<Texture2D>("Portraits/" + key) ?? Resources.Load<Texture2D>("Portraits/" + key.ToLowerInvariant());
+            var src = File(key);
+            // "PANTITES, EL MENSAJERO", "BRONTES EL HERRERO": the man's own name first
+            if (src == null) { string first = key.Split(' ', ',')[0]; if (first.Length > 1 && first != key && !IsKind(first)) src = File(first); }
+            // then the picture of his kind (one Persian for all the Persians, one fisherman for the port...)
+            if (src == null) { string role = RoleOf(key); if (role != null) src = File(role.ToUpperInvariant()); }
             // a painting is shown whole (sharp, over the frame); only the 3D face is a low-res picture
             Texture result = src != null ? (Texture)src : Face(key);
             if (result != null) cache[key] = result;
             return result;
+        }
+
+        static Texture2D File(string key)
+        {
+            string nice = key.Substring(0, 1) + key.Substring(1).ToLowerInvariant();
+            return Resources.Load<Texture2D>("Portraits/" + nice) ?? Resources.Load<Texture2D>("Portraits/" + key) ?? Resources.Load<Texture2D>("Portraits/" + key.ToLowerInvariant());
+        }
+
+        // ------------------------------------------------------------------ kinds of people
+        static readonly Dictionary<Fighter, string> roles = new Dictionary<Fighter, string>();
+        /// <summary>The kinds of people one picture serves (Resources/Portraits/&lt;Kind&gt;.png): the people of no
+        /// picture of their own show their kind's.</summary>
+        public static readonly string[] Kinds = { "Persa", "Inmortal", "Tebano", "Bandido", "Mercenario", "Espartano", "Hoplita",
+            "Aldeano", "Aldeana", "Pescador", "Cazador", "Sacerdotisa", "Herrero", "Sabio", "Buhonero" };
+        /// <summary>A kind's name ("CAZADOR persa" is a Persian, not one of the wolf hunters).</summary>
+        static bool IsKind(string upper) { foreach (var k in Kinds) if (string.Equals(k, upper, System.StringComparison.OrdinalIgnoreCase)) return true; return false; }
+        /// <summary>This fighter is of that kind (his portrait, without one of his own).</summary>
+        public static void Tag(Fighter f, string kind) { if (f != null && !string.IsNullOrEmpty(kind)) roles[f] = kind; }
+        public static string KindOf(Fighter f) => f != null && roles.TryGetValue(f, out var r) ? r : null;
+        /// <summary>Which picture this one shows (tests): his own, his kind's, or null.</summary>
+        public static string SourceOf(Fighter f)
+        {
+            string key = f.DisplayName.ToUpperInvariant();
+            if (File(key) != null) return key;
+            string first = key.Split(' ', ',')[0];
+            if (first.Length > 1 && !IsKind(first) && File(first) != null) return first;
+            string role = KindOf(f);
+            return role != null && File(role.ToUpperInvariant()) != null ? role : null;
+        }
+        public static string RoleOf(string upperName)
+        {
+            var f = DialogueBox.FindFighter(upperName);
+            return f != null && roles.TryGetValue(f, out var r) ? r : null;
+        }
+        /// <summary>Which picture a speaker shows: his own file, his kind's file, or null (his face in 3D). Tests.</summary>
+        public static string Source(string speaker)
+        {
+            string key = speaker.ToUpperInvariant();
+            if (File(key) != null) return key;
+            string first = key.Split(' ', ',')[0];
+            if (first.Length > 1 && !IsKind(first) && File(first) != null) return first;
+            string role = RoleOf(key);
+            return role != null && File(role.ToUpperInvariant()) != null ? role : null;
         }
 
         /// <summary>The picture shrunk to 96x96 with 5 bits a channel: it reads like the rest of the PS2 screen.</summary>

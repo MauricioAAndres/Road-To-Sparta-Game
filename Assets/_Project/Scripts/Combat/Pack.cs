@@ -159,7 +159,20 @@ namespace Gladiator.Combat
             }
         }
 
-        public static float ShieldKg(ShieldStats s) => s == null ? 0f : s.Id == "clipeus" ? 7f : s.Id == "scutum" ? 8f : 4f;
+        public static float ShieldKg(ShieldStats s)
+        {
+            if (s == null) return 0f;
+            switch (s.Id)
+            {
+                case "clipeus": case "aspis": case "aspis_esparta": return 7f;
+                case "scutum": return 8f;
+                case "escudo_pesado": return 9f;
+                case "escudo_beocio": return 6.5f;
+                case "spara": return 5f;
+                case "pelta": case "taka": case "escudo_mimbre": return 3f;
+                default: return 4f;
+            }
+        }
 
         public static float KgOf(string key)
         {
@@ -295,7 +308,8 @@ namespace Gladiator.Combat
                 }
                 Items.RemoveAt(at);
                 if (p.EquippedShield != null) p.EquippedShield.Remove();
-                if (ss.Id == "clipeus") Shield.Attach(p, ss, new Color(0.6f, 0.08f, 0.06f), Gladiator.Arena.Prologue.AspisSize);
+                if (ss.OwnFace) Shield.Attach(p, ss, ss.Face, ss.Size);
+                else if (ss.Id == "clipeus") Shield.Attach(p, ss, new Color(0.6f, 0.08f, 0.06f), Gladiator.Arena.Prologue.AspisSize);
                 else Shield.Attach(p, ss, new Color(0.55f, 0.4f, 0.25f));
                 if (old != null) Items.Add(old);
             }
@@ -425,13 +439,32 @@ namespace Gladiator.Combat
             return l;
         }
 
+        /// <summary>The ludus's Roman arms, in a campaign saved before the campaign had its own: what each one is now.</summary>
+        static readonly Dictionary<string, string> Greek = new Dictionary<string, string>
+        {
+            { "w:lanza", "w:dory" }, { "w:gladius", "w:xiphos_esparta" }, { "w:hispaniensis", "w:majaira" }, { "w:spatha", "w:xiphos_tebano" },
+            { "w:pugio", "w:encheiridion" }, { "w:hacha", "w:hacha_guerra_1m" }, { "w:maza", "w:maza_bronce" }, { "w:hacha_guerra", "w:hacha_guerra_2m" },
+            { "w:mandoble", "w:rhomfaia" }, { "w:mazo", "w:martillo_guerra" }, { "w:tridente", "w:tridente_pesca" }, { "w:arco", "w:arco_comun" },
+            { "s:clipeus", "s:aspis_esparta" }, { "s:parma", "s:pelta" }, { "s:scutum", "s:spara" },
+        };
+        /// <summary>A key as it is now (an old save's Roman arm: its Greek one).</summary>
+        public static string Now(string key)
+        {
+            if (key == null) return null;
+            return Greek.TryGetValue(key, out var g) ? g : key;
+        }
+
         public static void Restore(List<string> saved)
         {
             Items.Clear(); Edges.Clear(); heldEdges.Clear(); heldKeys.Clear();
             if (saved == null) return;
             var inv = System.Globalization.CultureInfo.InvariantCulture;
-            foreach (var s in saved)
+            foreach (var raw in saved)
             {
+                string s = raw;
+                if (s.StartsWith("edge:")) { int q = s.LastIndexOf('='); if (q > 5) s = "edge:" + Now(s.Substring(5, q - 5)) + s.Substring(q); }
+                else if (s.StartsWith("held:")) { var ps = s.Substring(5).Split('='); if (ps.Length == 3) s = "held:" + ps[0] + "=" + Now(ps[1]) + "=" + ps[2]; }
+                else s = Now(s);
                 if (s.StartsWith("wear:")) { Wearing = s.Substring(5); continue; }
                 if (s.StartsWith("edge:")) { int eq = s.LastIndexOf('='); if (eq > 5 && float.TryParse(s.Substring(eq + 1), System.Globalization.NumberStyles.Float, inv, out float e)) KeepEdge(s.Substring(5, eq - 5), e); continue; }
                 if (s.StartsWith("held:")) { var parts = s.Substring(5).Split('='); if (parts.Length == 3 && float.TryParse(parts[2], System.Globalization.NumberStyles.Float, inv, out float e)) { heldKeys[parts[0]] = parts[1]; heldEdges[parts[0]] = e; } continue; }

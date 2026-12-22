@@ -136,7 +136,128 @@ namespace Gladiator.Combat
                     rs.Add(Disc("Boss", 0.09f, 0.08f, 0.04f, bronze));
                     break;
                 }
+                // ---- the campaign's shields (480 BC)
+                case ShieldShape.Aspis:
+                {
+                    // the hoplite's aspis: a wide flat bronze rim (the itys) round a deep bowl; the face painted, and its device
+                    bool iron = Stats.Id == "escudo_pesado";
+                    Material rimM = iron ? PS2Materials.Get("metal_dark", PS2Textures.Metal, new Color(0.45f, 0.45f, 0.5f)) : PS2Materials.Get("bronze_dull", PS2Textures.Metal, new Color(0.62f, 0.45f, 0.26f));
+                    Material shell = iron ? PS2Materials.Get("shield_iron", PS2Textures.Metal, new Color(0.78f, 0.78f, 0.82f)) : bronze;
+                    Material paint = PS2Materials.Get("shield_paint_" + ColorUtility.ToHtmlStringRGB(face), PS2Textures.Cloth, face);
+                    rs.Add(Disc("Rim", 0.3f, 0.03f, -0.02f, rimM));
+                    rs.Add(Disc("Bowl1", 0.262f, 0.04f, 0.0f, shell));
+                    rs.Add(Disc("Bowl2", 0.235f, 0.04f, 0.022f, iron ? shell : paint)); // (the bowl's face painted, the rim bare bronze)
+                    rs.Add(Disc("Bowl3", 0.2f, 0.04f, 0.04f, iron ? shell : paint));
+                    if (IsSpartan(face))
+                    {
+                        // the lambda (Λ, for Lakedaimon) in bronze
+                        const float half = 0.15f, foot = 0.11f;
+                        float len = Mathf.Sqrt(foot * foot + 4f * half * half), tilt = Mathf.Atan2(foot, 2f * half) * Mathf.Rad2Deg;
+                        for (int s = -1; s <= 1; s += 2)
+                            rs.Add(PS2Spawn.Box(pivot, s < 0 ? "LambdaL" : "LambdaR", new Vector3(0.042f, len, 0.016f),
+                                new Vector3(s * foot * 0.5f, -0.01f, 0.07f), bronze, Quaternion.Euler(0f, 0f, s * tilt)).GetComponent<Renderer>());
+                    }
+                    else if (iron)
+                        for (int k = 0; k < 8; k++) // the rivets round the iron
+                        {
+                            float a = k * Mathf.PI / 4f;
+                            rs.Add(PS2Spawn.Box(pivot, "Rivet" + k, new Vector3(0.03f, 0.03f, 0.02f), new Vector3(Mathf.Cos(a) * 0.22f, Mathf.Sin(a) * 0.22f, 0.047f), rimM).GetComponent<Renderer>());
+                        }
+                    else
+                    {
+                        // a device in bronze: a ring, and a star of rays in it
+                        rs.Add(Disc("Ring", 0.1f, 0.016f, 0.066f, bronze));
+                        rs.Add(Disc("RingIn", 0.075f, 0.02f, 0.068f, paint));
+                        for (int k = 0; k < 4; k++)
+                            rs.Add(PS2Spawn.Box(pivot, "Ray" + k, new Vector3(0.025f, 0.3f, 0.014f), new Vector3(0, 0, 0.072f), bronze, Quaternion.Euler(0f, 0f, k * 45f)).GetComponent<Renderer>());
+                    }
+                    break;
+                }
+                case ShieldShape.Boeotian:
+                case ShieldShape.Taka:
+                {
+                    // the violin: two ovals one above the other, a narrow waist, so a notch bites into each side.
+                    // The Thebans' in bronze and paint with Heracles' club; the Persians' small taka in wicker with a boss.
+                    bool taka = Stats.Shape == ShieldShape.Taka;
+                    Material edge = taka ? PS2Materials.Get("leather", PS2Textures.Leather, Color.white) : PS2Materials.Get("bronze_dull", PS2Textures.Metal, new Color(0.62f, 0.45f, 0.26f));
+                    Color body = taka ? Color.Lerp(new Color(0.75f, 0.62f, 0.4f), face, 0.5f) : face;
+                    Material bodyM = taka ? PS2Materials.Get("wicker_" + ColorUtility.ToHtmlStringRGB(body), PS2Textures.Wood, body)
+                                          : PS2Materials.Get("shield_paint_" + ColorUtility.ToHtmlStringRGB(body), PS2Textures.Cloth, body);
+                    float r = 0.21f, dy = 0.15f;
+                    for (int s = -1; s <= 1; s += 2)
+                    {
+                        rs.Add(Oval(s < 0 ? "EdgeLo" : "EdgeHi", r + 0.022f, r * 0.85f + 0.022f, 0.035f, -0.01f, new Vector2(0f, s * dy), edge));
+                        rs.Add(Oval(s < 0 ? "BodyLo" : "BodyHi", r, r * 0.85f, 0.045f, 0.004f, new Vector2(0f, s * dy), bodyM));
+                    }
+                    rs.Add(PS2Spawn.Box(pivot, "WaistEdge", new Vector3(0.3f, 0.2f, 0.035f), new Vector3(0, 0, -0.01f), edge).GetComponent<Renderer>());
+                    rs.Add(PS2Spawn.Box(pivot, "Waist", new Vector3(0.26f, 0.2f, 0.045f), new Vector3(0, 0, 0.004f), bodyM).GetComponent<Renderer>());
+                    if (taka) rs.Add(Disc("Boss", 0.07f, 0.06f, 0.035f, bronze));
+                    else
+                    {
+                        // Heracles' club, the device of Thebes
+                        rs.Add(PS2Spawn.Box(pivot, "Club", new Vector3(0.05f, 0.36f, 0.016f), new Vector3(0, 0.02f, 0.035f), bronze, Quaternion.Euler(0f, 0f, 18f)).GetComponent<Renderer>());
+                        rs.Add(PS2Spawn.Box(pivot, "ClubHead", new Vector3(0.09f, 0.12f, 0.018f), new Vector3(-0.045f, 0.18f, 0.036f), bronze, Quaternion.Euler(0f, 0f, 18f)).GetComponent<Renderer>());
+                    }
+                    break;
+                }
+                case ShieldShape.Spara:
+                {
+                    // the Persian infantry's tall wicker shield: canes woven through leather, a stiff leather top
+                    Color reed = Color.Lerp(new Color(0.78f, 0.66f, 0.42f), face, 0.4f);
+                    Material wick = PS2Materials.Get("wicker_" + ColorUtility.ToHtmlStringRGB(reed), PS2Textures.Wood, reed);
+                    Material darkReed = PS2Materials.Get("wicker_" + ColorUtility.ToHtmlStringRGB(reed * 0.7f), PS2Textures.Wood, reed * 0.7f);
+                    Material hide = PS2Materials.Get("leather", PS2Textures.Leather, Color.white);
+                    rs.Add(PS2Spawn.Box(pivot, "Board", new Vector3(0.52f, 1.02f, 0.035f), Vector3.zero, wick).GetComponent<Renderer>());
+                    for (int k = 0; k < 6; k++)
+                        rs.Add(PS2Spawn.Box(pivot, "Weave" + k, new Vector3(0.53f, 0.035f, 0.04f), new Vector3(0, -0.4f + k * 0.16f, 0.004f), darkReed).GetComponent<Renderer>());
+                    for (int s = -1; s <= 1; s += 2)
+                        rs.Add(PS2Spawn.Box(pivot, s < 0 ? "SideL" : "SideR", new Vector3(0.035f, 1.04f, 0.045f), new Vector3(s * 0.265f, 0, 0), hide).GetComponent<Renderer>());
+                    rs.Add(PS2Spawn.Box(pivot, "Top", new Vector3(0.56f, 0.07f, 0.05f), new Vector3(0, 0.52f, 0), hide).GetComponent<Renderer>());
+                    rs.Add(PS2Spawn.Box(pivot, "Foot", new Vector3(0.56f, 0.05f, 0.05f), new Vector3(0, -0.52f, 0), hide).GetComponent<Renderer>());
+                    break;
+                }
+                case ShieldShape.Pelta:
+                {
+                    // the Thracian pelta: a crescent of wicker and goatskin, the horns up, a hollow between them
+                    Color hideC = Color.Lerp(new Color(0.62f, 0.48f, 0.32f), face, 0.5f);
+                    Material skin = PS2Materials.Get("pelta_" + ColorUtility.ToHtmlStringRGB(hideC), PS2Textures.Leather, hideC);
+                    Material rimM = PS2Materials.Get("leather", PS2Textures.Leather, new Color(0.55f, 0.4f, 0.28f));
+                    const float R = 0.3f; const int N = 15;
+                    for (int i = 0; i < N; i++)
+                    {
+                        float x = -R + (i + 0.5f) * (2f * R / N), u = x / R;
+                        float bottom = -Mathf.Sqrt(Mathf.Max(0f, 1f - u * u)) * 0.26f - 0.02f;
+                        float top = 0.17f - Mathf.Sqrt(Mathf.Max(0f, 1f - u * u)) * 0.13f; // (the hollow: low in the middle, the horns high)
+                        float h = top - bottom;
+                        rs.Add(PS2Spawn.Box(pivot, "Slice" + i, new Vector3(2f * R / N + 0.004f, h, 0.04f), new Vector3(x, (top + bottom) * 0.5f, 0f), skin).GetComponent<Renderer>());
+                        rs.Add(PS2Spawn.Box(pivot, "Lip" + i, new Vector3(2f * R / N + 0.004f, 0.025f, 0.05f), new Vector3(x, top, 0f), rimM).GetComponent<Renderer>());
+                    }
+                    rs.Add(Disc("Boss", 0.055f, 0.05f, 0.03f, bronze));
+                    break;
+                }
+                case ShieldShape.Wicker:
+                {
+                    // a bandit's round of woven twigs: rings of darker withy
+                    Color reed = Color.Lerp(new Color(0.7f, 0.58f, 0.38f), face, 0.3f);
+                    Material wick = PS2Materials.Get("wicker_" + ColorUtility.ToHtmlStringRGB(reed), PS2Textures.Wood, reed);
+                    Material darkReed = PS2Materials.Get("wicker_" + ColorUtility.ToHtmlStringRGB(reed * 0.65f), PS2Textures.Wood, reed * 0.65f);
+                    rs.Add(Disc("Board", 0.29f, 0.04f, 0f, darkReed));
+                    rs.Add(Disc("Ring1", 0.26f, 0.045f, 0.002f, wick));
+                    rs.Add(Disc("Ring2", 0.19f, 0.05f, 0.004f, darkReed));
+                    rs.Add(Disc("Ring3", 0.16f, 0.055f, 0.006f, wick));
+                    rs.Add(Disc("Ring4", 0.09f, 0.06f, 0.008f, darkReed));
+                    break;
+                }
             }
+        }
+
+        /// <summary>An oval plate facing +Z (a disc stretched), centred at (c.x, c.y).</summary>
+        Renderer Oval(string name, float rx, float ry, float thickness, float z, Vector2 c, Material mat)
+        {
+            var r = Disc(name, rx, thickness, z, mat);
+            r.transform.localScale = new Vector3(1f, 1f, ry / rx);
+            r.transform.localPosition += new Vector3(c.x, c.y, 0f);
+            return r;
         }
 
         /// <summary>The Spartans' red (their aspis carries the lambda).</summary>

@@ -238,6 +238,12 @@ namespace Gladiator.Arena
             Color floorC = new Color(0.36f, 0.34f, 0.31f), bars = Iron * 1.1f;
             Marks["v_jail_eye"] = f.At(0f, 2.6f, 7.6f); Marks["v_jail_look"] = f.At(0f, 1f, -1f);
             Marks["v_jail2_eye"] = f.At(17f, 2.4f, -1.5f); Marks["v_jail2_look"] = f.At(-8f, 1f, -5f);
+            {
+                // chapter II: the Phocian in the sixth cell of the back row; his bars from the passage
+                float cw = (x1 - x0) / 9f, cx = x0 + 5.5f * cw;
+                Marks["jail_prisoner"] = f.At(cx, 0.05f, z0 + 1.8f); Faces["jail_prisoner"] = f.Q * Vector3.forward;
+                Marks["jail_bars"] = f.At(cx, 0.05f, z0 + 5.5f);
+            }
             RoomFloor(f, x0, z0, x1, z1, floorC);
             // the walls' grime low down, the ceiling's beams
             void Grime(float xa, float za, float xb, float zb)

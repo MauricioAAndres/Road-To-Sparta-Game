@@ -91,10 +91,12 @@ namespace Gladiator.Arena
             Jail(); Flush("jail");
             Cadmea(); { var keep = rng; rng = new System.Random(615); GreekTower(585f, 1010f, 0f, "g_ctower", new Color(0.62f, 0.16f, 0.12f)); rng = keep; } Flush("cadmea"); // (the tower with its own dice)
             Atagino(); Flush("atagino");
+            Outskirts(); // (the outskirts: their own dice, the city's untouched)
             homeLots.Clear();
             float tp = t0; string times = "";
             void Lap(string what) { float n = Time.realtimeSinceStartup; times += $" {what} {(n - tp) * 1000f:0}"; tp = n; }
             Lap("public");
+            { var keep = rng; PlanSites(); rng = keep; } // (where the two new works go: before the houses, which keep off them)
             Quarters(); Lap("quarters");
             BuildHomes(); Lap("homes");
             PlacedProps(); Lap("props");
@@ -107,6 +109,7 @@ namespace Gladiator.Arena
             foreach (var kv in chunks) { k = kv.Value; Flush("quarter" + kv.Key); }
             Lap("meshes"); Debug.Log("[TEB] the city's parts in ms:" + times);
             chunks.Clear();
+            { var keep = rng; rng = new System.Random(660); NewSites(); rng = keep; Flush("sites"); } // (two more works, on ground left free: their own dice)
             Debug.Log($"[TEB] the city built in {(Time.realtimeSinceStartup - t0):0.00} s: {Houses} houses, {Towers} towers, {cols.childCount} colliders, {Marks.Count} marks, {Lights.Count} fires");
         }
 
@@ -232,6 +235,7 @@ namespace Gladiator.Arena
             var keep = k; k = new Kit(); // the stalls put by hand go into a mesh of their own
             foreach (var p in ps)
             {
+                if (InSite(p.x, p.y, 0.5f)) continue; // (a work going up there now)
                 if (p.kind == "brasero" || p.kind == "fogata") { Brazier(p.x, p.y, p.kind == "fogata"); n++; continue; }
                 if (ThebesMapFile.IsStall(p.kind)) { Stall(p.x, p.y, p.yaw, TradeOf(p.kind), "pstall" + n); n++; continue; }
                 if (ThebesProps.Has(p.kind))
@@ -1148,6 +1152,13 @@ namespace Gladiator.Arena
             float y = G(X + hw + 2f, Y);
             foreach (float s in new[] { -1f, 1f }) Box(k.Cloth, W(X + hw + 0.7f, y + 3f, Y + s * 6.5f), new Vector3(0.05f, 2.2f, 1.2f), 0f, blue);
             Mark("barracks", X + hw + 4f, Y, 0.1f, Vector3.right);
+            // chapter II: the drain's grate low in the yard's north wall, behind the sleeping hall (one hears the soldiers)
+            {
+                float gy = G(X - 18f, Y - hd);
+                Box(k.Stone, W(X - 18f, gy + 0.35f, Y - hd - 0.62f), new Vector3(1.1f, 0.5f, 0.06f), 0f, new Color(0.06f, 0.05f, 0.05f));
+                for (int i = 0; i < 4; i++) Box(k.Wood, W(X - 18.4f + i * 0.27f, gy + 0.35f, Y - hd - 0.66f), new Vector3(0.05f, 0.5f, 0.05f), 0f, new Color(0.25f, 0.22f, 0.2f));
+                Mark("barracks_listen", X - 18f, Y - hd - 1.6f, 0.1f, Vector3.back);
+            }
             Mark("g_barracks0", X + hw + 2f, Y - 4f, 0.1f, Vector3.right);
             Mark("g_barracks1", X + hw + 2f, Y + 4f, 0.1f, Vector3.right);
             // the watchtower in the yard's west, between the halls, its door to the yard (with its own dice)
@@ -1455,6 +1466,7 @@ namespace Gladiator.Arena
                 foreach (var hs in fixd)
                 {
                     if (OnNewLot(hs.x, hs.y, hs.yaw, hs.w, hs.d)) { cleared++; continue; } // (the taverns and the pit stand there now)
+                    if (HouseOnSite2(hs)) { cleared++; continue; } // (a work going up there now)
                     rng = new System.Random(Mathf.RoundToInt(hs.x * 10f) * 73856093 ^ Mathf.RoundToInt(hs.y * 10f) * 19349663);
                     if (hs.kind == "entrable" && Home(Chunk(hs.x, hs.y), hs.x, hs.y, hs.yaw, hs.w, hs.d)) continue;
                     if (hs.kind == "entrable") { capture = false; Placed.Add(Rec(hs.x, hs.y, hs.yaw, hs.w, hs.d, hs.h, "entrable")); }

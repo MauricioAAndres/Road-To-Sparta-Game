@@ -410,7 +410,7 @@ namespace Gladiator.Arena
                 at += Vector3.up * 0.15f;
                 var f = boot.SpawnPersian(at, 2, 84 + k);
                 f.UnequipAll();
-                f.Equip(WeaponFactory.Create(WeaponLibrary.Bow));
+                f.Equip(WeaponFactory.Create(WeaponLibrary.PersianBow));
                 f.DisplayName = "Arquero persa";
                 var ai = f.GetComponent<EnemyAI>();
                 if (ai != null) { ai.Rooted = true; ai.DodgeChance = 0f; ai.DuckChance = 0f; }
@@ -1434,7 +1434,7 @@ namespace Gladiator.Arena
 
         void Update()
         {
-            if (player == null || boot == null) return;
+            if (player == null || boot == null || Chapter1Crossings.Busy) return;
             Vector3 p = player.transform.position;
             Doors(p);
             ShowCollapse();

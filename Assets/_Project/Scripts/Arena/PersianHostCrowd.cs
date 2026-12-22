@@ -58,8 +58,8 @@ namespace Gladiator.Arena
                 var f = CharacterFactory.Create("Persa", look, new Vector3(v * 4f, -400f, 0f), Quaternion.identity, 1, ArmorSet.Empty);
                 f.Spectator = true; f.Harmless = true;
                 if (f.Controller != null) f.Controller.enabled = false;
-                f.Equip(WeaponFactory.Create(WeaponLibrary.Spear));
-                var wicker = ShieldLibrary.ById("parma");
+                f.Equip(WeaponFactory.Create(WeaponLibrary.PersianSpear));
+                var wicker = ShieldLibrary.Spara;
                 if (wicker != null) Shield.Attach(f, wicker, new Color(0.62f, 0.5f, 0.3f), 1.1f);
                 men[v] = f;
             }

@@ -172,10 +172,48 @@ namespace Gladiator.Arena
             new Place { Id = "vines", Name = "LOS VIÑEDOS", X = 865, Y = 265, R = 90 },
             new Place { Id = "post1", Name = "PUESTO PERSA", X = 1090, Y = 245, R = 40 },
             new Place { Id = "post2", Name = "PUESTO PERSA DEL RIO", X = 1210, Y = 405, R = 40 },
-            new Place { Id = "pcamp", Name = "EL CAMPAMENTO PERSA", X = 150, Y = 850, R = 90 },
+            new Place { Id = "pcamp", Name = "EL CAMPAMENTO PERSA", X = 140, Y = 845, R = 125 },
+            // the outskirts: the quarry in the southern hills, the old citadel and its tomb, the woodcutters, the farms,
+            // the houses outside the Proitide gate, the tombs by the Electra gate, the potters by the Ismenos
+            new Place { Id = "quarry", Name = "LA CANTERA", X = 565, Y = 1468, R = 55 },
+            new Place { Id = "citadel", Name = "LA CIUDADELA DE LOS MINIAS", X = CitadelX, Y = CitadelY, R = 60 },
+            new Place { Id = "tholos", Name = "EL TESORO DE MINIAS", X = TholosX, Y = TholosY, R = 22 },
+            new Place { Id = "woodcut", Name = "EL CAMPO DE LOS LEÑADORES", X = 25, Y = 1055, R = 38 },
+            new Place { Id = "farm_ismenos", Name = "LA GRANJA DEL ISMENO", X = 1335, Y = 770, R = 45 },
+            new Place { Id = "farm_dirce", Name = "LA GRANJA DE DIRCE", X = 205, Y = 1180, R = 45 },
+            new Place { Id = "farm_south", Name = "LA GRANJA DEL CAMINO DEL SUR", X = 815, Y = 1320, R = 45 },
+            new Place { Id = "farm_postern", Name = "LA GRANJA DE LA POTERNA", X = 1010, Y = 440, R = 40 },
+            new Place { Id = "suburb", Name = "EL ARRABAL DE LA PROITIDE", X = 735, Y = 485, R = 42 },
+            new Place { Id = "tombs", Name = "LAS TUMBAS DE LA PUERTA ELECTRA", X = 733, Y = 1228, R = 35 },
+            new Place { Id = "potters", Name = "LOS ALFAREROS DEL ISMENO", X = 1228, Y = 895, R = 28 },
             new Place { Id = "apollo", Name = "EL TEMPLO DE APOLO ISMENIO", X = 1285, Y = 1135, R = 40 },
             new Place { Id = "city", Name = "TEBAS", X = 745, Y = 860, R = 0 },
         };
+
+        /// <summary>The old citadel on its hill west of the burnt ruins, and its domed tomb at the hill's foot.</summary>
+        public const float CitadelX = 60f, CitadelY = 430f, TholosX = 38f, TholosY = 506f;
+
+        /// <summary>The tracks out to the outskirts (dirt, drawn and kept clear of trees; not the map file's roads).</summary>
+        public static readonly Line[] Tracks =
+        {
+            new Line { Id = "x_quarry", Width = 4f, Pts = V(697,1345, 650,1385, 605,1420, 575,1442) },
+            new Line { Id = "x_citadel", Width = 3.5f, Pts = V(345,240, 280,290, 215,330, 160,390, 125,425, 104,430) },
+            new Line { Id = "x_wood", Width = 3.5f, Pts = V(262,862, 262,925, 232,985, 150,1030, 60,1052) },
+            new Line { Id = "x_ismenos", Width = 3f, Pts = V(1290,900, 1300,840, 1322,782) },
+            new Line { Id = "x_south", Width = 3f, Pts = V(700,1300, 760,1312, 803,1318) },
+            new Line { Id = "x_dirce", Width = 3f, Pts = V(232,985, 222,1080, 212,1166) },
+        };
+        public static float TrackDist(float X, float Y) { float best = 1e9f; foreach (var t in Tracks) best = Mathf.Min(best, DistTo(t.Pts, X, Y, out _) - t.Width * 0.5f); return best; }
+
+        /// <summary>The farms' fields (plan boxes x0, y0, x1, y1; ploughed when the last is 1, stubble when 0).</summary>
+        public static readonly Vector4[] Fields =
+        {
+            new Vector4(1290, 690, 1420, 745), new Vector4(1360, 795, 1430, 850),
+            new Vector4(130, 1105, 190, 1160), new Vector4(130, 1205, 262, 1252),
+            new Vector4(840, 1250, 930, 1300), new Vector4(840, 1340, 930, 1390),
+            new Vector4(960, 395, 1060, 425),
+        };
+        public static bool InField(float X, float Y, float pad = 0f) { foreach (var f in Fields) if (X > f.x - pad && X < f.z + pad && Y > f.y - pad && Y < f.w + pad) return true; return false; }
 
         // ------------------------------------------------------------------ the ground
         public const float Cell = 5f, GX0 = -300f, GY0 = -260f;
@@ -228,6 +266,9 @@ namespace Gladiator.Arena
             // the Cadmea's hill
             float dx = (X - 640f) / 260f, dy = (Y - 1065f) / 150f, d = Mathf.Sqrt(dx * dx + dy * dy);
             h += 12f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1f, 0.62f, d));
+            // the old citadel's hill
+            float ex = (X - CitadelX) / 80f, ey = (Y - CitadelY) / 70f, de = Mathf.Sqrt(ex * ex + ey * ey);
+            h += 13f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1f, 0.5f, de));
             // the shore, down into the sea
             float s = X - CoastX(Y);
             if (s > -110f) h = Mathf.Lerp(h, -5f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-110f, 35f, s)));
@@ -293,9 +334,16 @@ namespace Gladiator.Arena
                     }
                     terraces.Add(new Pad { At = at, Along = Vector2.right, HU = 9f, HV = 11.5f, Level = (lo + hi) * 0.5f, Ease = Mathf.Clamp(5f * (hi - lo) * 0.5f + 5f, 8f, 30f) });
                 }
+                // the quarry's floor: one level at the foot of the cut, easing into the hill behind it
+                {
+                    var at = new Vector2(QuarryX, QuarryY);
+                    terraces.Add(new Pad { At = at, Along = Vector2.right, HU = 42f, HV = 20f, Level = Base(at.x, at.y - 18f), Ease = 18f });
+                }
                 return terraces;
             }
         }
+        /// <summary>The quarry's floor (its middle) in the southern hills; the cut rises south of it.</summary>
+        public const float QuarryX = 565f, QuarryY = 1458f;
 
         static float Raw(float X, float Y)
         {
@@ -433,6 +481,18 @@ namespace Gladiator.Arena
             c = Color.Lerp(c, new Color(0.52f, 0.48f, 0.42f) * (0.85f + 0.2f * n2), rock);
             // fields round the farm: wheat stubble, ploughed earth
             if (X > 180f && X < 520f && Y > 150f && Y < 330f) c = Color.Lerp(c, (Mathf.Repeat(X * 0.021f + Y * 0.013f, 1f) < 0.5f ? new Color(0.72f, 0.62f, 0.36f) : new Color(0.5f, 0.38f, 0.24f)), 0.65f);
+            // the outskirts' fields: stubble and ploughed earth in strips
+            foreach (var f in Fields)
+                if (X > f.x && X < f.z && Y > f.y && Y < f.w)
+                {
+                    bool ew = (f.z - f.x) > (f.w - f.y);
+                    float stripe = Mathf.Repeat((ew ? Y : X) * 0.11f, 1f);
+                    c = Color.Lerp(c, stripe < 0.5f ? new Color(0.74f, 0.64f, 0.38f) : new Color(0.52f, 0.4f, 0.25f), 0.7f);
+                }
+            // the quarry's white dust, the woodcutters' chips, the old citadel's grey stones
+            { float q = 1f - Mathf.InverseLerp(30f, 60f, Vector2.Distance(new Vector2(X, Y), new Vector2(QuarryX, QuarryY + 12f))); c = Color.Lerp(c, new Color(0.8f, 0.77f, 0.68f) * (0.92f + 0.12f * n2), q * 0.85f); }
+            { float w = 1f - Mathf.InverseLerp(14f, 30f, Vector2.Distance(new Vector2(X, Y), new Vector2(25f, 1055f))); c = Color.Lerp(c, new Color(0.56f, 0.45f, 0.3f), w * 0.6f); }
+            { float ci = 1f - Mathf.InverseLerp(30f, 50f, Vector2.Distance(new Vector2(X, Y), new Vector2(CitadelX, CitadelY))); c = Color.Lerp(c, new Color(0.56f, 0.53f, 0.46f) * (0.9f + 0.15f * n2), ci * 0.6f); }
             // the vineyards' earth
             if (X > 790f && X < 940f && Y > 150f && Y < 380f) c = Color.Lerp(c, new Color(0.5f, 0.4f, 0.27f), 0.7f);
             // the burnt ruins
@@ -448,7 +508,7 @@ namespace Gladiator.Arena
             float cd = CityDepth(X, Y);
             if (cd > -6f) c = Color.Lerp(c, new Color(0.6f, 0.53f, 0.42f) * (0.92f + 0.12f * n2), Mathf.InverseLerp(-6f, 4f, cd));
             // the Persians' camp: trampled
-            float pc = 1f - Mathf.InverseLerp(50f, 95f, Vector2.Distance(new Vector2(X, Y), new Vector2(150f, 850f)));
+            float pc = 1f - Mathf.InverseLerp(95f, 135f, Vector2.Distance(new Vector2(X, Y), new Vector2(140f, 845f)));
             c = Color.Lerp(c, new Color(0.55f, 0.47f, 0.36f), pc * 0.7f);
             return c;
         }

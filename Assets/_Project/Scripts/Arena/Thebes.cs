@@ -25,6 +25,18 @@ namespace Gladiator.Arena
         public static readonly string[] Ways = { "cart", "grate", "boat", "mine" };
         /// <summary>In villagers' clothes (the village's), not in the mercenaries'.</summary>
         public static bool Villager;
+        /// <summary>What chapter I left behind that Thebes hears of ("village": Nicias's village rebuilt; "kleandros": his
+        /// three jobs done; "persians": fought on the Persians' side). Taken at chapter I's end, kept in the facts as "ch1_x".</summary>
+        public static readonly HashSet<string> Past = new HashSet<string>();
+        public static void TakePast(Chapter1Quests q)
+        {
+            Past.Clear();
+            if (q == null) return;
+            if (q.Has("village_rebuilt")) Past.Add("village");
+            if (q.Has("clothes_given")) Past.Add("kleandros");
+            if (q.Has("skirm0_persians")) Past.Add("persians");
+            Debug.Log($"[TEB] from chapter I: [{string.Join(", ", Past)}]");
+        }
         public static int Day = 1;
         public static float Hour = ArriveHour;
         public const float ArriveHour = 22f;
@@ -42,6 +54,12 @@ namespace Gladiator.Arena
         static void ResetStatics() { Active = false; Day = 1; Hour = ArriveHour; Way = "cart"; Resume = false; Villager = false; FromWall = false; }
         /// <summary>The clothes over the wall, as the inventory calls them.</summary>
         public static string Cloth => Villager ? "ropa_aldeano" : "ropa_mercenario";
+        /// <summary>Teon's boat and the river under the grate: Pantites and his three came over with him (no rope to
+        /// throw); the cart and the mine: he came alone, and they wait outside the wall.</summary>
+        /// <summary>Where the four stand when they came over with him: in a file at his right hand (not between him
+        /// and the camera behind him).</summary>
+        public static Vector3 GroupSide { get { Vector3 f = StartFacing; f.y = 0f; return Vector3.Cross(Vector3.up, f.sqrMagnitude > 0.01f ? f.normalized : Vector3.forward); } }
+        public static bool Together => !FromWall && (Way == "boat" || Way == "grate");
 
         public static void Advance(float hours) { Hour += hours; while (Hour >= 24f) { Hour -= 24f; Day++; } }
         public static void SetClock(double c) { Day = (int)(c / 24.0); Hour = (float)(c - Day * 24.0); }
@@ -72,9 +90,9 @@ namespace Gladiator.Arena
         public static void FromMenu()
         {
             ChapterSave.ClearChapter2();
-            Villager = false;
+            Villager = false; Past.Clear();
             Gladiator.Combat.Pack.Reset();
-            Gladiator.Combat.Pack.Receive(Gladiator.Combat.Pack.KeyOf(Gladiator.Combat.WeaponLibrary.Dagger));
+            Gladiator.Combat.Pack.Receive(Gladiator.Combat.Pack.KeyOf(Gladiator.Combat.WeaponLibrary.Encheiridion));
             Chapter1Loot.Drachmas = 40; // a purse to try the taverns and the pit with
             Debug.Log("[TEB] chapter II from the menu: on the wall by the rope");
             StartOffline("cart", false, true);
@@ -161,6 +179,7 @@ namespace Gladiator.Arena
             ThebesAlarm.Attach(gameObject, p, this, watch, h); // the guards at the crossings, the hunt, the jail
             ThebesHomes.Attach(gameObject, p); // the homes you walk into
             ThebesInnLife.Attach(gameObject, p, h, this); // the two taverns more, the boxers' pit
+            ThebesMain.Attach(gameObject, p, h, this, GetComponent<ArenaBootstrap>()); // the main line: the seal, the cart, the watch
             ThebesPlazaLife.Attach(gameObject, p); // neighbours on the benches by the fountains, children at play
             ThebesBarracksLife.Attach(gameObject, p); // the soldiers training in the barracks' yard, by day
             ThebesHens.Attach(gameObject, p); // hens before the doors (and the ground for the goats, dogs and horses)
@@ -176,8 +195,10 @@ namespace Gladiator.Arena
             {
                 var l = new List<KeyValuePair<string, string>>();
                 if (!Has("rope")) l.Add(new KeyValuePair<string, string>("Soga", "Una soga larga y fuerte. Desde el adarve, junto a la torre de la escalera, tirasela a Pantites."));
+                ThebesMain.Instance?.Quests(l);
                 return l;
             };
+            if (!Thebes.Resume) foreach (var pa in Thebes.Past) facts.Add("ch1_" + pa);
             // from the save: the facts, the clock; in the tavern with the four at their tables
             if (Thebes.Resume)
             {
@@ -228,6 +249,7 @@ namespace Gladiator.Arena
                 bannerOff = Time.time + 5f;
                 yield break;
             }
+            if (Thebes.Together && !Has("rope")) { yield return TogetherScene(); yield break; }
             // not chapter II yet: that begins once the four are over the wall too (the rope)
             string sub = Thebes.Way == "boat" ? "TEON TE HA DEJADO EN LA PLAYA, AL SUR DE LA MURALLA"
                        : Thebes.Way == "grate" ? "HAS PASADO BAJO LA REJA QUEMADA, CON EL AGUA AL PECHO"
@@ -292,6 +314,7 @@ namespace Gladiator.Arena
             string key, name;
             if (!Has("rope")) { key = "rope"; name = "LA SOGA"; }
             else if (!Has("tavern")) { bool inCity = ThebesGen.InCity(player.transform.position); key = inCity ? "tavern_door" : "poterna_out"; name = inCity ? "LA TABERNA" : "LA POTERNA"; }
+            else if (ThebesMain.Instance != null && ThebesMain.Instance.Target(out var mt, out var mn)) { hud.Compass.Target = mt; hud.Compass.TargetName = mn; return; }
             else { key = "electra_in"; name = "PUERTA ELECTRA"; }
             if (M.TryGetValue(key, out var at)) { hud.Compass.Target = at; hud.Compass.TargetName = name; }
         }
@@ -369,13 +392,19 @@ namespace Gladiator.Arena
             if (!Has("rope") && M.TryGetValue("rope", out var rope) && Flat(p - rope) < 2.6f && Mathf.Abs(p.y - rope.y) < 1.6f)
             { want = "TIRAR LA SOGA A PANTITES"; act = () => Act("rope"); }
             else if (Has("tavern") && M.TryGetValue("electra_in", out var ex) && Flat(p - ex) < 9f)
-            { want = "SALIR DE TEBAS POR LA PUERTA ELECTRA (FIN DEL CAPITULO)"; act = () => Act("exit"); }
-            else if (Has("tavern") && M.TryGetValue("tavern_sleep", out var bed) && Flat(p - bed) < 4.5f && ThebesCity.InTavern(p))
+            {
+                var mm = ThebesMain.Instance;
+                if (mm == null || mm.Ready && ThebesMain.Dawn) { want = "SALIR DE TEBAS POR LA PUERTA ELECTRA (FIN DEL CAPITULO)"; act = () => Act(mm != null && mm.AmbushDue ? "ambush" : "exit"); if (mm != null && (mm.Ambushing || mm.Raiding)) { want = null; act = null; } }
+                else if (mm.Ready) { want = "PUERTA ELECTRA"; act = () => hud?.ShowMessage("LOS CARROS SALEN AL ALBA: DUERME EN LA TABERNA Y VEN AL AMANECER", 4f); }
+                else { want = "PUERTA ELECTRA"; act = () => hud?.ShowMessage("LOS PERSAS REVISAN A TODO EL QUE SALE. TE FALTA: " + mm.Missing(), 5f); }
+            }
+            else if (Has("tavern") && M.TryGetValue("tavern_sleep", out var bed) && Flat(p - bed) < 4.5f && ThebesCity.InTavern(p) && !(ThebesMain.Instance != null && (ThebesMain.Instance.Raiding || ThebesMain.Instance.RaidDue)))
             {
                 bool late = Thebes.Hour >= 19f || Thebes.Hour < 5f;
                 want = late ? "DORMIR HASTA EL AMANECER" : "DESCANSAR HASTA LA NOCHE";
                 act = () => Act("sleep");
             }
+            if (want == null && Has("tavern")) ThebesMain.Instance?.Offer(p, ref want, ref act);
             if (want == null && Has("tavern")) ThebesInnLife.Instance?.Offer(p, ref want, ref act); // the taverns' keepers, the pit
             string text = want != null ? (GameInput.UsingGamepad ? "(A) " : "[E] ") + want : null;
             if (text != prompt) { prompt = text; if (hud != null) hud.PromptOverride = text; }
@@ -399,6 +428,8 @@ namespace Gladiator.Arena
                 case "tavern": StartCoroutine(TavernScene()); break;
                 case "sleep": StartCoroutine(Sleep()); break;
                 case "exit": StartCoroutine(Exit()); break;
+                case "raid": case "ambush": ThebesMain.Instance?.RunScene(what); break;
+                default: if (what.StartsWith("m_")) ThebesMain.Instance?.Done(what.Substring(2)); break;
             }
         }
 
@@ -449,6 +480,14 @@ namespace Gladiator.Arena
             {
                 Put(player, M["tavern_in"] + Vector3.right * slot * 1.2f);
             }
+            else if (Has("rope") && Thebes.Together)
+            {
+                // the boat, the river: back where they came ashore, the four with him
+                Vector3 at = Thebes.StartPos + Vector3.right * slot * 1.4f;
+                Put(player, at);
+                player.SetFacing(Thebes.StartFacing);
+                watch.PutGroup(at, Thebes.GroupSide);
+            }
             else if (Has("rope"))
             {
                 Vector3 foot = M["rope_foot"] + Vector3.right * slot * 1.4f;
@@ -497,6 +536,38 @@ namespace Gladiator.Arena
             if (pc != null) pc.enabled = true;
             InScene = false;
             Debug.Log($"[TEB] the jail ({Jailed}): out at {player.transform.position}, day {Thebes.Day} {Journey.Clock(Thebes.Hour)}");
+        }
+
+        /// <summary>The boat, the river: the five are over the wall already. No rope: Pantites at his side, the contact
+        /// in the city, and chapter II begins.</summary>
+        IEnumerator TogetherScene()
+        {
+            InScene = true;
+            var pc = Freeze();
+            facts.Add("rope");
+            watch.PutGroup(player.transform.position, Thebes.GroupSide);
+            watch.Mode = ThebesWatch.GroupMode.Follow;
+            string sub = Thebes.Way == "boat" ? "TEON OS HA DEJADO EN LA PLAYA, AL SUR DE LA MURALLA"
+                                              : "HABEIS PASADO BAJO LA REJA QUEMADA, CON EL AGUA AL PECHO";
+            hud?.ShowBanner("AL OTRO LADO DE LA MURALLA", sub, new Color(0.75f, 0.8f, 1f));
+            yield return new WaitForSeconds(3.5f);
+            hud?.HideBanner();
+            yield return Talk("PANTITES", Thebes.Way == "boat"
+                ? "LOS CINCO EN TIERRA, Y NI UN GUARDIA EN LA PLAYA. TEON SE HA GANADO SU PLATA."
+                : "LOS CINCO AL OTRO LADO, Y EL CENTINELA SIGUE MIRANDO AL NORTE. NADIE NOS HA VISTO.");
+            yield return Talk("PANTITES", "ESCUCHA: EN TEBAS TENEMOS UN CONTACTO, ISMENIAS, EL TABERNERO. EL NOS SACARA DE LA CIUDAD CUANDO LLEGUE EL MOMENTO.");
+            yield return Talk("PANTITES", "NOS ESPERA EN SU TABERNA: NOS HA DEJADO ABIERTA LA POTERNA DEL NORESTE. AGACHADOS, Y LEJOS DE LAS ANTORCHAS.");
+            hud?.ShowBanner("CAPITULO II:  TEBAS", "LLEGAD A LA TABERNA DE ISMENIAS SIN QUE OS VEA LA GUARDIA", new Color(1f, 0.8f, 0.25f));
+            bannerOff = Time.time + 5f;
+            Gladiator.Audio.AudioManager.Flat2D("horn_start", 0.25f);
+            ChapterTwoShown = true;
+            if (pc != null) pc.enabled = true;
+            InScene = false;
+            Debug.Log($"[TEB] together over the wall by {Thebes.Way}: the group following; chapter II begins");
+            yield return new WaitForSeconds(5.5f);
+            if (!Hold) hud?.ShowMessage("DE PIE LA GUARDIA OS VE DE LEJOS: AGACHATE (" + InputBindings.Short(GameAction.Crouch) + ")", 4f);
+            yield return new WaitForSeconds(4.3f);
+            if (!Hold) hud?.ShowMessage("Y NO OS ACERQUEIS A LAS ANTORCHAS", 3.5f);
         }
 
         int SlotOffset() { var n = Net; if (n == null) return 0; int s = n.SlotOf(n.LocalId); return s - (n.Players.Count - 1) / 2; }
@@ -557,7 +628,12 @@ namespace Gladiator.Arena
             Debug.Log("[TEB] mission done: Pantites in the tavern");
             yield return Talk("ISMENIAS, EL TABERNERO", "PASAD, PASAD. NADIE OS HA VISTO ENTRAR... AQUI ESTAIS A SALVO: LOS PERSAS BEBEN MI VINO, PERO NO MIRAN DEBAJO DE MIS MESAS.");
             yield return Talk("PANTITES", "DOS DIAS, ESPARTANO. ANTES DE LA TERCERA NOCHE LOS PERSAS CIERRAN LA CIUDAD. CON ESA ROPA PUEDES ANDAR POR LAS CALLES DE DIA.");
-            yield return Talk("PANTITES", "CUANDO ESTEMOS LISTOS, SALDREMOS POR LA PUERTA ELECTRA, AL SUR, CON LOS CARROS DEL ALBA. AHORA, A DORMIR.");
+            yield return Talk("ISMENIAS, EL TABERNERO", "POR LA PUERTA ELECTRA, AL SUR, SALEN AL ALBA LOS CARROS DE LOS LABRADORES. PERO LOS PERSAS REVISAN A TODO EL QUE SALE: OS HACEN FALTA TRES COSAS.");
+            yield return Talk("ISMENIAS, EL TABERNERO", "UN SALVOCONDUCTO CON EL SELLO DE LA CIUDAD: SE GUARDA EN LA SALA DEL CONSEJO, EN EL AGORA. DE NOCHE SOLO LA CUIDAN DOS CENTINELAS. O PREGUNTA EN EL FOSO DE LOS PUGILES: HAY UN ESCRIBA QUE APUESTA LO QUE NO ES SUYO.");
+            yield return Talk("ISMENIAS, EL TABERNERO", "UN CARRO, Y UN LABRADOR QUE SEPA CALLAR: BUSCALO DE DIA EN EL MERCADO DEL AGORA.");
+            yield return Talk("ISMENIAS, EL TABERNERO", "Y SABER CUANDO CAMBIA LA GUARDIA DE LA PUERTA. LOS SOLDADOS FRANCOS BEBEN EN LA TABERNA DEL TUERTO AL ANOCHECER: UN VINO AFLOJA CUALQUIER LENGUA. O ESCUCHA DE NOCHE JUNTO AL CUARTEL.");
+            facts.Add("q_gate");
+            yield return Talk("PANTITES", "TRES COSAS EN DOS DIAS. AHORA, A DORMIR.");
             yield return Fade(1f, 0.8f);
             if (Thebes.Hour >= 12f) Thebes.Day++;
             Thebes.Hour = 7f;
@@ -617,8 +693,11 @@ namespace Gladiator.Arena
             Leaving = true; InScene = true;
             var pc = Freeze();
             if (hud != null) hud.PromptOverride = null;
+            if (ThebesMain.Instance != null) yield return ThebesMain.Instance.ExitWords();
             yield return Fade(1f, 1f);
-            hud?.ShowBanner("LA PUERTA ELECTRA", "AL ALBA, ENTRE LOS CARROS DE LOS LABRADORES, PANTITES, SUS HOPLITAS Y TU SALIS DE TEBAS", new Color(1f, 0.8f, 0.25f));
+            hud?.ShowBanner("LA PUERTA ELECTRA", ThebesMain.Instance != null && ThebesMain.Instance.Ready
+                ? "AL ALBA, ESCONDIDOS EN EL CARRO DE " + ThebesMain.CarterName.ToUpperInvariant() + " Y CON EL SELLO DE LA CIUDAD, PASAIS MIENTRAS CAMBIA LA GUARDIA"
+                : "AL ALBA, ENTRE LOS CARROS DE LOS LABRADORES, PANTITES, SUS HOPLITAS Y TU SALIS DE TEBAS", new Color(1f, 0.8f, 0.25f));
             facts.Add("left");
             Save();
             ChapterSave.Open(3);
@@ -664,6 +743,10 @@ namespace Gladiator.Arena
         // ------------------------------------------------------------------ the tests
         public void DebugAct(string what) => Run(what);
         public void DebugFact(string f) => facts.Add(f);
+        public void Learn(string f) => facts.Add(f);
+        public void BannerFor(float secs) => bannerOff = Time.time + secs;
+        public void DebugForget(string f) => facts.Remove(f);
+        public void DebugReset() => StartCoroutine(Reset("¡OS HAN DESCUBIERTO!", "PRUEBA", true));
     }
 
     // =====================================================================================================================
@@ -810,6 +893,578 @@ namespace Gladiator.Arena
             pl.Move(Vector3.zero);
         }
         bool walked;
+
+        /// <summary>"-ch2main": the main line: Ismenias's three things (the seal by night past the sentries, the carter
+        /// in the agora by day, the soldier at the One-Eye's in the evening) and the gate that wants all three, at dawn.</summary>
+        IEnumerator MainRun()
+        {
+            var M = ThebesCity.Marks; var MM = ThebesMain.Instance; var hud = FindAnyObjectByType<GameHUD>();
+            ThebesDirector.Hold = true;
+            D.DebugFact("rope"); D.DebugFact("tavern"); D.DebugFact("q_gate");
+            Wt.Mode = ThebesWatch.GroupMode.Tavern; Wt.SeatGroup();
+            void Hour(float h) { Thebes.Hour = h; DayNightCycle.ForcedHour = h; }
+            System.Action Press(Vector3 at)
+            {
+                ThebesDirector.Put(pl, at);
+                string want = null; System.Action act = null;
+                MM.Offer(at, ref want, ref act);
+                Log($"main: at {at} E says '{want}'");
+                return act;
+            }
+            Chapter1Loot.Drachmas = 40;
+            Log($"main: way {Thebes.Way}, carter {ThebesMain.CarterName}, {MM.Sentries.Count} sentries at {(MM.Sentries[0].transform.position - M["seal_post0"]).magnitude:0.0} m from their post; purse {Chapter1Loot.Drachmas}");
+            // the seal by day: not now
+            Hour(10f); yield return Wait(1f);
+            Press(M["seal_box"] + Vector3.back * 0.9f)?.Invoke(); yield return Wait(0.6f);
+            Log($"main: the seal by day taken={D.Has("seal")} (expected False); sentries out={MM.Sentries.FindAll(f => f.gameObject.activeSelf).Count} (expected 0)");
+            yield return Shot("main_1_sello_de_dia");
+            // the carter in the agora
+            yield return Wait(0.5f);
+            var c = MM.Carter; Log($"main: the carter there={c != null && c.gameObject.activeSelf}");
+            Press(c.transform.position + c.transform.forward * 1.6f)?.Invoke();
+            pl.SetFacing(c.transform.position - pl.transform.position); cam.SnapToTarget();
+            yield return Wait(2f); yield return Shot("main_2_carro");
+            for (float t = 0f; t < 20f && !D.Has("carter"); t += 0.5f) yield return Wait(0.5f);
+            if (!D.Has("carter") && Gladiator.UI.ChoiceMenu.Instance != null && Gladiator.UI.ChoiceMenu.Instance.IsOpen)
+            {
+                Log("main: the carter's price: " + Gladiator.UI.ChoiceMenu.Instance.Describe());
+                yield return Shot("main_2b_precio");
+                Gladiator.UI.ChoiceMenu.Instance.ChooseLabel("PAGARLE"); yield return Wait(1f);
+            }
+            Log($"main: the cart={D.Has("carter")} (expected True); steps {MM.Count}/3");
+            // the seal by night: seen standing at the porch, then taken
+            Hour(23.5f); yield return Wait(1.2f);
+            var s0 = MM.Sentries[0];
+            ThebesDirector.Put(pl, s0.transform.position + s0.transform.forward * 6f); pl.SetFacing(-s0.transform.forward); cam.SnapToTarget();
+            int a0 = ThebesAlarm.Instance != null ? ThebesAlarm.Instance.Alarms : 0;
+            hud?.HideBanner(); hud?.Dialogue?.Hide();
+            yield return Wait(0.4f); yield return Shot("main_3_centinelas");
+            yield return Wait(2.5f);
+            Log($"main: standing before the sentries: alarms {a0} -> {ThebesAlarm.Instance?.Alarms} (expected one more)");
+            ThebesAlarm.Instance?.DebugEndQuiet(); ThebesAlarm.Instance?.Clear(); yield return Wait(1f);
+            Press(M["seal_box"] + Vector3.back * 0.9f)?.Invoke(); yield return Wait(0.5f);
+            cam.SnapToTarget(); yield return Shot("main_4_sello");
+            Log($"main: the seal by night={D.Has("seal")} (expected True)");
+            // the soldier at the One-Eye's
+            Hour(15f);
+            var opt = MM.Counter("inn_tuerto");
+            Log($"main: the One-Eye's by day: {opt.Count} option, enabled={opt.Count > 0 && opt[0].Enabled} (expected False)");
+            Hour(19.5f);
+            opt = MM.Counter("inn_tuerto");
+            Log($"main: the One-Eye's at dusk: '{(opt.Count > 0 ? opt[0].Label : "")}' enabled={opt.Count > 0 && opt[0].Enabled}");
+            if (M.TryGetValue("inn_tuerto_door", out var td)) { ThebesDirector.Put(pl, td); cam.SnapToTarget(); }
+            if (opt.Count > 0 && opt[0].Enabled) opt[0].OnChoose();
+            yield return Wait(3f); yield return Shot("main_5_soldado");
+            for (float t = 0f; t < 20f && !D.Has("guardchange"); t += 0.5f) yield return Wait(0.5f);
+            Log($"main: the change of the guard={D.Has("guardchange")}; ready={MM.Ready}; purse {Chapter1Loot.Drachmas}");
+            // the gate: by day, at dawn
+            ThebesDirector.Hold = false;
+            Hour(13f); ThebesDirector.Put(pl, M["electra_in"]); yield return Wait(1f);
+            Log($"main: the gate at noon: E says '{hud?.PromptOverride}'");
+            Hour(6f); yield return Wait(1f);
+            Log($"main: the gate at dawn: E says '{hud?.PromptOverride}'");
+            ThebesDirector.Hold = true;
+            yield return Shot("main_6_puerta");
+            var items = new List<KeyValuePair<string, string>>(); MM.Quests(items);
+            Log($"main: the mission: {string.Join(" | ", items.ConvertAll(k => k.Key))}");
+            D.Act("exit"); yield return Wait(4.5f);
+            yield return Shot("main_7_salida");
+            Log($"main: left={D.Has("left")}");
+        }
+
+        /// <summary>"-ch2carts": the two new works (where they went, their builders), then each cart: its way, whether it
+        /// runs into a house, who drives it, what it carries, a picture of it on its way.</summary>
+        IEnumerator CartsRun()
+        {
+            var M = ThebesCity.Marks;
+            foreach (var f in new[] { "rope", "tavern", "q_gate" }) D.DebugFact(f);
+            Wt.Watching = false;
+            var pcx = pl.GetComponent<PlayerController>(); if (pcx != null) pcx.enabled = false;
+            Thebes.Day = 1; Thebes.Hour = 10f; DayNightCycle.ForcedHour = 10f;
+            Log($"carts: the works {ThebesCity.Sites.Count} (expected 2): {string.Join("; ", ThebesCity.Sites.ConvertAll(v => $"({v.x:0},{v.y:0}) yaw {v.z:0} in {ThebesDirector.Region(ThebesGen.At(v.x, v.y, 0f))}"))}");
+            for (int i = 0; i < ThebesCity.Sites.Count; i++)
+            {
+                var v = ThebesCity.Sites[i]; var q = Quaternion.Euler(0f, v.z, 0f);
+                var fr = q * new Vector3(0f, 0f, 1f); var sd = q * new Vector3(1f, 0f, 0f);
+                Vector3 c = ThebesGen.At(v.x, v.y, 0f);
+                ThebesDirector.Put(pl, M["site" + i]); yield return Wait(2f);
+                int shown = 0; foreach (var f in FindObjectsByType<Fighter>(FindObjectsSortMode.None)) if (f.gameObject.activeInHierarchy && f.DisplayName != null && (f.DisplayName == "Cantero" || f.DisplayName == "Escultor" || f.DisplayName == "Albañil" || f.DisplayName == "Ladrillero" || f.DisplayName == "Peon de obra") && (f.transform.position - c).magnitude < 25f) shown++;
+                Log($"carts: work {i}: builders there {shown}");
+                ThebesDirector.Put(pl, c + fr * 30f + Vector3.up); yield return Wait(1f);
+                yield return View("obra" + i + "_a", c + fr * 22f + sd * 12f + Vector3.up * 11f, c + Vector3.up * 1.5f, 10f);
+                yield return View("obra" + i + "_b", c - fr * 20f - sd * 14f + Vector3.up * 9f, c + Vector3.up * 1.5f, 10f);
+            }
+            var T = ThebesTraffic.Instance;
+            for (float t = 0f; t < 40f && (T == null || !T.Ready || T.Carts.Count == 0); t += 0.5f) yield return Wait(0.5f);
+            yield return Wait(3f);
+            Log($"carts: {T.Carts.Count} (expected 6); started={T.Started} tavern={D.Has("tavern")} night={Thebes.Night} hour={Thebes.Hour:0.0}");
+            var half = new Vector3(0.7f, 0.6f, 0.7f);
+            foreach (var c in T.Carts)
+            {
+                int hit = 0; string where = "";
+                for (int i = 1; i < c.Path.Count; i++)
+                {
+                    float len = (c.Path[i] - c.Path[i - 1]).magnitude;
+                    for (float s = 0f; s < len; s += 1f)
+                    {
+                        Vector3 p = Vector3.Lerp(c.Path[i - 1], c.Path[i], s / len);
+                        float h = ThebesGen.HeightAt(p.x, p.z);
+                        { var hs = Physics.OverlapBox(new Vector3(p.x, h + 1.4f, p.z), half, Quaternion.identity, Ragdoll.GroundMask & ~(1 << 2), QueryTriggerInteraction.Ignore); if (hs.Length > 0) { hit++; if (where.Length < 200) where += $" ({ThebesGen.PX(p.x):0},{ThebesGen.PY(p.z):0}) {hs[0].name}/{hs[0].transform.parent?.name};"; } }
+                    }
+                }
+                Log($"carts: {c.Name} carrying '{c.Load}', {c.Length:0} m by {string.Join(" > ", c.StopNames)}; a round {c.Cycle / 60f:0} min; {hit} metres through something{where}; driver={(c.Driver != null)}, riders {c.Riders.Count}");
+            }
+            // two hours of play: how often two moving carts come within 2.2 m of each other (their middles), down the middle of
+            // the streets and each on its side
+            {
+                int mid = 0, lanes = 0, narrow = 0, movingSamples = 0;
+                for (float t = 0f; t < 7200f; t += 1f)
+                    for (int i = 0; i < T.Carts.Count; i++)
+                    {
+                        var a0 = T.Sample(T.Carts[i], t, false, out bool ma); var a1 = T.Sample(T.Carts[i], t, true, out _);
+                        if (ma) { movingSamples++; if ((a1 - a0).sqrMagnitude < 0.3f) narrow++; }
+                        for (int j = i + 1; j < T.Carts.Count; j++)
+                        {
+                            var b0 = T.Sample(T.Carts[j], t, false, out bool mb); var b1 = T.Sample(T.Carts[j], t, true, out _);
+                            if (!ma && !mb) continue;
+                            if (Vector2.Distance(new Vector2(a0.x, a0.z), new Vector2(b0.x, b0.z)) < 2.2f) mid++;
+                            if (Vector2.Distance(new Vector2(a1.x, a1.z), new Vector2(b1.x, b1.z)) < 2.2f) lanes++;
+                        }
+                    }
+                Log($"carts: in two hours, seconds with two carts closer than 2.2 m: down the middle {mid}, each on its side {lanes}; moving where the street left no room for a side {100f * narrow / Mathf.Max(1, movingSamples):0}% of the time");
+            }
+            // each one on its way: the player near it, a picture from its side
+            foreach (var c in T.Carts)
+            {
+                { var wv = ThebesTraffic.Where(c); ThebesDirector.Put(pl, ThebesGen.At(ThebesGen.PX(wv.x) + 12f, ThebesGen.PY(wv.z), 0.3f)); }
+                for (float t = 0f; t < 20f && (c.Root == null || !c.Root.gameObject.activeSelf); t += 0.5f) yield return Wait(0.5f);
+                yield return Wait(1f);
+                if (c.Root == null || !c.Root.gameObject.activeSelf) { var wv = ThebesTraffic.Where(c); Log($"carts: FAIL {c.Name} not shown near it (where ({ThebesGen.PX(wv.x):0},{ThebesGen.PY(wv.z):0}), the player at ({ThebesGen.PX(pl.transform.position.x):0},{ThebesGen.PY(pl.transform.position.z):0}) y {pl.transform.position.y:0.0}; traffic on={T.isActiveAndEnabled}; time {Time.timeScale})"); continue; }
+                bool drv = c.Driver != null && c.Driver.gameObject.activeInHierarchy;
+                Log($"carts: {c.Name} at ({ThebesGen.PX(c.Root.position.x):0},{ThebesGen.PY(c.Root.position.z):0}) {(c.Where != "" ? "at " + c.Where : "on its way")}, speed {c.Speed:0.0}; the driver seen={drv}, riders seen {c.Riders.FindAll(r => r.f != null && r.f.gameObject.activeInHierarchy).Count}");
+                // the camera kept at its side as it goes
+                cam.enabled = false;
+                { var hd = FindAnyObjectByType<GameHUD>(); if (hd != null) { hd.HideBanner(); hd.ShowMessage("", 0.01f); } }
+                for (float t = 0f; t < 1.2f; t += Time.deltaTime)
+                {
+                    Vector3 p = c.Root.position;
+                    cam.transform.position = p + c.Root.right * 5.5f + c.Root.forward * 2.5f + Vector3.up * 2.6f;
+                    cam.transform.rotation = Quaternion.LookRotation(p + Vector3.up * 1.1f - cam.transform.position);
+                    yield return null;
+                }
+                yield return Shot("carro_" + c.Name);
+                // and from above, behind it: its side of the street
+                for (float t = 0f; t < 0.6f; t += Time.deltaTime)
+                {
+                    Vector3 p = c.Root.position;
+                    cam.transform.position = p - c.Root.forward * 9f + Vector3.up * 9f;
+                    cam.transform.rotation = Quaternion.LookRotation(p + c.Root.forward * 4f - cam.transform.position);
+                    yield return null;
+                }
+                { var rp = c.Root.position; var hs = Physics.OverlapBox(rp + Vector3.up * 1.5f, new Vector3(0.95f, 1.2f, 2.2f), c.Root.rotation, ~0, QueryTriggerInteraction.Ignore); var names = new List<string>(); foreach (var h in hs) if (!h.transform.root.name.StartsWith("Cart_") && h.GetComponentInParent<Fighter>() == null) names.Add(h.name + "/" + LayerMask.LayerToName(h.gameObject.layer) + " " + h.bounds.size.ToString("0.0"));
+                  Log($"carts: {c.Name} keeps {c.Lane:0.00} m to the right of its way's middle, at ({ThebesGen.PX(rp.x):0},{ThebesGen.PY(rp.z):0}) y {rp.y - ThebesGen.HeightAt(rp.x, rp.z):0.0} over the land; in it: {string.Join(", ", names)}"); }
+                yield return Shot("carril_" + c.Name);
+                cam.enabled = true;
+            }
+        }
+
+        /// <summary>"-ch2outskirts": a walk round the outskirts (each place reached on its ground, its people at work), the
+        /// pictures of each, then the tomb: its robbers, the larnax, the stele.</summary>
+        IEnumerator OutskirtsRun()
+        {
+            var M = ThebesCity.Marks; var MM = ThebesMain.Instance;
+            foreach (var f in new[] { "rope", "tavern", "q_gate" }) D.DebugFact(f);
+            Wt.Watching = false;
+            var pcx = pl.GetComponent<PlayerController>(); if (pcx != null) pcx.enabled = false;
+            void Hour(int d, float h) { Thebes.Day = d; Thebes.Hour = h; DayNightCycle.ForcedHour = h; }
+            Vector3 A(float X, float Y, float up) => ThebesGen.At(X, Y, up);
+            Hour(1, 10f);
+            Log($"outskirts: the people {MM.OutWorkers}; quarry floor {ThebesCity.QuarryFloor:0.0}, tomb floor {ThebesCity.TholosFloor:0.0}");
+            foreach (var id in new[] { "quarry", "citadel", "c_gate", "c_hearth", "tholos", "woodcut", "farm_ismenos", "farm_dirce", "farm_south", "farm_postern", "potters", "pc_pavilion", "pc_smith" })
+            {
+                if (!M.TryGetValue(id, out var at)) { Log($"FAIL outskirts: no mark {id}"); continue; }
+                ThebesDirector.Hold = true; ThebesDirector.Put(pl, at); yield return Wait(1.5f);
+                Log($"outskirts: {id}: the player {pl.transform.position.y - at.y:+0.00;-0.00} m off the mark, grounded={pl.IsGrounded}; place '{ThebesDirector.Region(pl.transform.position)}'; people shown {MM.OutWorkersShown}");
+            }
+            // the pictures (the player out of the way, near enough for the people to show)
+            IEnumerator Pic(string name, Vector3 near, Vector3 eye, Vector3 look, float hour = 11f) { ThebesDirector.Put(pl, near + Vector3.down * 0f); yield return Wait(1f); yield return View(name, eye, look, hour); }
+            yield return Pic("out_01_campamento", M["pc_pavilion"], A(275f, 985f, 55f), A(140f, 845f, 0f));
+            yield return Pic("out_02_pabellon", M["pc_pavilion"], A(98f, 876f, 4.5f), A(72f, 868f, 2f));
+            yield return Pic("out_03_caballos", M["pc_pavilion"], A(222f, 818f, 4f), A(220f, 798f, 1f));
+            yield return Pic("out_04_campamento_noche", M["pc_pavilion"], A(200f, 900f, 22f), A(130f, 850f, 0f), 22.5f);
+            yield return Pic("out_05_cantera", M["quarry"], A(565f, 1412f, 22f), A(565f, 1488f, 6f));
+            yield return Pic("out_06_cantera_grua", M["quarry"], A(560f, 1450f, 3f), A(578f, 1474f, 5f));
+            yield return Pic("out_07_ciudadela", M["citadel"], A(165f, 470f, 45f), A(55f, 428f, 8f));
+            yield return Pic("out_08_puerta_leones", M["c_gate"], A(118f, 432f, 3.5f), A(98f, 430f, 4.5f));
+            yield return Pic("out_09_circulo", M["citadel"], A(88f, 456f, 8f), A(72f, 442f, 0f));
+            yield return Pic("out_10_palacio", M["citadel"], A(66f, 404f, 9f), A(40f, 422f, 0f));
+            yield return Pic("out_11_tesoro", M["tholos_door"], A(82f, 512f, 6f), A(38f, 506f, 5f));
+            { var t = M["tholos"]; yield return Pic("out_12_tesoro_dentro", t, t + new Vector3(5f, 1.8f, 0.5f), t + new Vector3(-6f, 2.5f, 0f), 14f); }
+            yield return Pic("out_13_lenadores", M["woodcut"], A(70f, 1085f, 18f), A(25f, 1055f, 0f));
+            yield return Pic("out_14_lenadores_cerca", M["woodcut"], A(38f, 1068f, 3f), A(20f, 1052f, 1f));
+            yield return Pic("out_15_granja", M["farm_ismenos"], A(1295f, 735f, 25f), A(1335f, 770f, 0f));
+            yield return Pic("out_16_granja_sur", M["farm_south"], A(780f, 1280f, 22f), A(815f, 1320f, 0f));
+            yield return Pic("out_17_arrabal", M["pc_pavilion"], A(790f, 455f, 25f), A(735f, 500f, 0f));
+            yield return Pic("out_18_tumbas", M["pc_pavilion"], A(765f, 1255f, 10f), A(730f, 1220f, 0f));
+            yield return Pic("out_19_alfareros", M["potters"], A(1252f, 878f, 8f), A(1228f, 895f, 0f));
+            // the tomb: the robbers come out at the one who nears it; down, the larnax opens
+            ThebesDirector.Hold = false; Hour(1, 11f);
+            ThebesDirector.Put(pl, M["tholos_door"]); yield return Wait(2f);
+            Log($"outskirts: the robbers {MM.Robbers.Count} (expected 3)");
+            var ch = M["tholos_chest"];
+            { string want = null; System.Action act = null; ThebesDirector.Put(pl, ch); yield return Wait(0.6f); MM.Offer(pl.transform.position, ref want, ref act); Log($"outskirts: at the larnax with the robbers up: E says '{want}'"); act?.Invoke(); yield return Wait(0.5f); Log($"outskirts: found={D.Has("tholos_found")} (expected False)"); }
+            foreach (var r in MM.Robbers) if (r != null) r.Health.TakeDamage(r.Health.Max * 10f);
+            for (float t = 0f; t < 6f && !D.Has("robbers_done"); t += 0.5f) yield return Wait(0.5f);
+            Log($"outskirts: the robbers done={D.Has("robbers_done")}");
+            int p0 = Chapter1Loot.Drachmas;
+            { string want = null; System.Action act = null; ThebesDirector.Put(pl, ch); yield return Wait(0.6f); MM.Offer(pl.transform.position, ref want, ref act); Log($"outskirts: at the larnax: E says '{want}'"); act?.Invoke(); }
+            for (float t = 0f; t < 12f && !D.Has("tholos_found"); t += 0.5f) yield return Wait(0.5f);
+            Log($"outskirts: the gold found={D.Has("tholos_found")}, purse {p0} -> {Chapter1Loot.Drachmas}");
+            yield return Wait(1f);
+            { string want = null; System.Action act = null; ThebesDirector.Put(pl, M["c_stele"]); yield return Wait(0.6f); MM.Offer(pl.transform.position, ref want, ref act); Log($"outskirts: at the stele: E says '{want}'"); }
+            yield return Wait(1f);
+        }
+
+        /// <summary>"-ch2past -ch2way boat": chapter I heard of in Thebes. Damon at half price (the village rebuilt), Kleandros's
+        /// men at the One-Eye's (the guard change for nothing), Atagino paying more (the Persians' side) and Kleandros's men
+        /// gone then.</summary>
+        IEnumerator PastRun()
+        {
+            var MM = ThebesMain.Instance; var CM = Gladiator.UI.ChoiceMenu.Ensure();
+            ThebesDirector.Hold = true;
+            foreach (var f in new[] { "rope", "tavern", "q_gate", "ch1_village", "ch1_kleandros" }) D.DebugFact(f);
+            Wt.Mode = ThebesWatch.GroupMode.Tavern; Wt.SeatGroup(); Wt.Watching = false;
+            var pcx = pl.GetComponent<PlayerController>(); if (pcx != null) pcx.enabled = false;
+            void Hour(int d, float h) { Thebes.Day = d; Thebes.Hour = h; DayNightCycle.ForcedHour = h; }
+            IEnumerator Until(System.Func<bool> c, float max) { for (float t = 0f; t < max && !c(); t += 0.5f) yield return Wait(0.5f); }
+            System.Action At(Vector3 p, Vector3 face) { ThebesDirector.Put(pl, p); pl.SetFacing(face); string want = null; System.Action act = null; MM.Offer(p, ref want, ref act); Log($"past: E says '{want}'"); return act; }
+            Chapter1Loot.Drachmas = 15;
+            Hour(1, 10f); yield return Wait(1.5f);
+            var c = MM.Carter;
+            Log($"past: carter {ThebesMain.CarterName} there={c.gameObject.activeSelf}");
+            At(c.transform.position + c.transform.forward * 1.6f, -c.transform.forward)?.Invoke(); cam.SnapToTarget();
+            yield return Until(() => CM.IsOpen, 15f);
+            Log("past: " + CM.Describe()); yield return Shot("past_1_damon");
+            CM.ChooseLabel("PAGARLE"); yield return Wait(1f);
+            Log($"past: the cart={D.Has("carter")} purse {Chapter1Loot.Drachmas} (expected 5)");
+            var M = ThebesCity.Marks;
+            Hour(1, 20f); yield return Wait(1.5f);
+            var me = MM.Mercs.Count > 0 ? MM.Mercs[0] : null;
+            Log($"past: at the One-Eye's door: {MM.Mercs.Count} mercenaries shown={me != null && me.gameObject.activeSelf}; the soldier shown={MM.Soldier?.gameObject.activeSelf} sitting={MM.Soldier?.InActivity}");
+            if (M.TryGetValue("inn_tuerto_in", out var tin)) { ThebesDirector.Put(pl, tin); pl.SetFacing(MM.Soldier.transform.position - tin); cam.SnapToTarget(); yield return Wait(1f); yield return Shot("past_2_soldado"); }
+            var k = At(me.transform.position + me.transform.forward * 1.4f, -me.transform.forward); cam.SnapToTarget(); yield return Wait(0.5f);
+            yield return Shot("past_3_mercenarios");
+            k?.Invoke();
+            yield return Until(() => D.Has("guardchange"), 20f);
+            yield return Wait(1f);
+            Log($"past: the guard change={D.Has("guardchange")}; the soldier shown={MM.Soldier?.gameObject.activeSelf} mercs shown={me.gameObject.activeSelf} (expected False False)");
+            // the Persians' side: no Kleandros's men, Atagino pays more
+            foreach (var f in new[] { "guardchange", "ch1_village" }) D.DebugForget(f);
+            foreach (var f in new[] { "ch1_persians", "res_tablet_on" }) D.DebugFact(f);
+            yield return Wait(1f);
+            yield return Wait(1f);
+            Log($"past: on the Persians' side: mercs shown={me.gameObject.activeSelf} (expected False); the soldier shown={MM.Soldier?.gameObject.activeSelf} (expected True)");
+            Hour(1, 10f); yield return Wait(1f);
+            var po = MM.Porter;
+            At(po.transform.position + po.transform.forward * 1.6f, -po.transform.forward)?.Invoke();
+            yield return Until(() => D.Has("at_met"), 15f); yield return Wait(15f);
+            var ag = MM.Atagino;
+            At(ag.transform.position + ag.transform.forward * 1.5f, -ag.transform.forward)?.Invoke(); yield return Wait(0.5f);
+            Log("past: " + CM.Describe());
+            CM.Close();
+            yield return Wait(1f);
+        }
+
+        /// <summary>"-ch2atagino [refuse]": the porter's invitation, Atagino's offer, the two names sold (or refused), what
+        /// changes (Hipias and Glauco gone, the seal, no ambush, Ismenias's work over) and Pantites's words at the gate.</summary>
+        IEnumerator AtaginoRun()
+        {
+            var M = ThebesCity.Marks; var MM = ThebesMain.Instance; var CM = Gladiator.UI.ChoiceMenu.Ensure(); var hud = FindAnyObjectByType<GameHUD>();
+            bool refuse = Arg("refuse");
+            ThebesDirector.Hold = true;
+            foreach (var f in new[] { "rope", "tavern", "q_gate", "res_tablet_on", "th_purse_on", "raid", "carter", "guardchange" }) D.DebugFact(f);
+            Wt.Mode = ThebesWatch.GroupMode.Tavern; Wt.SeatGroup(); Wt.Watching = false;
+            var pcx = pl.GetComponent<PlayerController>(); if (pcx != null) pcx.enabled = false;
+            void Hour(int d, float h) { Thebes.Day = d; Thebes.Hour = h; DayNightCycle.ForcedHour = h; }
+            IEnumerator Until(System.Func<bool> c, float max) { for (float t = 0f; t < max && !c(); t += 0.5f) yield return Wait(0.5f); }
+            System.Action At(Vector3 p, Vector3 face) { ThebesDirector.Put(pl, p); pl.SetFacing(face); string want = null; System.Action act = null; MM.Offer(p, ref want, ref act); Log($"atagino: E says '{want}'"); return act; }
+            Chapter1Loot.Drachmas = 0;
+            Hour(1, 10f); yield return Wait(1.5f);
+            var po = MM.Porter;
+            Log($"atagino: Hipias there={MM.Hipias?.gameObject.activeSelf}, Glauco there={MM.Glauco?.gameObject.activeSelf}, ambush due={MM.AmbushDue}");
+            At(po.transform.position + po.transform.forward * 1.6f, -po.transform.forward)?.Invoke();
+            yield return Until(() => D.Has("at_met"), 15f);
+            yield return Wait(1f); cam.SnapToTarget(); yield return Shot("at_1_atagino");
+            yield return Until(() => MM.Atagino.gameObject.activeSelf, 5f); yield return Wait(7f);
+            Log($"atagino: met={D.Has("at_met")}; Atagino there={MM.Atagino.gameObject.activeSelf}");
+            var ag = MM.Atagino;
+            At(ag.transform.position + ag.transform.forward * 1.5f, -ag.transform.forward)?.Invoke(); yield return Wait(0.5f);
+            Log("atagino: " + CM.Describe()); yield return Shot("at_2_oferta");
+            if (refuse)
+            {
+                CM.ChooseLabel("NO SOY UN TRAIDOR"); yield return Until(() => D.Has("at_refused"), 15f); yield return Wait(1f);
+                Log($"atagino: refused={D.Has("at_refused")}; Atagino there={ag.gameObject.activeSelf} (expected False); ambush due={MM.AmbushDue} (expected True)");
+                At(po.transform.position + po.transform.forward * 1.6f, -po.transform.forward)?.Invoke(); yield return Wait(1f);
+                Log($"atagino: the porter now: '{hud?.Dialogue?.Text}'");
+                yield break;
+            }
+            CM.ChooseLabel("DARLE LOS NOMBRES"); yield return Until(() => D.Has("at_names"), 15f); yield return Wait(1.5f);
+            yield return Shot("at_3_vendidos");
+            Log($"atagino: names sold={D.Has("at_names")} seal={D.Has("seal")} purse {Chapter1Loot.Drachmas}; Hipias there={MM.Hipias?.gameObject.activeSelf} (expected False); ambush due={MM.AmbushDue} (expected False)");
+            yield return Wait(3f);
+            At(ag.transform.position + ag.transform.forward * 1.5f, -ag.transform.forward)?.Invoke(); yield return Wait(0.5f);
+            Log("atagino: " + CM.Describe());
+            CM.ChooseLabel("DARLE EL NOMBRE DEL LADRON"); yield return Until(() => D.Has("at_thief"), 15f); yield return Wait(1f);
+            Log($"atagino: thief sold={D.Has("at_thief")} purse {Chapter1Loot.Drachmas}; Glauco there={MM.Glauco?.gameObject.activeSelf} (expected False)");
+            // Ismenias has no more work
+            var k = Wt.Keeper;
+            At(k.transform.position + k.transform.forward * 1.4f, -k.transform.forward)?.Invoke(); yield return Wait(0.5f);
+            Log($"atagino: Ismenias's work: menu open={CM.IsOpen} (expected False)");
+            // the gate: no ambush, Pantites's words
+            Hour(3, 6f); ThebesDirector.Put(pl, M["electra_in"]); yield return Wait(1f);
+            Log($"atagino: ready={MM.Ready} ambush due={MM.AmbushDue}");
+            D.Act(MM.AmbushDue ? "ambush" : "exit"); yield return Wait(2f);
+            cam.SnapToTarget(); yield return Shot("at_4_pantites");
+            yield return Until(() => D.Has("left"), 30f);
+            Log($"atagino: left={D.Has("left")} ambush={D.Has("ambush_done")}");
+            yield return Wait(4f);
+        }
+
+        /// <summary>"-ch2factions": Ismenias's three jobs (the tablet, the Phocian, the fodder) and Glauco's (the purse,
+        /// the bundle, the round), then the gate's ambush with Fanocles beside them and fewer Persians.</summary>
+        IEnumerator FactionsRun()
+        {
+            var M = ThebesCity.Marks; var MM = ThebesMain.Instance; var Al = ThebesAlarm.Instance;
+            ThebesDirector.Hold = true;
+            foreach (var f in new[] { "rope", "tavern", "q_gate" }) D.DebugFact(f);
+            Wt.Mode = ThebesWatch.GroupMode.Tavern; Wt.SeatGroup(); Wt.Watching = false;
+            var pcx = pl.GetComponent<PlayerController>(); if (pcx != null) pcx.enabled = false;
+            void Hour(int d, float h) { Thebes.Day = d; Thebes.Hour = h; DayNightCycle.ForcedHour = h; }
+            System.Action At(Vector3 p, Vector3? face = null)
+            {
+                ThebesDirector.Put(pl, p); if (face.HasValue) pl.SetFacing(face.Value);
+                string want = null; System.Action act = null; MM.Offer(p, ref want, ref act);
+                Log($"factions: E says '{want}'");
+                return act;
+            }
+            IEnumerator Until(System.Func<bool> c, float max) { for (float t = 0f; t < max && !c(); t += 0.5f) yield return Wait(0.5f); }
+            var CM = Gladiator.UI.ChoiceMenu.Ensure();
+            Vector3 byKeeper = Wt.Keeper.transform.position + Wt.Keeper.transform.forward * 1.4f;
+            Chapter1Loot.Drachmas = 0;
+            Hour(1, 10f); yield return Wait(1f);
+            // ---- Ismenias 1: the tablet
+            At(byKeeper)?.Invoke(); yield return Wait(0.4f);
+            Log("factions: " + CM.Describe()); yield return Shot("fa_1_ismenias");
+            CM.ChooseLabel("UNA TABLILLA"); yield return Wait(1f);
+            Log($"factions: the tablet taken={D.Has("res_tablet_on")}; Hipias there={MM.Hipias?.gameObject.activeSelf}");
+            At(MM.Hipias.transform.position + MM.Hipias.transform.forward * 1.5f, -MM.Hipias.transform.forward)?.Invoke(); cam.SnapToTarget();
+            yield return Wait(1.5f); yield return Shot("fa_2_hipias");
+            yield return Until(() => D.Has("res_tablet"), 15f);
+            Log($"factions: the tablet={D.Has("res_tablet")} purse {Chapter1Loot.Drachmas}");
+            // ---- Ismenias 2: the Phocian, by night
+            yield return Wait(2f);
+            At(byKeeper)?.Invoke(); yield return Wait(0.4f); CM.ChooseLabel("UN FOCIO"); yield return Wait(0.5f);
+            At(M["jail_bars"])?.Invoke(); yield return Wait(0.5f);
+            Log($"factions: the cell by day: freed={D.Has("res_prisoner")} (expected False)");
+            Hour(1, 23f); yield return Wait(1f);
+            At(M["jail_bars"], M["jail_prisoner"] - M["jail_bars"])?.Invoke(); cam.SnapToTarget();
+            yield return Wait(1.5f); yield return Shot("fa_3_celda");
+            yield return Until(() => D.Has("res_prisoner"), 15f);
+            yield return Wait(1f);
+            Log($"factions: freed={D.Has("res_prisoner")}; Fanocles in the tavern={ThebesCity.InTavern(MM.Fanocles.transform.position)}; the kopis in the pack={Gladiator.Combat.Pack.Items.Contains(Gladiator.Combat.Pack.KeyOf(Gladiator.Combat.WeaponLibrary.Kopis))}");
+            // ---- Ismenias 3: the fodder
+            yield return Wait(2f);
+            At(byKeeper)?.Invoke(); yield return Wait(0.4f); CM.ChooseLabel("EL FORRAJE"); yield return Wait(0.5f);
+            int al0 = Al.Alarms;
+            var hayAt = ThebesGen.At(198f, 826f, 0.1f);
+            At(hayAt + Vector3.right * 2.5f, Vector3.left)?.Invoke(); yield return Wait(2f);
+            cam.SnapToTarget(); yield return Shot("fa_4_forraje");
+            Log($"factions: the fodder={D.Has("res_fodder")}; alarms {al0} -> {Al.Alarms}");
+            Al.DebugEndQuiet(); Al.Clear(); yield return Wait(1f);
+            // ---- Glauco 1: the purse
+            Hour(1, 11f); yield return Wait(1f);
+            Log($"factions: Glauco there={MM.Glauco?.gameObject.activeSelf}");
+            At(MM.Glauco.transform.position + MM.Glauco.transform.forward * 1.5f, -MM.Glauco.transform.forward)?.Invoke(); cam.SnapToTarget();
+            yield return Wait(1.5f); yield return Shot("fa_5_glauco");
+            yield return Until(() => D.Has("th_purse_on"), 15f);
+            var cr = MM.Cresilas; Log($"factions: Cresilas there={cr?.gameObject.activeSelf}");
+            int a1 = Al.Alarms;
+            pl.SetCrouch(false);
+            At(cr.transform.position - cr.transform.forward * 1.1f, cr.transform.forward)?.Invoke(); yield return Wait(0.5f);
+            Log($"factions: standing behind him: purse job={D.Has("th_purse")} alarms {a1} -> {Al.Alarms} (expected one more)");
+            Al.DebugEndQuiet(); Al.Clear(); yield return Wait(0.5f);
+            cr.SetFacing(Vector3.right); yield return Wait(0.3f); // (he looks back to his stall)
+            var pick = At(cr.transform.position - cr.transform.forward * 1.1f, cr.transform.forward);
+            pl.SetCrouch(true); yield return Wait(0.6f);
+            Log($"factions: crouching={pl.Crouching}");
+            pick?.Invoke(); yield return Wait(0.5f);
+            pl.SetCrouch(false);
+            Log($"factions: crouching behind him: the purse={D.Has("th_purse")} purse {Chapter1Loot.Drachmas}");
+            // ---- Glauco 2: the bundle
+            yield return Wait(2f);
+            At(MM.Glauco.transform.position + MM.Glauco.transform.forward * 1.5f)?.Invoke(); yield return Until(() => D.Has("th_bundle_on"), 15f);
+            var opts = MM.Counter("inn_tuerto");
+            Log($"factions: the One-Eye's by day: '{(opts.Count > 0 ? opts[0].Label : "")}' enabled={(opts.Count > 0 && opts[0].Enabled)} (expected False)");
+            Hour(1, 23f); opts = MM.Counter("inn_tuerto");
+            if (opts.Count > 0 && opts[0].Enabled) opts[0].OnChoose();
+            yield return Wait(1f);
+            Log($"factions: the bundle={D.Has("th_bundle")} purse {Chapter1Loot.Drachmas}");
+            // ---- Glauco 3: the round
+            Hour(1, 11f); yield return Wait(2f);
+            At(MM.Glauco.transform.position + MM.Glauco.transform.forward * 1.5f)?.Invoke(); yield return Until(() => D.Has("th_round_on"), 15f);
+            Hour(1, 23f); yield return Wait(0.5f);
+            At(ThebesGen.At(735f, 805f, 0.1f))?.Invoke(); yield return Wait(1.5f);
+            Log($"factions: drawing={MM.Drawing} hunting={Al.Hunting}");
+            Al.DebugEndQuiet(); yield return Wait(1.5f);
+            Log($"factions: the round={D.Has("th_round")} purse {Chapter1Loot.Drachmas}");
+            var items = new List<KeyValuePair<string, string>>(); MM.Quests(items);
+            Log($"factions: the mission list: {string.Join(" | ", items.ConvertAll(k => k.Key))}");
+            // ---- the gate's ambush: Fanocles with them, four Persians
+            foreach (var f in new[] { "seal", "carter", "guardchange", "raid" }) D.DebugFact(f);
+            Hour(3, 6f); ThebesDirector.Put(pl, M["electra_in"]); yield return Wait(1f);
+            D.Act("ambush"); yield return Wait(2.5f);
+            Log($"factions: the ambush: {MM.Foes.Count} Persians (expected 4); Fanocles at the gate={MM.Fanocles.gameObject.activeSelf} {(MM.Fanocles.transform.position - pl.transform.position).magnitude:0.0} m away");
+            cam.SnapToTarget(); yield return Shot("fa_6_emboscada");
+            foreach (var f in MM.Foes) if (f != null) f.Health.TakeDamage(f.Health.Max * 10f);
+            yield return Until(() => D.Leaving, 20f);
+            Log($"factions: left={D.Leaving}");
+            yield return Wait(4f);
+        }
+
+        /// <summary>"-ch2traitor [wrong]": the raid on the second night (won), the purse, Atagino's porter, the
+        /// accusation (Eudoro, or Eutimia with "wrong"), and the gate: clean, or the ambush (lost with "wrong": Alfeo stays).</summary>
+        IEnumerator TraitorRun()
+        {
+            var M = ThebesCity.Marks; var MM = ThebesMain.Instance;
+            bool wrong = Arg("wrong");
+            ThebesDirector.Hold = true;
+            foreach (var f in new[] { "rope", "tavern", "q_gate", "seal", "carter", "guardchange" }) D.DebugFact(f);
+            Wt.Mode = ThebesWatch.GroupMode.Tavern; Wt.SeatGroup();
+            Wt.Watching = false; // (held, the director does not turn the night's watch off for the tavern by itself)
+            void Hour(int d, float h) { Thebes.Day = d; Thebes.Hour = h; DayNightCycle.ForcedHour = h; }
+            Hour(2, 15f); ThebesDirector.Put(pl, M["tavern_in"]); yield return Wait(1.5f);
+            Log($"traitor: day 2 15:00 in the tavern: raid due={MM.RaidDue} (expected False); Eutimia={MM.Eutimia?.gameObject.activeSelf} Eudoro={MM.Eudoro?.gameObject.activeSelf}");
+            yield return Shot("tr_1_taberna");
+            Hour(2, 21.5f); yield return Wait(2.5f);
+            Log($"traitor: day 2 21:30: raiding={MM.Raiding} foes {MM.Foes.Count}");
+            cam.SnapToTarget(); yield return Shot("tr_2_asalto");
+            yield return Wait(2f); yield return Shot("tr_3_pelea");
+            Log($"traitor: after 4.5 s of the raid the player at {pl.Health.Current:0}/{pl.Health.Max:0}");
+            foreach (var f in MM.Foes) if (f != null) f.Health.TakeDamage(f.Health.Max * 10f);
+            for (float t = 0f; t < 40f && !D.Has("q_traitor"); t += 0.5f) yield return Wait(0.5f);
+            Log($"traitor: the raid won={D.Has("raid_won")} purse={D.Has("clue_purse")} asked={D.Has("q_traitor")} raiding={MM.Raiding}");
+            // Atagino's porter by day
+            Hour(3, 9f); yield return Wait(1f);
+            var po = MM.Porter;
+            ThebesDirector.Put(pl, po.transform.position + po.transform.forward * 1.6f); pl.SetFacing(-po.transform.forward); cam.SnapToTarget();
+            string want = null; System.Action act = null; MM.Offer(pl.transform.position, ref want, ref act);
+            Log($"traitor: by the porter E says '{want}'"); act?.Invoke();
+            yield return Wait(2f); yield return Shot("tr_4_portero");
+            for (float t = 0f; t < 25f && !D.Has("clue_house"); t += 0.5f) yield return Wait(0.5f);
+            Log($"traitor: the porter's clue={D.Has("clue_house")}");
+            yield return Wait(3f);
+            // the accusation
+            var k = Wt.Keeper;
+            ThebesDirector.Put(pl, k.transform.position + k.transform.forward * 1.4f); yield return Wait(0.5f);
+            want = null; act = null; MM.Offer(pl.transform.position, ref want, ref act);
+            Log($"traitor: by Ismenias E says '{want}'"); act?.Invoke(); yield return Wait(0.5f);
+            Log("traitor: " + Gladiator.UI.ChoiceMenu.Instance?.Describe());
+            yield return Shot("tr_5_acusar");
+            Gladiator.UI.ChoiceMenu.Instance?.ChooseLabel(wrong ? "FUE EUTIMIA" : "FUE EUDORO");
+            for (float t = 0f; t < 30f && !D.Has("traitor_found") && !D.Has("traitor_wrong"); t += 0.5f) yield return Wait(0.5f);
+            yield return Wait(1f);
+            Log($"traitor: found={D.Has("traitor_found")} wrong={D.Has("traitor_wrong")}; Eudoro there={MM.Eudoro.gameObject.activeSelf}; purse {Chapter1Loot.Drachmas}; ambush due={MM.AmbushDue}");
+            // the gate at dawn
+            Hour(3, 6f); ThebesDirector.Put(pl, M["electra_in"]); yield return Wait(1f);
+            D.Act(MM.AmbushDue ? "ambush" : "exit"); yield return Wait(2.5f);
+            if (MM.Ambushing)
+            {
+                cam.SnapToTarget(); yield return Shot("tr_6_emboscada");
+                if (wrong) pl.Health.TakeDamage(pl.Health.Max * 5f);
+                else foreach (var f in MM.Foes) if (f != null) f.Health.TakeDamage(f.Health.Max * 10f);
+                for (float t = 0f; t < 30f && !D.Leaving; t += 0.5f) yield return Wait(0.5f);
+            }
+            yield return Wait(4f);
+            yield return Shot("tr_7_salida");
+            Log($"traitor: left={D.Has("left")} ambush={D.Has("ambush_done")} alfeo dead={D.Has("alfeo_dead")}");
+        }
+
+        /// <summary>"-ch2main2": the second ways: the seal won in the pit (one fight lost first), the change of the
+        /// guard heard at the barracks' drain by night (standing does not count).</summary>
+        IEnumerator MainRun2()
+        {
+            var M = ThebesCity.Marks; var MM = ThebesMain.Instance; var L = ThebesInnLife.Instance; var hud = FindAnyObjectByType<GameHUD>();
+            ThebesDirector.Hold = true;
+            D.DebugFact("rope"); D.DebugFact("tavern"); D.DebugFact("q_gate");
+            Wt.Mode = ThebesWatch.GroupMode.Tavern; Wt.SeatGroup();
+            void Hour(float h) { Thebes.Hour = h; DayNightCycle.ForcedHour = h; }
+            Hour(14f); yield return Wait(1f);
+            // the pit: lost once, then won
+            Log($"main2: the pit wants the seal={MM.WantsPitSeal}; champion {(L.Champion >= 0 ? L.Rivals[L.Champion].Name : "none")}");
+            for (int round = 0; round < 2; round++)
+            {
+                ThebesDirector.Put(pl, M["ring_out"]); yield return Wait(0.5f);
+                L.SealFight();
+                yield return Wait(4f);
+                cam.SnapToTarget();
+                if (round == 1) yield return Shot("main2_1_foso");
+                var champ = L.Rivals[L.Champion].F;
+                if (round == 0) pl.Health.TakeDamage(pl.Health.Max * 0.85f); else champ.Health.TakeDamage(champ.Health.Max * 0.85f);
+                for (float t = 0f; t < 10f && L.Bouts <= round; t += 0.5f) yield return Wait(0.5f);
+                yield return Wait(4.5f);
+                if (round == 1) yield return Shot("main2_2_escriba");
+                for (float t = 0f; t < 15f && round == 1 && !D.Has("seal"); t += 0.5f) yield return Wait(0.5f);
+                Log($"main2: fight {round + 1} {(L.Last != null && L.Last.Won ? "won" : "lost")}: the seal={D.Has("seal")} (expected {round == 1})");
+                yield return Wait(round == 0 ? 6f : 1f);
+                pl.Health.Heal(pl.Health.Max);
+            }
+            var pitOpts = MM.WantsPitSeal;
+            Log($"main2: the pit still offers the seal={pitOpts} (expected False)");
+            // the barracks' drain: by day no; by night standing no, crouched yes
+            var at = M["barracks_listen"];
+            ThebesDirector.Put(pl, at); yield return Wait(0.8f);
+            string want = null; System.Action act = null; MM.Offer(at, ref want, ref act);
+            Log($"main2: at the drain E says '{want}'");
+            act?.Invoke(); yield return Wait(0.5f);
+            Log($"main2: by day listening={MM.Listening} (expected False)");
+            Hour(23f); yield return Wait(1f);
+            pl.SetFacing(Vector3.forward); cam.SnapToTarget();
+            want = null; act = null; MM.Offer(at, ref want, ref act); act?.Invoke();
+            yield return Wait(3f);
+            Log($"main2: standing, after 3 s: listening={MM.Listening} heard={D.Has("guardchange")} (expected True, False)");
+            var pcx = pl.GetComponent<PlayerController>(); if (pcx != null) pcx.enabled = false; // (its input would stand him up)
+            pl.SetCrouch(true);
+            yield return Wait(2f); Log($"main2: crouching={pl.Crouching}"); yield return Shot("main2_3_reja");
+            for (float t = 0f; t < 25f && !D.Has("guardchange"); t += 0.5f) { pl.SetCrouch(true); yield return Wait(0.5f); }
+            Log($"main2: crouched: heard={D.Has("guardchange")} (expected True); steps {MM.Count}/3");
+            pl.SetCrouch(false);
+        }
+
+        /// <summary>"-ch2way &lt;way&gt;": chapter II as chapter I's end leaves it by that way: who is with him, the title,
+        /// a fall to the watch (back where they start) and the four still with him.</summary>
+        IEnumerator WayRun()
+        {
+            var Wt = ThebesWatch.Instance;
+            Log($"way {Thebes.Way}: together={Thebes.Together}");
+            yield return Wait(2.2f);
+            yield return Shot("way_" + Thebes.Way + "_1");
+            for (float t = 0f; t < 25f && !D.ChapterTwoShown; t += 0.5f) yield return Wait(0.5f);
+            int near = 0; foreach (var f in Wt.Group) if (f != null && f.gameObject.activeSelf && (f.transform.position - pl.transform.position).magnitude < 8f) near++;
+            Log($"way {Thebes.Way}: rope={D.Has("rope")} title={D.ChapterTwoShown} the group near him={near}/{Wt.Group.Count} following={Wt.Mode}");
+            yield return Wait(0.5f);
+            yield return Shot("way_" + Thebes.Way + "_2");
+            if (Thebes.Together)
+            {
+                // walk off a little, then the watch finds them: back where they came ashore, the four with him
+                ThebesDirector.Put(pl, pl.transform.position + Thebes.StartFacing * 12f); yield return Wait(1f);
+                D.DebugReset();
+                yield return Wait(5f);
+                near = 0; foreach (var f in Wt.Group) if (f != null && f.gameObject.activeSelf && (f.transform.position - pl.transform.position).magnitude < 8f) near++;
+                Log($"way {Thebes.Way}: after a reset {(pl.transform.position - Thebes.StartPos).magnitude:0.0} m from the landing, the group near him={near}/{Wt.Group.Count}");
+                yield return Shot("way_" + Thebes.Way + "_3");
+            }
+            yield return Wait(0.2f);
+        }
 
         /// <summary>"-ch2wall": chapter II as the menu starts it: on the wall walk by the rope, the four up it and the title;
         /// a dagger in the pack; a sentry knocked out from behind (crouching, a tap of E) and another killed (E held),
@@ -1222,7 +1877,7 @@ namespace Gladiator.Arena
             Thebes.Hour = 10f;
             yield return Wait(2f);
             var M = ThebesCity.Marks;
-            Log($"traffic: the plan {T.OpenCells} cells with room; horses {T.Horses.Count}, {T.ByTheTavern} by the tavern (expected 4); carts {T.Carts.Count} (expected 4); walkers {T.Walkers.Count}; A* searches {T.Searches}; day={!Thebes.Night}");
+            Log($"traffic: the plan {T.OpenCells} cells with room; horses {T.Horses.Count}, {T.ByTheTavern} by the tavern (expected 4); carts {T.Carts.Count} (expected 6); walkers {T.Walkers.Count}; A* searches {T.Searches}; day={!Thebes.Night}");
             // each cart: in and out by gates (its ends outside the wall), by every stop, through no house
             var half = new Vector3(0.7f, 0.6f, 0.7f);
             foreach (var c in T.Carts)
@@ -2024,7 +2679,7 @@ namespace Gladiator.Arena
             // the pit: E at Lisandro
             ThebesDirector.Put(pl, M["ring_boss"] + F["ring_boss"] * 1.8f); yield return Wait(2.5f);
             string said = hud != null ? hud.PromptOverride : null;
-            Log((said != null && said.Contains("LISANDRO") ? "" : "FAIL ") + $"pit: by Lisandro E says '{said}'; {L.Rivals.Count} boxers (expected 4)");
+            Log((said != null && said.Contains("HIPODAMO") ? "" : "FAIL ") + $"pit: by Lisandro E says '{said}'; {L.Rivals.Count} boxers (expected 4)");
             yield return View("r5_foso", ThebesGen.At(550f, 908f, 9f), ThebesGen.At(570f, 920f, 0f), 15f);
             // a fight lost: the player does nothing against the Bull
             int d0 = Chapter1Loot.Drachmas;
@@ -2238,7 +2893,8 @@ namespace Gladiator.Arena
                 if (System.IO.File.Exists(ThebesMapFile.PathOverride)) System.IO.File.Delete(ThebesMapFile.PathOverride);
             }
             float t0 = Time.realtimeSinceStartup;
-            if (Arg("-ch2wall")) Thebes.FromMenu(); else Thebes.StartOffline("cart");
+            var wa = System.Environment.GetCommandLineArgs(); int wk = System.Array.IndexOf(wa, "-ch2way");
+            if (Arg("-ch2wall")) Thebes.FromMenu(); else Thebes.StartOffline(wk >= 0 && wk + 1 < wa.Length ? wa[wk + 1] : "cart");
             while (ThebesDirector.Instance == null && Time.realtimeSinceStartup - t0 < 90f) yield return null;
             yield return Wait(3f);
             var boot = FindAnyObjectByType<ArenaBootstrap>();
@@ -2248,6 +2904,15 @@ namespace Gladiator.Arena
             if (pl == null || cam == null || D == null) { Log("FAIL no player"); Application.Quit(1); yield break; }
             Log($"loaded in {Time.realtimeSinceStartup - t0:0.0} s; player at {pl.transform.position} ground {ThebesGen.HeightAt(pl.transform.position.x, pl.transform.position.z):0.00} grounded={pl.IsGrounded}; {ThebesCity.Houses} houses, {ThebesCity.Towers} towers, {ThebesLand.Trees} trees, {Wt.Guards.Count} guards; day {Thebes.Day} {Journey.Clock(Thebes.Hour)} night={Thebes.Night}");
             if (Arg("-ch2wall")) { yield return WallRun(); Log("DONE"); Application.Quit(0); yield break; }
+            if (Arg("-ch2carts")) { yield return CartsRun(); Log("DONE"); Application.Quit(0); yield break; }
+            if (Arg("-ch2outskirts")) { yield return OutskirtsRun(); Log("DONE"); Application.Quit(0); yield break; }
+            if (Arg("-ch2past")) { yield return PastRun(); Log("DONE"); Application.Quit(0); yield break; }
+            if (Arg("-ch2atagino")) { yield return AtaginoRun(); Log("DONE"); Application.Quit(0); yield break; }
+            if (Arg("-ch2factions")) { yield return FactionsRun(); Log("DONE"); Application.Quit(0); yield break; }
+            if (Arg("-ch2traitor")) { yield return TraitorRun(); Log("DONE"); Application.Quit(0); yield break; }
+            if (Arg("-ch2main2")) { yield return MainRun2(); Log("DONE"); Application.Quit(0); yield break; }
+            if (Arg("-ch2main")) { yield return MainRun(); Log("DONE"); Application.Quit(0); yield break; }
+            if (Arg("-ch2way")) { yield return WayRun(); Log("DONE"); Application.Quit(0); yield break; }
             yield return Wait(4f);
             Log($"after a while: at {pl.transform.position} grounded={pl.IsGrounded}; {Region()}");
             yield return Shot("01_llegada_carro");

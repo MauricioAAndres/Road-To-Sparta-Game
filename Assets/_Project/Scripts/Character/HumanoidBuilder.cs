@@ -778,6 +778,7 @@ namespace Gladiator.Character
                 {
                     if (helmet.Model == 0) BuildLeatherCap(ctr);
                     else if (helmet.Model == 1) BuildHelmet(ctr);
+                    else if (helmet.Model == 3) BuildCorinthian(ctr);
                     else BuildClosedHelm(ctr);
                 }
             }
@@ -821,6 +822,41 @@ namespace Gladiator.Character
                 }
                 B.Box(HeadPoint(0.5f, 90f, inf - 0.02f), new Vector3(0.12f, 0.15f, 0.01f) * HS, Quaternion.identity, Dark, SK.Head);
                 Chain(0.55f, 0.15f, inf, new Vector3(0.04f, 0.16f, 0.07f) * HS, 9, Crest);
+            }
+
+            /// <summary>Heavy helmet 3: the Corinthian: one piece of bronze down to the chin, the T of the eyes and the mouth,
+            /// the nose guard between, a flared rim and a tall horsehair crest. (The beard comes out under it.)</summary>
+            void BuildCorinthian(Vector3 ctr)
+            {
+                const float inf = 1.2f;
+                Cap(0.1f, 0.2f, inf, Metal);
+                B.Grid(HeadSeg, 1, (c, r) =>
+                {
+                    float a = c / (float)HeadSeg * 360f;
+                    float f = (Mathf.Sin(a * Mathf.Deg2Rad) + 1f) * 0.5f;
+                    float t = Mathf.Lerp(0.2f, 0.1f, f * f);
+                    return HeadPoint(t, a, r == 0 ? inf : inf + 0.16f) + Vector3.down * (r * 0.025f * HS);
+                }, (c, r) => SK.Head, ctr + Vector3.down * 1f, Metal);
+                Quaternion Face(Vector3 p) => Quaternion.LookRotation(new Vector3(p.x - ctr.x, 0f, p.z - ctr.z).normalized);
+                // the eyes: two almond slits, a little apart
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    Vector3 e = HeadPoint(0.56f, 90f - side * 16f, inf + 0.012f);
+                    B.Box(e, new Vector3(0.075f, 0.026f, 0.014f) * HS, Face(e) * Quaternion.Euler(0, 0, side * 7f), Dark, SK.Head);
+                }
+                // the mouth: the gap between the cheek pieces, from under the nose guard to the chin
+                Vector3 top = HeadPoint(0.38f, 90f, inf + 0.012f), low = HeadPoint(0.09f, 90f, inf + 0.012f);
+                B.Box((top + low) * 0.5f, new Vector3(0.026f, Vector3.Distance(top, low), 0.016f), Quaternion.LookRotation(Vector3.Cross(Vector3.right, (top - low).normalized), (top - low).normalized), Dark, SK.Head);
+                // the nose guard and the brow over the eyes
+                Vector3 n = HeadPoint(0.47f, 90f, inf + 0.02f);
+                B.Box(n, new Vector3(0.026f, 0.075f, 0.016f) * HS, Face(n), Metal, SK.Head);
+                Vector3 brow = HeadPoint(0.635f, 90f, inf + 0.006f);
+                B.Box(brow, new Vector3(0.15f, 0.012f, 0.012f) * HS, Face(brow), Metal, SK.Head);
+                if (!A.NoCrest)
+                {
+                    Chain(0.66f, 0.28f, inf + 0.12f, new Vector3(0.035f, 0.15f, 0.075f) * HS, 9, Crest);
+                    Chain(0.66f, 0.28f, inf, new Vector3(0.016f, 0.07f, 0.03f) * HS, 5, Metal); // (the stilt it stands on)
+                }
             }
 
             void BuildHelmet(Vector3 ctr)
@@ -1701,7 +1737,36 @@ namespace Gladiator.Character
                 float Ty(float f) => Mathf.Lerp(y0, y1, f);
 
                 var chest = Piece(ArmorSlot.Chest);
-                if (chest != null)
+                if (chest != null && chest.Model == 2)
+                {
+                    // Persian scales: rows of bronze shingled from the waist up, each row's lower edge standing out over
+                    // the one below; a dark linen collar at the neck
+                    const int rowsN = 9;
+                    for (int k = 0; k < rowsN; k++)
+                    {
+                        float yTop = Mathf.Lerp(Ty(0.16f), Ty(0.95f), (k + 1) / (float)rowsN), yLow = Mathf.Lerp(Ty(0.08f), Ty(0.95f), k / (float)rowsN);
+                        B.Loft(new List<Ring> { TorsoAt(yLow).Inflated(1.2f, add * 2f), TorsoAt(yTop).Inflated(1.13f, add * 2f) }, TorsoSeg, Metal, false, false);
+                    }
+                    B.Loft(TorsoBand(Ty(0.93f), Ty(0.99f), 1, 1.16f, add * 2f), TorsoSeg, Dark, false, false);
+                }
+                else if (chest != null && chest.Model == 1)
+                {
+                    if (!chest.Heavy)
+                    {
+                        // the linothorax: layers of white glued linen, a leather edge at the waist and the chest's top
+                        B.Loft(TorsoBand(Ty(0.1f), Ty(0.9f), 6, 1.14f, add * 2f), TorsoSeg, White, false, false);
+                        B.Loft(TorsoBand(Ty(0.08f), Ty(0.15f), 1, 1.18f, add * 2f), TorsoSeg, Leather, false, false);
+                        B.Loft(TorsoBand(Ty(0.86f), Ty(0.92f), 1, 1.17f, add * 2f), TorsoSeg, Leather, false, false);
+                    }
+                    else
+                    {
+                        // the muscle cuirass: one smooth bell of bronze, a rolled rim at the waist and at the neck
+                        B.Loft(TorsoBand(Ty(0.1f), Ty(0.97f), 7, 1.15f, add * 2f), TorsoSeg, Metal, false, false);
+                        B.Loft(TorsoBand(Ty(0.06f), Ty(0.12f), 1, 1.21f, add * 2f), TorsoSeg, Metal, false, false);
+                        B.Loft(TorsoBand(Ty(0.92f), Ty(0.98f), 1, 1.18f, add * 2f), TorsoSeg, Metal, false, false);
+                    }
+                }
+                else if (chest != null)
                 {
                     if (!chest.Heavy)
                     {
@@ -1776,7 +1841,10 @@ namespace Gladiator.Character
                     }
                     if (ankles != null && Armor.Covers(ArmorSlot.Ankles, side))
                     {
-                        if (ankles.Heavy)
+                        if (ankles.Heavy && ankles.Model == 1)   // the bronze greaves: over the knee, hugging the calf
+                            B.Loft(new List<Ring> { Mid(lg[2], lg[3], 0.75f).Inflated(1.22f, add * 2f), lg[3].Inflated(1.25f, add * 2f), lg[4].Inflated(1.13f, add * 2f), lg[5].Inflated(1.26f, add * 2f), lg[6].Inflated(1.32f, add * 2f) },
+                                LimbSeg, Metal, false, false);
+                        else if (ankles.Heavy)
                             B.Loft(new List<Ring> { lg[3].Inflated(1.2f, add * 2f), lg[4].Inflated(1.15f, add * 2f), lg[5].Inflated(1.3f, add * 2f), lg[6].Inflated(1.35f, add * 2f) },
                                 LimbSeg, Metal, false, false);
                         else

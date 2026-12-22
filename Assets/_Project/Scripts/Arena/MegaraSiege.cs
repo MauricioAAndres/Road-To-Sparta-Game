@@ -842,8 +842,8 @@ namespace Gladiator.Arena
             var look = Prologue.SpartanLook(name, 7000 + i * 13);
             look.ClothOverride = new Color(0.78f, 0.62f, 0.18f); // Megara's colour: the gold of its banners
             var f = CharacterFactory.Create(name, look, at, Quaternion.LookRotation(Vector3.left), player.TeamId, Prologue.SpartanArmor());
-            f.Equip(WeaponFactory.Create(WeaponLibrary.Spear));
-            var sh = ShieldLibrary.ById("clipeus");
+            f.Equip(WeaponFactory.Create(WeaponLibrary.Dory));
+            var sh = ShieldLibrary.Aspis;
             if (sh != null) Shield.Attach(f, sh, new Color(0.75f, 0.6f, 0.15f), Prologue.AspisSize);
             var ai = f.gameObject.AddComponent<EnemyAI>();
             ai.Aggression = 0.85f; ai.BlockChance = 0.55f; ai.NoKicks = true; ai.KickChance = 0f;

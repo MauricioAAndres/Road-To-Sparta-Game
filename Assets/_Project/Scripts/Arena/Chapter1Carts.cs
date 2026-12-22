@@ -139,6 +139,7 @@ namespace Gladiator.Arena
             look.Name = "Carretero"; look.Helmet = false; look.Outfit = 2;
             var f = CharacterFactory.Create("Carretero", look, c.Root.position, c.Root.rotation, 50);
             if (f == null) return null;
+            Gladiator.UI.Portraits.Tag(f, "Aldeano");
             foreach (var ai in f.GetComponents<EnemyAI>()) ai.enabled = false;
             f.Health.Unkillable = true; // beaten to the ground by raiders, never killed
             var poser = f.GetComponentInChildren<HumanoidPoser>();

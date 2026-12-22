@@ -44,7 +44,7 @@ namespace Gladiator.Arena
         void OnDestroy()
         {
             if (Instance == this) Instance = null;
-            foreach (var c in Carts) { if (c.Driver != null) Destroy(c.Driver.gameObject); if (c.Root != null) Destroy(c.Root.gameObject); }
+            foreach (var c in Carts) { if (c.Driver != null) Destroy(c.Driver.gameObject); foreach (var r in c.Riders) if (r.f != null) Destroy(r.f.gameObject); if (c.Root != null) Destroy(c.Root.gameObject); }
             foreach (var w in Walkers) if (w.F != null) Destroy(w.F.gameObject);
             if (horseRoot != null) Destroy(horseRoot.gameObject);
         }
@@ -313,7 +313,12 @@ namespace Gladiator.Arena
             public readonly List<AnimalLife> Horses = new List<AnimalLife>();
             public readonly List<Transform> Wheels = new List<Transform>();
             public Fighter Driver;
+            public readonly List<(Fighter f, float side)> Riders = new List<(Fighter, float)>();
+            public string Load = "";
             public float HoofPhase;
+            /// <summary>How far to the right of its way's middle it goes now (it keeps to its side of the street).</summary>
+            public float Lane;
+            public Vector3 LaneVec;
             public string Where = "";
         }
         public readonly List<Cart> Carts = new List<Cart>();
@@ -324,15 +329,32 @@ namespace Gladiator.Arena
             ("market", "EL MERCADO"), ("agora", "EL AGORA"), ("tavern_door", "LA TABERNA"), ("armorer", "EL ARMERO"),
             ("carpenter", "EL CARPINTERO"), ("jail", "LA CARCEL"), ("barracks", "EL CUARTEL"), ("cadmea_gate", "LA CADMEA"),
         };
-        /// <summary>Each cart: the gate it comes in by and the one it goes out by, where it is at the start, its horses.</summary>
-        static readonly (string inGate, string outGate, float offset, int horses, Color coat)[] Defs =
+        /// <summary>Each cart and its own way, there and back: where it loads outside the walls (along the roads and the
+        /// tracks, on the plan), the gate it comes in by, the stops it serves; what it carries, its horses, where it is at the start.</summary>
+        static readonly (string id, string load, string from, Vector2[] far, string gate, string[] stops, int horses, Color coat, float offset)[] Defs =
         {
-            ("proitide", "electra", 0.05f, 2, new Color(0.45f, 0.34f, 0.27f)),
-            ("homoloide", "neita", 0.3f, 1, new Color(0.66f, 0.56f, 0.45f)),
-            ("neita", "homoloide", 0.55f, 2, new Color(0.55f, 0.42f, 0.33f)),
-            ("electra", "proitide", 0.8f, 1, new Color(0.38f, 0.3f, 0.26f)),
+            ("piedra", "stone", "LA CANTERA", new[] { new Vector2(583f, 1433f), new Vector2(605f, 1420f), new Vector2(650f, 1385f), new Vector2(697f, 1345f), new Vector2(700f, 1300f), new Vector2(722f, 1240f) },
+                "electra", new[] { "site0", "agora", "site1" }, 2, new Color(0.45f, 0.34f, 0.27f), 0.05f),
+            ("troncos", "logs", "LOS LEÑADORES", new[] { new Vector2(62f, 1051f), new Vector2(150f, 1030f), new Vector2(232f, 985f), new Vector2(262f, 925f), new Vector2(262f, 861f), new Vector2(300f, 860f) },
+                "neita", new[] { "carpenter", "site1", "tavern_door" }, 2, new Color(0.55f, 0.42f, 0.33f), 0.35f),
+            ("gente", "people", "EL ARRABAL", new[] { new Vector2(716f, 440f), new Vector2(734f, 500f) },
+                "proitide", new[] { "agora", "market", "tavern_door", "inn_parra_door" }, 1, new Color(0.66f, 0.56f, 0.45f), 0.6f),
+            ("vino", "wine", "LA GRANJA DEL ISMENO", new[] { new Vector2(1322f, 782f), new Vector2(1300f, 840f), new Vector2(1290f, 900f), new Vector2(1250f, 852f), new Vector2(1190f, 843f) },
+                "homoloide", new[] { "inn_tuerto_door", "market", "inn_parra_door", "tavern_door" }, 1, new Color(0.38f, 0.3f, 0.26f), 0.2f),
+            ("heno", "hay", "LA GRANJA DEL CAMINO DEL SUR", new[] { new Vector2(776f, 1314f), new Vector2(740f, 1308f), new Vector2(704f, 1296f), new Vector2(722f, 1240f) },
+                "electra", new[] { "barracks", "jail", "cadmea_gate" }, 2, new Color(0.62f, 0.5f, 0.38f), 0.75f),
+            ("mercancias", "goods", "", new Vector2[0],
+                "proitide", new[] { "market", "armorer", "carpenter", "jail", "barracks" }, 1, new Color(0.5f, 0.4f, 0.3f), 0.9f),
         };
+        static readonly Dictionary<string, string> StopName = new Dictionary<string, string>
+        {
+            { "site0", "LA OBRA DEL TEMPLO" }, { "site1", "LA OBRA DE LA CASA" }, { "inn_parra_door", "LA TABERNA DE LA PARRA" }, { "inn_tuerto_door", "LA TABERNA DEL TUERTO" },
+        };
+        static string NameOfStop(string id) { foreach (var r in Round) if (r.id == id) return r.name; return StopName.TryGetValue(id, out var n) ? n : id.ToUpperInvariant(); }
         public const float Pace = 2.2f, Dwell = 12f, EndDwell = 25f;
+        /// <summary>Each cart keeps to the right of the way it goes (going and coming back on its two sides of the street),
+        /// as far as there is room: so two that meet pass each other.</summary>
+        public const float LaneOff = 1.35f;
         const float ShowRange = 260f;
 
         /// <summary>A gate's outside and inside: points on the plan, along its road.</summary>
@@ -359,16 +381,21 @@ namespace Gladiator.Arena
             for (int n = 0; n < Defs.Length; n++)
             {
                 var d = Defs[n];
-                GateEnds(d.inGate, out var o0, out var i0);
-                GateEnds(d.outGate, out var o1, out var i1);
-                var stops = new List<(Vector2 p, string name, float dwell)> { (o0, "FUERA DE " + ThebesGen.GateOf(d.inGate).Name, EndDwell), (i0, ThebesGen.GateOf(d.inGate).Name, 0f) };
-                foreach (var s in Round) stops.Add((StopPoint(s.id), s.name, Dwell));
-                stops.Add((i1, ThebesGen.GateOf(d.outGate).Name, 0f));
-                stops.Add((o1, "FUERA DE " + ThebesGen.GateOf(d.outGate).Name, EndDwell));
-                var c = new Cart { Name = "carro_" + d.inGate + "_" + d.outGate, Offset = d.offset };
+                GateEnds(d.gate, out var o0, out var i0);
+                var gname = ThebesGen.GateOf(d.gate).Name;
+                var stops = new List<(Vector2 p, string name, float dwell)> { (o0, d.far.Length > 0 ? "FUERA DE " + gname : "FUERA DE " + gname, d.far.Length > 0 ? 0f : EndDwell), (i0, gname, 0f) };
+                for (int k = 0; k < d.stops.Length; k++) stops.Add((StopPoint(d.stops[k]), NameOfStop(d.stops[k]), k == d.stops.Length - 1 ? EndDwell : Dwell));
+                var c = new Cart { Name = "carro_" + d.id, Offset = d.offset, Load = d.load };
                 var knots = new List<(float s, float dwell, string name)>();
                 bool ok = true;
                 Vector2Int? prev = null;
+                // first the way out there (where it loads), along the roads and the tracks
+                if (d.far.Length > 0)
+                {
+                    AddPoint(c, d.far[0]);
+                    knots.Add((0f, EndDwell * 2f, d.from)); c.StopNames.Add(d.from); c.Knots.Add(0f);
+                    for (int k = 1; k < d.far.Length; k++) AddPoint(c, d.far[k]);
+                }
                 for (int k = 0; k < stops.Count; k++)
                 {
                     var cell = NearestOpen(stops[k].p, 30f);
@@ -382,7 +409,7 @@ namespace Gladiator.Arena
                         if (way == null) { Debug.Log($"[TEB] cart {c.Name}: no way to {stops[k].name}"); ok = false; break; }
                         for (int q = 1; q < way.Count; q++) AddPoint(c, way[q]);
                     }
-                    else AddPoint(c, PlanOf(cell.Value.x, cell.Value.y));
+                    else AddPoint(c, k == 0 ? stops[0].p : PlanOf(cell.Value.x, cell.Value.y));
                     knots.Add((c.Length, stops[k].dwell, stops[k].name));
                     c.StopNames.Add(stops[k].name);
                     c.Knots.Add(c.Length);
@@ -391,12 +418,12 @@ namespace Gladiator.Arena
                 if (!ok || c.Length < 50f) continue;
                 Timetable(c, knots);
                 c.Root = Chapter1Carts.Rig("Cart_" + c.Name, d.horses, d.coat, c.Horses, c.Wheels);
+                LoadCart(c, n);
                 foreach (var col in c.Root.GetComponentsInChildren<Collider>()) Destroy(col);
                 Chapter1Carts.Solid(c.Root, d.horses);
                 c.Driver = MakeDriver(c, n);
                 Carts.Add(c);
                 c.Root.gameObject.SetActive(false);
-                if (c.Driver != null) c.Driver.gameObject.SetActive(false);
                 Debug.Log($"[TEB] cart {c.Name}: {c.Length:0} m by {string.Join(" > ", c.StopNames)}; a round there and back {c.Cycle / 60f:0} min of play");
             }
             Debug.Log($"[TEB] the carts' ways found in {sw.Elapsed.TotalMilliseconds:0} ms, the longest search {worst:0} ms");
@@ -483,6 +510,19 @@ namespace Gladiator.Arena
                 else dir = c.Root.forward;
             }
             dir.y = 0f; if (dir.sqrMagnitude < 1e-4f) dir = Vector3.forward;
+            // its side of the street: to the right of the way it goes, less where the street is narrow
+            {
+                dir.Normalize();
+                Vector3 right = new Vector3(dir.z, 0f, -dir.x);
+                float want = 0f;
+                foreach (float off in new[] { LaneOff, LaneOff * 0.55f }) if (Roomy(p + right * off, dir)) { want = off; break; }
+                // (standing, it keeps where it stands: once it sets off it crosses over to its side as it goes, as in a turn)
+                Vector3 target = right * want;
+                if (snap) c.LaneVec = target;
+                else if (way != 0) c.LaneVec = Vector3.MoveTowards(c.LaneVec, target, 0.9f * Time.deltaTime);
+                c.Lane = Vector3.Dot(c.LaneVec, right);
+                p += c.LaneVec;
+            }
             float yaw = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
             c.Yaw = snap ? yaw : Mathf.MoveTowardsAngle(c.Yaw, yaw, 80f * Time.deltaTime);
             p.y = Ground(p);
@@ -497,6 +537,42 @@ namespace Gladiator.Arena
             c.Placed = true;
             // where it stands now (the tests, the log)
             c.Where = way == 0 ? NameAt(c, s) : "";
+        }
+
+        /// <summary>Room for a cart at this world point: an open cell of the plan (outside the plan, out in the fields: yes).</summary>
+        static readonly Collider[] roomHits = new Collider[16];
+        bool Roomy(Vector3 w, Vector3 dir)
+        {
+            float X = ThebesGen.PX(w.x), Y = ThebesGen.PY(w.z);
+            if (X >= X0 && X <= X1 && Y >= Y0 && Y <= Y1 && !Open(w)) return false;
+            // in the city only on a street's paving (its two sides), not across a square, a yard or a gateway
+            if (ThebesGen.CityDepth(X, Y) > -2f && (ThebesGen.RoadDist(X, Y, out _) > -0.5f || ThebesGen.InLot(X, Y, 1.5f, out _))) return false;
+            // the cart's own width and length there, a little over the ground: nothing built in it (people, horses and
+            // the other carts move, they do not count)
+            float g = ThebesGen.HeightAt(w.x, w.z);
+            int n = Physics.OverlapBoxNonAlloc(new Vector3(w.x, g + 1.15f, w.z), new Vector3(0.95f, 0.8f, 2.2f), roomHits, Quaternion.LookRotation(dir), Ragdoll.GroundMask & ~(1 << 2), QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+            {
+                var h = roomHits[i];
+                if (h.transform.root.name.StartsWith("Cart_") || h.GetComponentInParent<Fighter>() != null || h.GetComponentInParent<AnimalLife>() != null) continue;
+                return false;
+            }
+            return true;
+        }
+
+        /// <summary>For the tests: where a cart would be at a time of play (seconds), in the middle of its way or on its
+        /// side of the street; and whether it moves then.</summary>
+        public Vector3 Sample(Cart c, float time, bool lanes, out bool moving)
+        {
+            float s = Along(c, time + c.Offset * c.Cycle, out int way, out _);
+            Vector3 p = PointAt(c, s, out Vector3 dir);
+            moving = way != 0;
+            if (!lanes || way == 0) return p;
+            if (way < 0) dir = -dir;
+            dir.y = 0f; dir.Normalize();
+            Vector3 right = new Vector3(dir.z, 0f, -dir.x);
+            foreach (float off in new[] { LaneOff, LaneOff * 0.55f }) if (Roomy(p + right * off, dir)) return p + right * off;
+            return p;
         }
 
         static string NameAt(Cart c, float s)
@@ -523,6 +599,82 @@ namespace Gladiator.Arena
             return f;
         }
 
+        /// <summary>What the cart carries, in its bed (in place of the sacks and crates every wagon is built with): logs
+        /// longer than the bed, blocks of the quarry's stone, jars of wine in straw, a heap of hay, or people sitting on
+        /// boards along its sides.</summary>
+        void LoadCart(Cart c, int n)
+        {
+            const float bedZ = -1.5f, bedY = 0.82f;
+            if (c.Load == "goods" || c.Load == "") return;
+            foreach (Transform t in c.Root) if (t.name == "crates_sacks") Destroy(t.gameObject);
+            var wood = Gladiator.PS2Style.PS2Materials.Get("cart_log", Gladiator.PS2Style.PS2Textures.Wood, new Color(0.5f, 0.38f, 0.26f));
+            var cut = Gladiator.PS2Style.PS2Materials.Get("cart_logend", Gladiator.PS2Style.PS2Textures.Wood, new Color(0.78f, 0.62f, 0.42f));
+            var lime = Gladiator.PS2Style.PS2Materials.Get("cart_stone", Gladiator.PS2Style.PS2Textures.Stone, new Color(0.84f, 0.8f, 0.7f));
+            var straw = Gladiator.PS2Style.PS2Materials.Get("cart_straw", Gladiator.PS2Style.PS2Textures.Cloth, new Color(0.78f, 0.68f, 0.42f));
+            var plank = Gladiator.PS2Style.PS2Materials.Get("wagon_dark", Gladiator.PS2Style.PS2Textures.Wood, new Color(0.4f, 0.29f, 0.19f));
+            var rnd = new System.Random(8800 + n);
+            float Rr(float a, float b) => a + (float)rnd.NextDouble() * (b - a);
+            switch (c.Load)
+            {
+                case "logs":
+                    foreach (var (x, y) in new[] { (-0.38f, 0.2f), (0f, 0.2f), (0.38f, 0.2f), (-0.19f, 0.52f), (0.19f, 0.52f), (0f, 0.82f) })
+                    {
+                        float len = Rr(3.3f, 3.8f), r = Rr(0.15f, 0.19f);
+                        var go = new GameObject("Log"); go.transform.SetParent(c.Root, false);
+                        go.transform.localPosition = new Vector3(x, bedY + 0.04f + y, bedZ - 1.9f); go.transform.localRotation = Quaternion.Euler(90f, 0f, 0f) * Quaternion.Euler(0f, Rr(0f, 360f), 0f);
+                        go.AddComponent<MeshFilter>().sharedMesh = Gladiator.PS2Style.LowPolyMesh.Cylinder(r, len, 7);
+                        go.AddComponent<MeshRenderer>().sharedMaterial = wood;
+                        Gladiator.PS2Style.PS2Spawn.Box(c.Root, "LogEnd", new Vector3(r * 1.6f, r * 1.6f, 0.02f), new Vector3(x, bedY + 0.04f + y, bedZ - 1.91f), cut);
+                    }
+                    foreach (float x in new[] { -0.6f, 0.6f }) Gladiator.PS2Style.PS2Spawn.Box(c.Root, "Stake", new Vector3(0.07f, 1.1f, 0.07f), new Vector3(x, bedY + 0.55f, bedZ + 0.2f), plank);
+                    break;
+                case "stone":
+                    Gladiator.PS2Style.PS2Spawn.Box(c.Root, "Block", new Vector3(1.05f, 0.62f, 0.9f), new Vector3(0f, bedY + 0.35f, bedZ + 0.45f), lime, Quaternion.Euler(0f, 3f, 0f));
+                    Gladiator.PS2Style.PS2Spawn.Box(c.Root, "Block", new Vector3(0.95f, 0.55f, 0.85f), new Vector3(0.04f, bedY + 0.32f, bedZ - 0.6f), lime, Quaternion.Euler(0f, -4f, 0f));
+                    for (int i = 0; i < 6; i++) Gladiator.PS2Style.PS2Spawn.Box(c.Root, "Chip", Vector3.one * Rr(0.15f, 0.28f), new Vector3(Rr(-0.5f, 0.5f), bedY + 0.12f, bedZ + Rr(-1.1f, 1.1f)), lime, Quaternion.Euler(Rr(0f, 40f), Rr(0f, 360f), 0f));
+                    break;
+                case "wine":
+                    Gladiator.PS2Style.PS2Spawn.Box(c.Root, "Straw", new Vector3(1.2f, 0.22f, 2.2f), new Vector3(0f, bedY + 0.14f, bedZ), straw);
+                    for (int i = 0; i < 8; i++)
+                    {
+                        var a = Gladiator.PS2Style.ModelProps.Spawn(c.Root, "greek_amphora", Vector3.zero, 0.78f, Rr(0f, 360f));
+                        if (a != null) a.transform.localPosition = new Vector3((i % 2 == 0 ? -0.3f : 0.3f), bedY + 0.2f, bedZ + 0.85f - (i / 2) * 0.55f);
+                    }
+                    break;
+                case "hay":
+                    {
+                        var h = Gladiator.PS2Style.ModelProps.Spawn(c.Root, "haystack", Vector3.zero, 1.5f, 0f);
+                        if (h != null) { h.transform.localPosition = new Vector3(0f, bedY + 0.05f, bedZ); h.transform.localScale = Vector3.Scale(h.transform.localScale, new Vector3(0.55f, 1f, 0.95f)); }
+                        Gladiator.PS2Style.PS2Spawn.Box(c.Root, "Straw", new Vector3(1.3f, 0.3f, 2.3f), new Vector3(0f, bedY + 0.2f, bedZ), straw);
+                    }
+                    break;
+                case "people":
+                    foreach (float s in new[] { -1f, 1f }) Gladiator.PS2Style.PS2Spawn.Box(c.Root, "SideBoard", new Vector3(0.3f, 0.06f, 2.1f), new Vector3(s * 0.48f, bedY + 0.4f, bedZ - 0.1f), plank);
+                    string[] who = { "Viajero", "Campesina", "Anciano", "Campesino" };
+                    var seats = new[] { (-1f, -0.75f), (1f, -1.05f), (-1f, -1.75f), (1f, -2.0f) };
+                    for (int i = 0; i < seats.Length; i++)
+                    {
+                        bool woman = who[i] == "Campesina";
+                        var look = CharacterAppearance.Random(new System.Random(9750 + n * 41 + i * 7), !woman);
+                        look.Name = who[i]; look.Helmet = false; look.Outfit = 2;
+                        var f = CharacterFactory.Create(who[i], look, c.Root.position, c.Root.rotation, 50);
+                        if (f == null) continue;
+                        foreach (var ai in f.GetComponents<EnemyAI>()) ai.enabled = false;
+                        f.Health.Unkillable = true; f.Harmless = true; f.Spectator = true;
+                        var poser = f.GetComponentInChildren<HumanoidPoser>();
+                        float lift = Mathf.Max(0.2f, bedY + 0.43f - (poser != null ? poser.HipHeight : 0.95f));
+                        if (f.Controller != null) f.Controller.enabled = false;
+                        f.OnBench = true;
+                        float side = seats[i].Item1;
+                        f.transform.SetParent(c.Root, false);
+                        f.transform.localPosition = new Vector3(side * 0.45f, lift, bedZ + 1.2f + seats[i].Item2);
+                        f.transform.localRotation = Quaternion.Euler(0f, side > 0f ? -90f : 90f, 0f);
+                        c.Riders.Add((f, side));
+                    }
+                    break;
+            }
+        }
+
         void RunCarts(float dt, bool show)
         {
             Vector3 me = player.transform.position;
@@ -542,6 +694,7 @@ namespace Gladiator.Arena
                 foreach (var h in c.Horses) if (h != null) h.Drive(Mathf.Min(c.Speed, 4f), dt);
                 foreach (var w in c.Wheels) if (w != null) w.Rotate(Vector3.right, c.Speed * dt / Chapter1Carts.WheelR * Mathf.Rad2Deg, Space.Self);
                 if (c.Driver != null) { c.Driver.BenchSpeed = c.Speed; c.Driver.SetFacing(c.Root.forward); }
+                foreach (var r in c.Riders) if (r.f != null) { r.f.BenchSpeed = c.Speed; r.f.SetFacing(c.Root.right * -r.side); }
                 if (far < 30f) PushAside(c);
                 if (far < 60f) HorsesAside(c, dt);
                 if (far < 45f) Hooves(c, dt);
@@ -570,7 +723,7 @@ namespace Gladiator.Arena
             bool was = c.Blocked;
             foreach (var f in Fighter.All)
             {
-                if (f == null || !f.IsAlive || f.OnBench || f == c.Driver || !f.gameObject.activeInHierarchy) continue;
+                if (f == null || !f.IsAlive || f.OnBench || f == c.Driver || f.transform.IsChildOf(c.Root) || !f.gameObject.activeInHierarchy) continue;
                 Vector3 to = f.transform.position - o; to.y = 0f;
                 if (to.sqrMagnitude > 100f) continue;
                 float along = Vector3.Dot(to, fw), across = Vector3.Dot(to, side);
@@ -810,6 +963,7 @@ namespace Gladiator.Arena
 
         // ------------------------------------------------------------------ the running
         bool started, horsesMade;
+        public bool Started => started;
 
         IEnumerator Start()
         {

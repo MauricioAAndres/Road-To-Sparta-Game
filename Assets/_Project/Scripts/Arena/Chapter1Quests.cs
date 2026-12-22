@@ -148,6 +148,8 @@ namespace Gladiator.Arena
         }
 
         public bool Has(string fact) => facts.Contains(fact);
+        /// <summary>Tests: a fact undone.</summary>
+        public void Forget(string fact) => facts.Remove(fact);
         public int FactCount => facts.Count;
         public IEnumerable<string> AllFacts => facts;
 
@@ -319,6 +321,7 @@ namespace Gladiator.Arena
             if (player == null) return;
             var n = Net;
             if (n != hooked) { if (hooked != null) hooked.GameMessage -= OnNet; hooked = n; if (n != null) n.GameMessage += OnNet; }
+            if (Chapter1Crossings.Busy) { if (line != null) line.enabled = false; return; } // (the crossing seen: no quest line, no places come upon)
             if (bannerOff > 0f && Time.time > bannerOff) { bannerOff = 0f; hud?.HideBanner(); }
             if (bannerOff <= 0f && banners.Count > 0) NextBanner();
             // the host tells all it knows now and then (for whoever missed something)

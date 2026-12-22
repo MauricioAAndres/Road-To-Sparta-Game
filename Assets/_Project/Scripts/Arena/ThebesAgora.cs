@@ -194,6 +194,14 @@ namespace Gladiator.Arena
             Box(k.Stone, W(X, f + tall + 0.3f, Y), new Vector3(w + 0.4f, 0.6f, d + 0.4f), 0f, J(WallStone));
             Gable(k.Roof, W(X, f + tall + 0.6f, Y), w, d, d * 0.24f, 0f, J(Tile));
             Mark("bouleuterion", X, Y - d * 0.5f - 4.5f, 0.1f, Vector3.forward);
+            // chapter II: the city's seal in a chest on the speaker's stone; two sentries at the porch, by the door
+            Marks["seal_box"] = W(X, f + 1f, Y - 2f);
+            {
+                Vector3 door = W(X, f + 0.1f, Y - d * 0.5f), out_ = W(X, f + 0.1f, Y - d * 0.5f - 2f);
+                Vector3 face = out_ - door; face.y = 0f; face.Normalize();
+                Marks["seal_post0"] = W(X - 2.2f, f + 0.1f, Y - d * 0.5f - 1.1f); Faces["seal_post0"] = face;
+                Marks["seal_post1"] = W(X + 2.2f, f + 0.1f, Y - d * 0.5f - 1.1f); Faces["seal_post1"] = face;
+            }
         }
 
         /// <summary>The trade of a stall put by hand ("stall_greens"...).</summary>

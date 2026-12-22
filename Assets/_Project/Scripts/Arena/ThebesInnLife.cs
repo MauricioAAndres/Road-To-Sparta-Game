@@ -45,7 +45,7 @@ namespace Gladiator.Arena
 
         public class Bout
         {
-            public Fighter A, B; public Rival Ra, Rb; public bool PlayerIn; public Rival Pick; public int Bet; public float Odds; public float T;
+            public Fighter A, B; public Rival Ra, Rb; public bool PlayerIn, ForSeal; public Rival Pick; public int Bet; public float Odds; public float T;
             public string Result; public bool Won;
         }
         Bout bout;
@@ -128,11 +128,14 @@ namespace Gladiator.Arena
             // the masons at the temple being built in the agora
             foreach (var (mark, who, seed) in new[] { ("work0", "Cantero", 9601), ("work1", "Albañil", 9602), ("work2", "Cantero", 9603) }) Folk(who, seed, mark);
             foreach (var (mark, who, seed) in new[] { ("smith0", "Herrero", 9611), ("smith1", "Aprendiz del herrero", 9612), ("smith2", "Herrero", 9613), ("carp0", "Carpintero", 9621), ("carp1", "Aprendiz del carpintero", 9622), ("build0", "Albañil", 9631), ("build1", "Peon de obra", 9632), ("carter0", "Carretero", 9641) }) if (ThebesCity.Marks.ContainsKey(mark)) { var f = Folk(who, seed, mark); if (f != null && (mark == "smith0" || mark == "smith2")) smiths.Add((f, mark)); }
+            // the builders at the two works in the middle of the city (they work while the forges do)
+            foreach (var (mark, who, seed) in new[] { ("site0_0", "Cantero", 9651), ("site0_1", "Cantero", 9652), ("site0_2", "Escultor", 9653), ("site0_3", "Peon de obra", 9654), ("site1_0", "Albañil", 9661), ("site1_1", "Ladrillero", 9662), ("site1_2", "Peon de obra", 9663) })
+                if (ThebesCity.Marks.ContainsKey(mark)) { var f = Folk(who, seed, mark); if (f != null && mark != "site0_3") smiths.Add((f, mark)); }
             // the pit: Lisandro at his table, the four who fight there, the crowd (some on the benches, some at the fence)
             if (M.TryGetValue("ring_boss", out var bp))
             {
                 ringAt = M["ring_center"];
-                Boss = Man("Lisandro, el de las apuestas", 9500, bp, ThebesCity.Faces["ring_boss"], player.TeamId, false, 3, new Color(0.42f, 0.22f, 0.2f));
+                Boss = Man("Hipodamo, el de las apuestas", 9500, bp, ThebesCity.Faces["ring_boss"], player.TeamId, false, 3, new Color(0.42f, 0.22f, 0.2f));
                 if (Boss != null) { Boss.Harmless = true; Boss.Spectator = true; }
                 var rivals = new[]
                 {
@@ -243,7 +246,7 @@ namespace Gladiator.Arena
                 if (Flat(p - k).magnitude < 3.2f && Mathf.Abs(p.y - k.y) < 1.5f) { var i = inn; want = "HABLAR CON " + inn.KeeperName.ToUpperInvariant(); act = () => Counter(i); return; }
             }
             if (Boss != null && ringShown && Boss.gameObject.activeSelf && Flat(p - Boss.transform.position).magnitude < 3f)
-            { want = "HABLAR CON LISANDRO (PELEAS Y APUESTAS)"; act = Pit; }
+            { want = "HABLAR CON HIPODAMO (PELEAS Y APUESTAS)"; act = Pit; }
         }
 
         static int Purse { get => Chapter1Loot.Drachmas; set => Chapter1Loot.Drachmas = value; }
@@ -254,14 +257,16 @@ namespace Gladiator.Arena
             string hello = inn.Id == "inn_tuerto" ? "Aqui no se pregunta de donde viene nadie. ¿Que va a ser?"
                 : inn.Id == "inn_lechuza" ? "Bienvenido a la Lechuza. Arriba se bebe recostado, como los señores; aqui abajo, como se pueda."
                 : "Bienvenido a la Parra, forastero. El vino de Beocia es el mejor de Grecia.";
-            m.Open(inn.Name, new List<ChoiceMenu.Option>
+            var opts = new List<ChoiceMenu.Option>
             {
                 new ChoiceMenu.Option { Label = "VINO AGUADO  (2 DRACMAS)", Blurb = "Recuperas un poco de fuerzas.", Enabled = Purse >= 2, OnChoose = () => Order(inn, 2, 0.25f, "BEBES UN VASO DE VINO AGUADO") },
                 new ChoiceMenu.Option { Label = "PAN, QUESO Y ACEITUNAS  (4 DRACMAS)", Blurb = "Recuperas buena parte de tus fuerzas.", Enabled = Purse >= 4, OnChoose = () => Order(inn, 4, 0.6f, "COMES PAN, QUESO Y ACEITUNAS") },
                 new ChoiceMenu.Option { Label = "PREGUNTAR POR LAS PELEAS", Blurb = "Dicen que en la ciudad se pelea a puño limpio por dinero.", OnChoose = () => m.Open(inn.Name, new List<ChoiceMenu.Option> { new ChoiceMenu.Option { Label = "GRACIAS", OnChoose = () => { } } }, null,
-                    "En el foso de los pugiles, al oeste, junto al barrio de los carpinteros. Lisandro lleva las apuestas: si sabes usar los puños, ahi se gana dinero. Y se pierde.") },
+                    "En el foso de los pugiles, al oeste, junto al barrio de los carpinteros. Hipodamo lleva las apuestas: si sabes usar los puños, ahi se gana dinero. Y se pierde.") },
                 new ChoiceMenu.Option { Label = "NADA, GRACIAS", OnChoose = () => { } },
-            }, null, hello + "  (TIENES " + Purse + " DRACMAS)");
+            };
+            if (ThebesMain.Instance != null) opts.InsertRange(2, ThebesMain.Instance.Counter(inn.Id)); // the main line: the soldier at the One-Eye's
+            m.Open(inn.Name, opts, null, hello + "  (TIENES " + Purse + " DRACMAS)");
         }
 
         /// <summary>Buys at a counter: the drachmas go, the strength comes back (a share of the most).</summary>
@@ -280,12 +285,25 @@ namespace Gladiator.Arena
         {
             var m = ChoiceMenu.Ensure();
             if (!RingOpen) { hud?.ShowMessage("EL FOSO ESTA CERRADO HASTA LA MAÑANA", 2.5f); return; }
-            m.Open("EL FOSO DE LOS PUGILES", new List<ChoiceMenu.Option>
+            var pit = new List<ChoiceMenu.Option>
             {
                 new ChoiceMenu.Option { Label = "PELEAR", Blurb = "Sin armas: si sacas un arma, pierdes. Gana el que deja al otro sin fuerzas.", OnChoose = PickRival },
+                new ChoiceMenu.Option { Label = "PELEAR POR EL SELLO DEL ESCRIBA", Blurb = "Filocles, escriba del consejo, apuesta un salvoconducto sellado a que nadie tumba al campeon del foso.", Enabled = Rivals.Count > 0,
+                    OnChoose = SealFight },
                 new ChoiceMenu.Option { Label = "APOSTAR EN UNA PELEA", Blurb = "Dos de los mios, y tu dinero a uno de ellos.", Enabled = Rivals.Count >= 2, OnChoose = PickPair },
                 new ChoiceMenu.Option { Label = "IRSE", OnChoose = () => { } },
-            }, null, "A puño limpio y sin armas. ¿Peleas o apuestas?  (TIENES " + Purse + " DRACMAS)");
+            };
+            if (ThebesMain.Instance == null || !ThebesMain.Instance.WantsPitSeal) pit.RemoveAt(1);
+            m.Open("EL FOSO DE LOS PUGILES", pit, null, "A puño limpio y sin armas. ¿Peleas o apuestas?  (TIENES " + Purse + " DRACMAS)");
+        }
+
+        /// <summary>The main line: the champion of the pit for the scribe's seal (no money down).</summary>
+        public int Champion { get { int best = -1; for (int i = 0; i < Rivals.Count; i++) if (best < 0 || Rivals[i].Power > Rivals[best].Power) best = i; return best; } }
+        public void SealFight()
+        {
+            int c = Champion;
+            if (c < 0) return;
+            if (StartFight(c, 0)) { bout.ForSeal = true; hud?.ShowMessage("FILOCLES PONE EL SALVOCONDUCTO SOBRE LA MESA DE HIPODAMO: CONTRA " + Rivals[c].Name.ToUpperInvariant(), 4f); }
         }
 
         void PickRival()
@@ -420,7 +438,7 @@ namespace Gladiator.Arena
                 if (outT > 4f) { End(false, "TE HAS SALIDO DEL FOSO: PIERDES", "left the pit"); return; }
                 if (Spent(player)) { End(false, b.Rb.Name.ToUpperInvariant() + " TE HA GANADO", "the player is spent"); return; }
                 if (Spent(b.B)) { End(true, "¡HAS GANADO A " + b.Rb.Name.ToUpperInvariant() + "!", "the rival is spent"); return; }
-                if (b.T > 150f) { bool w = player.Health.Normalized >= b.B.Health.Normalized; End(w, w ? "SE ACABA EL TIEMPO: LISANDRO TE DA LA PELEA" : "SE ACABA EL TIEMPO: LISANDRO SE LA DA A " + b.Rb.Name.ToUpperInvariant(), "time"); return; }
+                if (b.T > 150f) { bool w = player.Health.Normalized >= b.B.Health.Normalized; End(w, w ? "SE ACABA EL TIEMPO: HIPODAMO TE DA LA PELEA" : "SE ACABA EL TIEMPO: HIPODAMO SE LA DA A " + b.Rb.Name.ToUpperInvariant(), "time"); return; }
             }
             else
             {
@@ -459,6 +477,7 @@ namespace Gladiator.Arena
             Debug.Log($"[TEB] pit: {line} ({why}, {b.T:0} s); {(won ? "won" : "lost")} {(won ? gain : b.Bet)}; purse {Purse}");
             Last = b; Bouts++;
             bout = null;
+            if (b.PlayerIn && b.ForSeal) ThebesMain.Instance?.PitDone(won);
             StartCoroutine(After(b));
         }
 

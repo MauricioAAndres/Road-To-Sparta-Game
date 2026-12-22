@@ -78,14 +78,15 @@ namespace Gladiator.Arena
                         if (merc) { look.Helmet = false; look.Cape = 0; look.Beard = 3; look.Muscle = 1f; }
                     }
                     f = CharacterFactory.Create(m.Name, look, m.At, Quaternion.LookRotation(m.Face), player.TeamId, merc ? Gladiator.Character.ArmorSet.Empty : Prologue.SpartanArmor());
-                    f.Equip(WeaponFactory.Create(merc ? WeaponLibrary.Mace : WeaponLibrary.Spear));
-                    var sh = ShieldLibrary.ById("clipeus");
+                    f.Equip(WeaponFactory.Create(merc ? WeaponLibrary.SpikedMace : WeaponLibrary.Dory));
+                    var sh = m.Kind != null && m.Kind.StartsWith("ally_") ? ShieldLibrary.Aspis : ShieldLibrary.AspisSparta;
                     if (sh != null && !merc) Shield.Attach(f, sh, shieldC, Prologue.AspisSize);
                 }
                 f.Health.Unkillable = true;
                 f.Harmless = true; f.Spectator = true;
                 Folk.Add(f);
                 kinds[f] = m.Kind ?? "spartan";
+                Portraits.Tag(f, PortraitKind(f, m.Kind));
                 if (m.Kind == "fisher" || m.Kind == "villager" || m.Kind == "messenger" || m.Kind == "escort") f.gameObject.SetActive(false); // hidden in their houses while the Persians are in the port (the villagers: in the refugees' camp till they go home)
                 k++;
             }
@@ -101,6 +102,25 @@ namespace Gladiator.Arena
         }
 
         /// <summary>A hunter (a hide-coloured tunic, a hunting spear) or one of the refugees (plain clothes, no arms).</summary>
+        /// <summary>Which kind's portrait a man of the camp, the village, the port shows (without one of his own).</summary>
+        public static string PortraitKind(Fighter f, string kind)
+        {
+            var rig = f != null ? f.GetComponentInChildren<Gladiator.Character.HumanoidRig>() : null;
+            bool woman = rig != null && rig.Appearance != null && rig.Appearance.IsWoman;
+            switch (kind)
+            {
+                case "villager": case "refugee": return woman ? "Aldeana" : "Aldeano";
+                case "fisher": return woman ? "Aldeana" : "Pescador";
+                case "hunter": return "Cazador";
+                case "priestess": case "acolyte": return "Sacerdotisa";
+                case "smith": return "Herrero";
+                case "sage": return "Sabio";
+                case "ally_mercs": return "Mercenario";
+                case null: case "spartan": case "messenger": case "escort": return "Espartano";
+                default: return kind.StartsWith("ally_") ? "Hoplita" : woman ? "Aldeana" : "Aldeano";
+            }
+        }
+
         Fighter Civilian(string name, string kind, int seed, Vector3 at, Quaternion rot)
         {
             var a = Gladiator.Character.CharacterAppearance.Random(new System.Random(seed), false);
@@ -115,7 +135,7 @@ namespace Gladiator.Arena
             else { a.Outfit = woman ? 2 : 1; a.Shirt = 1 + seed % 3; a.ClothOverride = kind == "fisher" ? (seed % 3 == 0 ? new Color(0.36f, 0.46f, 0.58f) : seed % 3 == 1 ? new Color(0.7f, 0.66f, 0.56f) : new Color(0.55f, 0.38f, 0.3f)) * (0.8f + 0.06f * (seed % 4)) : new Color(0.62f, 0.56f, 0.46f) * (0.75f + 0.08f * (seed % 4)); if (!woman) a.Beard = name.Contains("anciano") ? 3 : 1 + (seed & 1); if (name.Contains("anciano")) a.HairColor = 4; }
             var f = CharacterFactory.Create(name, a, at, rot, player.TeamId, Gladiator.Character.ArmorSet.Empty);
             if (kind == "hunter") f.Equip(WeaponFactory.Create(WeaponLibrary.HuntingSpear));
-            if (kind == "smith") f.Equip(WeaponFactory.Create(WeaponLibrary.Mace)); // his hammer
+            if (kind == "smith") f.Equip(WeaponFactory.Create(WeaponLibrary.Hammer)); // his hammer
             return f;
         }
 
@@ -132,6 +152,7 @@ namespace Gladiator.Arena
             for (int i = 0; i < Folk.Count && i < Chapter1Places.Folk.Count; i++)
             {
                 var f = Folk[i]; if (f == null) continue;
+                if (Chapter1Crossings.Holds(f)) continue; // (in the crossing seen: a boat, a cart)
                 var m = Chapter1Places.Folk[i];
                 if (m.Kind == "fisher" && !portOut) continue; // still hiding (or coming out)
                 if (m.Kind == "villager" && !Chapter1Village.Rebuilt) { if (f.gameObject.activeSelf) f.gameObject.SetActive(false); continue; } // still in the refugees' camp
@@ -280,7 +301,7 @@ namespace Gladiator.Arena
                 return;
             }
             else if (seated) label = "LEVANTARSE";
-            else if (player.IsAlive && !player.KnockedOut && player.Mounted == null && player.DismountAnim >= 1f && !(hud.InfoOpen || GameHUD.ForceInfo || GameHUD.MapOpen)) (thing, man, label) = Near();
+            else if (!Chapter1Crossings.Busy && player.IsAlive && !player.KnockedOut && player.Mounted == null && player.DismountAnim >= 1f && !(hud.InfoOpen || GameHUD.ForceInfo || GameHUD.MapOpen)) (thing, man, label) = Near();
             if (label != null) { hud.PromptOverride = key + label; prompted = true; }
             else if (prompted) { prompted = false; if (hud.PromptOverride != null && (hud.PromptOverride.StartsWith(key) || hud.PromptOverride.Contains("DORMIR") || hud.PromptOverride.Contains("DESCANSA"))) hud.PromptOverride = null; }
             if (label == null || busy || GameInput.Paused || !GameInput.InteractPressed) return;
@@ -384,6 +405,36 @@ namespace Gladiator.Arena
         }
         IEnumerator Later(float s, System.Action a) { yield return new WaitForSeconds(s); a(); }
 
+        /// <summary>The chest's window: what it holds, one line each; take a thing, or all; closing leaves the rest in it.</summary>
+        public void ChestWindow(Ch1Thing t, string said)
+        {
+            var inside = Chapter1Loot.Look(t);
+            var opts = new List<ChoiceMenu.Option>();
+            foreach (var e0 in inside)
+            {
+                var e = e0;
+                opts.Add(new ChoiceMenu.Option { Label = Chapter1Loot.Label(e), Blurb = Chapter1Loot.Blurb(e), OnChoose = () =>
+                {
+                    int sel = ChoiceMenu.Instance != null ? ChoiceMenu.Instance.Selected : 0;
+                    string got = Chapter1Loot.Take(t, player, e);
+                    ChestWindow(t, got ?? "NO TE CABE EN LA MOCHILA: DEJA ALGO O EQUIPATELO (I).");
+                    ChoiceMenu.Instance?.Select(sel);
+                } });
+            }
+            if (inside.Count > 1)
+                opts.Add(new ChoiceMenu.Option { Label = "TOMAR TODO", OnChoose = () =>
+                {
+                    var got = new List<string>(); int left = 0, d0 = Chapter1Loot.Drachmas;
+                    foreach (var e in new List<string>(inside)) { var g = Chapter1Loot.Take(t, player, e); if (g != null) got.Add(g.Split(new[] { "   (TIENES" }, System.StringSplitOptions.None)[0]); else left++; }
+                    if (left == 0) { ChoiceMenu.Instance?.Close(); hud?.ShowMessage("TOMAS " + (got.Count == 1 ? "UNA COSA" : got.Count + " COSAS") + (Chapter1Loot.Drachmas > d0 ? "   +" + (Chapter1Loot.Drachmas - d0) + " DRACMAS (TIENES " + Chapter1Loot.Drachmas + ")" : ""), 3.5f); }
+                    else ChestWindow(t, "TOMAS: " + string.Join(", ", got) + ". LO DEMAS NO TE CABE.");
+                } });
+            opts.Add(new ChoiceMenu.Option { Label = "CERRAR", OnChoose = () => ChoiceMenu.Instance?.Close() });
+            if (inside.Count == 0 && said == null) said = "EL COFRE ESTA VACIO.";
+            ChoiceMenu.Ensure().Open("COFRE   (TIENES " + Chapter1Loot.Drachmas + " DRACMAS)", opts, () => { }, said);
+            Debug.Log($"[CH1] chest window {t.Key}: {string.Join(", ", inside)}");
+        }
+
         IEnumerator Lid(Ch1Thing t)
         {
             busy = true;
@@ -393,7 +444,7 @@ namespace Gladiator.Arena
             float a0 = open ? 0f : -105f, a1 = open ? -105f : 0f;
             for (float k = 0f; k < 1f; k += Time.deltaTime / 0.45f) { if (t.Lid != null) t.Lid.localRotation = Quaternion.Euler(Mathf.Lerp(a0, a1, Mathf.SmoothStep(0f, 1f, k)), 0f, 0f); yield return null; }
             if (t.Lid != null) t.Lid.localRotation = Quaternion.Euler(a1, 0f, 0f);
-            if (open) { string got = Chapter1Loot.Open(t, player); hud?.ShowMessage(got, got.Length > 40 ? 5f : 2.2f); Plunder(t); }
+            if (open) { ChestWindow(t, null); Plunder(t); }
             Debug.Log($"[CH1] chest in {t.Where} {(open ? "opened" : "closed")}");
             busy = false;
         }
@@ -720,7 +771,7 @@ namespace Gladiator.Arena
             }
             Q.Set("fort_stealth");
             string dagger = "";
-            if (!Takedown.HasDagger(player)) dagger = " TOMA ESTA DAGA (" + Give(WeaponLibrary.Dagger, null) + "): AGACHADO Y POR LA ESPALDA, [E] LOS DUERME.";
+            if (!Takedown.HasDagger(player)) dagger = " TOMA ESTA DAGA (" + Give(WeaponLibrary.Encheiridion, null) + "): AGACHADO Y POR LA ESPALDA, [E] LOS DUERME.";
             return "BIEN PENSADO. ENTRA DE NOCHE: LOS DE LA PUERTA DUERMEN SENTADOS JUNTO AL FUEGO, Y POR EL ESTE HAY UNA BRECHA EN LA EMPALIZADA. AGACHATE, Y SI ALGUIEN SE CRUZA, LA DAGA POR LA ESPALDA. DE DIA, SI SUENA EL CUERNO, SE LEVANTA TODO EL CAMPAMENTO." + dagger;
         }
 
@@ -991,7 +1042,7 @@ namespace Gladiator.Arena
         public static readonly (string label, string id, int price)[] Wares =
         {
             ("POCION DE VIDA", "potion", 35), ("VENDAJE", "bandage", 10), ("PAN, QUESO Y VINO", "food", 4),
-            ("ARCO DE CAZA", "arco", 50), ("KOPIS", "kopis", 95), ("VENABLO", "venablo", 65),
+            ("ARCO COMUN", "arco_comun", 60), ("XIPHOS GRIEGO", "xiphos", 80), ("LANZA COMUN", "lanza_comun", 60),
         };
 
         void Trade(Fighter man, string said)
@@ -1001,7 +1052,7 @@ namespace Gladiator.Arena
             foreach (var w in Wares)
             {
                 var ware = w;
-                if ((ware.id == "arco" || ware.id == "kopis" || ware.id == "venablo") && WeaponLibrary.ByName(ware.id) == null) continue;
+                if (ware.id != "potion" && ware.id != "bandage" && ware.id != "food" && WeaponLibrary.ByName(ware.id) == null) continue;
                 opts.Add(new ChoiceMenu.Option { Label = ware.label + " - " + ware.price + " DRACMAS", OnChoose = () => Trade(man, Buy(ware.id, ware.label, ware.price)) });
             }
             opts.Add(new ChoiceMenu.Option { Label = "NADA MAS, GRACIAS.", OnChoose = () => Converse(man, "VUELVE CUANDO QUIERAS, ESPARTANO.") });
@@ -1041,7 +1092,7 @@ namespace Gladiator.Arena
         public string BuyDagger()
         {
             if (Chapter1Loot.Drachmas < DaggerPrice) return "SIN DRACMAS NO HAY DAGA, ESPARTANO. TE FALTAN " + (DaggerPrice - Chapter1Loot.Drachmas) + ".";
-            string key = Pack.KeyOf(WeaponLibrary.Dagger);
+            string key = Pack.KeyOf(WeaponLibrary.Encheiridion);
             string why = Pack.CannotTake(key);
             if (why != null) return "NO TE CABE EN LA MOCHILA (" + why + "). HAZ SITIO Y VUELVE.";
             Pack.Receive(key);
@@ -1062,13 +1113,19 @@ namespace Gladiator.Arena
 
         // ------------------------------------------------------------------ buying and selling (the smith, the pedlar)
         /// <summary>The smith's arms, and his armour and shields (pack keys; "potion" and "bandage" are supplies).</summary>
-        public static readonly string[] SmithSwords = { "w:kopis", "w:gladius", "w:hispaniensis", "w:spatha" };
-        public static readonly string[] SmithSpears = { "w:lanza", "w:venablo", "w:lanza_persa" };
-        public static readonly string[] SmithShields = { "s:parma", "s:clipeus" };
+        // (the whole Greek arsenal, and the hunter's things: the hunting spear, bow and knife, the woodcutter's axe)
+        public static readonly string[] SmithSwords = { "w:espada_corta", "w:espada_comun", "w:xiphos", "w:xiphos_esparta", "w:xiphos_tebano", "w:kopis", "w:majaira", "w:rhomfaia" };
+        public static readonly string[] SmithSpears = { "w:jabalina", "w:venablo", "w:lanza_comun", "w:dory", "w:xyston", "w:lanza_mercenario", "w:tridente_pesca" };
+        public static readonly string[] SmithShields = { "s:escudo_mimbre", "s:pelta", "s:aspis", "s:escudo_beocio", "s:aspis_esparta", "s:escudo_pesado" };
+        public static readonly string[] SmithAxes = { "w:hacha_lena", "w:hacha_guerra_1m", "w:hacha_guerra_2m", "w:labrys" };
+        public static readonly string[] SmithMaces = { "w:martillo", "w:maza_bronce", "w:maza_pinchos", "w:pico", "w:martillo_guerra", "w:maza_dos_manos" };
+        public static readonly string[] SmithBows = { "w:arco_caza", "w:arco_comun", "w:arco_griego", "w:arco_guerra", "w:arco_cretense", "w:arco_pesado" };
+        public static readonly string[] SmithDaggers = { "w:daga_caza", "w:encheiridion", "w:daga_mercenario" };
         /// <summary>The plain armour, the leather one finds about too.</summary>
         public static readonly string[] SmithArmour = { "a:galea_cuero", "a:pectoral_cuero", "a:hombreras_cuero", "a:manica_lino", "a:guantes_cuero", "a:musleras_cuero", "a:tobilleras_cuero", "a:botas_cuero" };
+        public static readonly string[] SmithPanoply = { "a:casco_corintio", "a:linotorax", "a:coraza_bronce", "a:cnemides" };
         /// <summary>What some sellers ask for a thing whatever it is worth (the pedlar: cheap, and little).</summary>
-        public static readonly Dictionary<string, int> FixedPrices = new Dictionary<string, int> { { "w:cuchillo", 10 }, { "bandage", 5 }, { "w:arco", 40 } };
+        public static readonly Dictionary<string, int> FixedPrices = new Dictionary<string, int> { { "w:cuchillo", 10 }, { "bandage", 5 }, { "w:arco_caza", 40 }, { "potion", 40 }, { "w:garrote", 15 } };
 
         /// <summary>The price of a ware (what it is worth; a pedlar asks a bit more), and its name.</summary>
         public static int WarePrice(string key, float markup = 1f)
@@ -1088,7 +1145,7 @@ namespace Gladiator.Arena
             {
                 case "gladius": return 80; case "kopis": return 90; case "akinakes": return 80; case "cuchillo": return 30; case "venablo": return 60;
                 case "daga_persa": return 45; case "garrote": return 20; case "hacha_lena": return 40; case "lanza_persa": return 70;
-                case "espada_micenica": return 160; case "espada_mercenario": return 120; case "arco_mercenario": return 140; case "tridente_poseidon": return 200;
+                case "espada_mercenario": return 120; case "arco_mercenario": return 140; // (the unique arms have no price: never sold)
                 default: return 0;
             }
         }
@@ -1096,7 +1153,7 @@ namespace Gladiator.Arena
         /// <summary>What one gets for a thing of the pack.</summary>
         public static int SellPrice(string key)
         {
-            int v = Mathf.Max(2, Mathf.RoundToInt(WarePrice(key) * 0.25f)); // (a quarter: the seller has to live too)
+            int v = Mathf.Max(1, Mathf.RoundToInt(WarePrice(key) * 0.2f)); // (a fifth: the seller has to live too, and silver is scarce in a war)
             if (FixedPrices.TryGetValue(key, out int fp)) v = Mathf.Min(v, Mathf.Max(1, fp / 2)); // (never more than half what the pedlar asks)
             return v;
         }
@@ -1150,14 +1207,22 @@ namespace Gladiator.Arena
         /// <summary>Sells a thing of the pack: what the buyer says.</summary>
         public string SellWare(string key)
         {
+            if (SoldToday >= SellPerDay) return "YA TE COMPRE BASTANTE HOY, ESPARTANO. NO ME SOBRA LA PLATA: VUELVE MAÑANA.";
             if (!Pack.Items.Remove(key)) return "ESO YA NO LO TIENES.";
             Pack.TakeEdge(key);
             int v = SellPrice(key);
             Chapter1Loot.Drachmas += v; Sold++;
+            if (soldDay != Chapter1.Day) { soldDay = Chapter1.Day; soldToday = 0; }
+            soldToday++;
             Debug.Log($"[CH1] sold {key} for {v} drachmas (now {Chapter1Loot.Drachmas})");
             return "TRATO HECHO: " + v + " DRACMAS POR " + WareName(key) + ". (TIENES " + Chapter1Loot.Drachmas + ")";
         }
         public int Sold { get; private set; }
+        /// <summary>The sellers buy only so much a day (silver is scarce in a war): the Persians' arms, picked up from
+        /// the camps that fill again each day, are not a mine to dig without end.</summary>
+        public const int SellPerDay = 5;
+        int soldDay = -1, soldToday;
+        public int SoldToday => soldDay == Chapter1.Day ? soldToday : 0;
 
         /// <summary>A list of wares to buy (at most six, and "back"): <paramref name="back"/> is where "back" goes.</summary>
         public void WareList(Fighter man, string said, string[] wares, float markup, System.Action back)
@@ -1184,10 +1249,12 @@ namespace Gladiator.Arena
             {
                 if (opts.Count >= 6) break;
                 var key = k;
-                if (Pack.KindOf(key) == Pack.Kind.Clothes || WarePrice(key) <= 0) continue;
+                if (Pack.KindOf(key) == Pack.Kind.Clothes || WarePrice(key) <= 0 || (Pack.WeaponOf(key)?.Unique ?? false)) continue;
                 opts.Add(new ChoiceMenu.Option { Label = WareName(key) + " - " + SellPrice(key) + " DRACMAS", OnChoose = () => Selling(man, SellWare(key), back) });
             }
-            if (opts.Count == 0) said = (said != null ? said + " " : "") + "NO LLEVAS NADA QUE ME INTERESE EN LA MOCHILA.";
+            if (SoldToday >= SellPerDay) { opts.Clear(); said = "YA TE COMPRE BASTANTE HOY, ESPARTANO. NO ME SOBRA LA PLATA: VUELVE MAÑANA."; }
+            else if (opts.Count == 0) said = (said != null ? said + " " : "") + "NO LLEVAS NADA QUE ME INTERESE EN LA MOCHILA.";
+            else said = (said != null ? said + " " : "") + "(HOY TE COMPRO " + (SellPerDay - SoldToday) + " COSAS MAS.)";
             opts.Add(new ChoiceMenu.Option { Label = "VOLVER", OnChoose = back });
             ChoiceMenu.Ensure().Open(man.DisplayName.ToUpperInvariant() + "   (TIENES " + Chapter1Loot.Drachmas + " DRACMAS)", opts, back, said);
         }
@@ -1201,8 +1268,13 @@ namespace Gladiator.Arena
             {
                 new ChoiceMenu.Option { Label = "VER ESPADAS", OnChoose = () => WareList(man, "TODAS FORJADAS AQUI MISMO, EN ESTE YUNQUE.", SmithSwords, 1f, home) },
                 new ChoiceMenu.Option { Label = "VER LANZAS", OnChoose = () => WareList(man, "FRESNO BIEN SECO Y PUNTAS DE HIERRO. NINGUNA SE TE VA A PARTIR.", SmithSpears, 1f, home) },
-                new ChoiceMenu.Option { Label = "VER ESCUDOS", OnChoose = () => WareList(man, "MADERA, CUERO Y UN BORDE DE METAL. AGUANTAN.", SmithShields, 1f, home) },
+                new ChoiceMenu.Option { Label = "VER HACHAS", OnChoose = () => WareList(man, "DESDE LA DEL LEÑADOR HASTA EL HACHA DOBLE DE CRETA. ESA LA FORJE UNA SOLA VEZ.", SmithAxes, 1f, home) },
+                new ChoiceMenu.Option { Label = "VER MAZAS Y MARTILLOS", OnChoose = () => WareList(man, "PARA LOS QUE PREFIEREN ROMPER A CORTAR.", SmithMaces, 1f, home) },
+                new ChoiceMenu.Option { Label = "VER ARCOS", OnChoose = () => WareList(man, "TEJO, CUERNO Y TENDON. EL CRETENSE ES EL MEJOR QUE VAS A TENSAR EN TU VIDA.", SmithBows, 1f, home) },
+                new ChoiceMenu.Option { Label = "VER DAGAS", OnChoose = () => WareList(man, "CORTAS Y BIEN AFILADAS. PARA LO QUE NO SE HACE DE FRENTE.", SmithDaggers, 1f, home) },
+                new ChoiceMenu.Option { Label = "VER ESCUDOS", OnChoose = () => WareList(man, "BRONCE, MADERA Y CUERO. EL ASPIS DE HIERRO NO LO LEVANTA CUALQUIERA.", SmithShields, 1f, home) },
                 new ChoiceMenu.Option { Label = "VER ARMADURA", OnChoose = () => WareList(man, "CUERO BUENO, CURTIDO AQUI AL LADO. NO COMO LO QUE LLEVAN LOS PERSAS.", SmithArmour, 1f, home) },
+                new ChoiceMenu.Option { Label = "VER LA PANOPLIA DEL HOPLITA", OnChoose = () => WareList(man, "BRONCE BATIDO A MANO, COMO EN LOS TIEMPOS DE TUS ABUELOS. CARO, PERO TE VA A DEVOLVER A CASA.", SmithPanoply, 1f, home) },
                 new ChoiceMenu.Option { Label = "PIEDRA DE AFILAR - " + WeaponWear.StonePrice + " DRACMAS   (TIENES " + Supplies.Whetstones + ")", Blurb = "Recupera la mitad del filo perdido del arma que tengas en la mano. Se usa con V.", OnChoose = () => Smithy(man, BuyWare("whetstone", WeaponWear.StonePrice)) },
             };
             foreach (var w in new[] { player.CurrentWeapon, Pack.Second(player) })
@@ -1977,7 +2049,7 @@ namespace Gladiator.Arena
             var Q = Chapter1Quests.Instance;
             var w = IsTrident(player.CurrentWeapon) ? player.CurrentWeapon : null;
             if (w != null) { player.DropWeapon(Vector3.zero); Destroy(w.gameObject); }
-            player.Equip(WeaponFactory.Create(lastArm != null && lastArm != WeaponLibrary.PoseidonTrident ? lastArm : WeaponLibrary.Spear));
+            player.Equip(WeaponFactory.Create(lastArm != null && lastArm != WeaponLibrary.PoseidonTrident ? lastArm : WeaponLibrary.Dory));
             Q?.Set("trident_back");
             Gladiator.Progression.Experience.Gain(150, "el tridente de Poseidon");
             player.Health.Heal(player.Health.Max);

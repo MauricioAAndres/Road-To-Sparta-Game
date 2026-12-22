@@ -99,13 +99,13 @@ namespace Gladiator.Arena
                     Name = own.Name,
                     Strength = own.Strength, Agility = own.Agility, Resistance = own.Resistance,
                     Denarii = StartingDrachmas,
-                    MainHand = WeaponLibrary.Spear.Id,
+                    MainHand = WeaponLibrary.Dory.Id,
                     OffHand = "",
-                    ShieldId = "clipeus",
+                    ShieldId = ShieldLibrary.AspisSparta.Id,
                 };
                 kit.Appearance = ArenaBootstrap.SpartanBody(own.Appearance, null);
-                kit.Owned.Add(WeaponLibrary.Spear.Id);
-                kit.Owned.Add("clipeus");
+                kit.Owned.Add(WeaponLibrary.Dory.Id);
+                kit.Owned.Add(ShieldLibrary.AspisSparta.Id);
                 foreach (var id in new[] { "galea_bronce", "grebas" })
                 {
                     var piece = ArmorLibrary.ById(id);
@@ -118,16 +118,17 @@ namespace Gladiator.Arena
         /// <summary>Arms a hoplite with the kit: the main weapon, the short sword at the belt (Q), the shield.</summary>
         public static void Arm(Fighter f, PlayerProfile p)
         {
-            var main = WeaponLibrary.ByName(p.MainHand) ?? WeaponLibrary.Spear;
+            var main = WeaponLibrary.ByName(p.MainHand) ?? WeaponLibrary.Dory;
             f.Equip(WeaponFactory.Create(main));
             var off = WeaponLibrary.ByName(p.OffHand);
             if (off != null) f.EquipOff(WeaponFactory.Create(off));
-            else if (main != WeaponLibrary.Gladius) WeaponSwap.Give(f, WeaponFactory.Create(WeaponLibrary.Gladius)); // Q: the short sword
+            else if (main != WeaponLibrary.XiphosSparta) WeaponSwap.Give(f, WeaponFactory.Create(WeaponLibrary.XiphosSparta)); // Q: the short sword
             var sh = ShieldLibrary.ById(p.ShieldId);
             if (sh != null)
             {
                 bool aspis = p.ShieldId == "clipeus";
-                if (aspis) Shield.Attach(f, sh, new Color(0.6f, 0.08f, 0.06f), Prologue.AspisSize);
+                if (sh.OwnFace) Shield.Attach(f, sh, sh.Face, sh.Size);
+                else if (aspis) Shield.Attach(f, sh, new Color(0.6f, 0.08f, 0.06f), Prologue.AspisSize);
                 else Shield.Attach(f, sh, p.Appearance.ShieldTint);
             }
         }
