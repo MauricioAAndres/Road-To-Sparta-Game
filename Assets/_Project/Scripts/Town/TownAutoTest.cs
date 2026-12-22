@@ -2097,6 +2097,24 @@ namespace Gladiator.Town
 
             yield return Wait(1.5f);
             yield return Shot("01_llegada");
+            // "-ludus": the ludus alone, its three stations played to the end (the stats go up)
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ludus") >= 0)
+            {
+                yield return LudusTest(town);
+                var prof = Gladiator.Core.GameManager.Instance.Profile;
+                Gladiator.Training.TrainingMinigame.AutoPlay = true;
+                foreach (var st in town.Training.Stations)
+                {
+                    int before = prof.Strength + prof.Agility + prof.Resistance;
+                    bool ok = town.Training.StartStation(st);
+                    float tL = Time.time;
+                    while (town.Training.Busy && Time.time - tL < 60f) yield return null;
+                    int won = prof.Strength + prof.Agility + prof.Resistance - before, points = Gladiator.Training.TrainingMinigame.PointsFor(st.LastScore);
+                    Log($"LUDUS {(ok && !town.Training.Busy && (won == points) ? "ok" : "FAIL")} {st.Id}: started={ok} score={st.LastScore:0.00} points won {won} (expected {points}); again today: {town.Training.StartStation(st)} (expected False)");
+                    yield return Wait(0.5f);
+                }
+                Log("DONE"); Application.Quit(); yield break;
+            }
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-aerial") >= 0)
             {
                 // straight down over the whole town, then a closer look at a quarter

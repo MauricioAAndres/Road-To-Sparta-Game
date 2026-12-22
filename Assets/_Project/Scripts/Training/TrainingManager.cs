@@ -28,6 +28,10 @@ namespace Gladiator.Training
         public float ShopRadius = 2f;
 
         public bool Busy { get; private set; }
+        /// <summary>The online room's yard (LobbyYard): it does the prompts; here only the practice at the stations.</summary>
+        public bool RoomYard;
+        /// <summary>The yard: a station's game is over (its score is on it).</summary>
+        public event System.Action<TrainingMinigame> Finished;
         /// <summary>The ludus inside the town: the manager only acts while the player is in the yard (the town handles the rest).</summary>
         public Transform Yard;
 
@@ -48,6 +52,7 @@ namespace Gladiator.Training
         void Start()
         {
             gm = GameManager.Ensure();
+            if (RoomYard) return;
             var dc = gm.DayCycle;
             string intro = "DIA " + dc.Day + "  -  EL LUDUS:  ENTRENA ANTES DEL COMBATE";
             if (dc.LastFightWon.HasValue)
@@ -72,6 +77,7 @@ namespace Gladiator.Training
                 running.StopRequested = true;
                 Hud.Feedback("TERMINANDO...", UI.PS2UI.Gold, 0.8f);
             }
+            if (RoomYard) return;
             if (Busy || gm == null) { Hud.SetPrompt(""); return; }
 
             string key = GameInput.UsingGamepad ? "(A) " : "[E] ";
@@ -159,7 +165,7 @@ namespace Gladiator.Training
         public bool StartStation(TrainingMinigame s, bool free = false)
         {
             if (Busy || s == null || gm == null || s.Occupied) return false;
-            if (!free && gm.DayCycle.StationUsed(s.Id)) return false;
+            if (!free && !RoomYard && gm.DayCycle.StationUsed(s.Id)) return false;
             s.FreeMode = free;
             s.StopRequested = false;
             StartCoroutine(RunStation(s));
@@ -177,6 +183,18 @@ namespace Gladiator.Training
             TrainingMinigame.PlayerRunning = s;
             yield return s.Play(Player, Hud);
             TrainingMinigame.PlayerRunning = null;
+
+            if (RoomYard)
+            {
+                // no stat is won here: the yard keeps the records
+                Finished?.Invoke(s);
+                Cam.FocusOverride = null; Cam.Distance = baseDistance; Cam.Pitch = basePitch;
+                s.FreeMode = false;
+                yield return new WaitForSeconds(0.2f);
+                Controller.enabled = true;
+                Busy = false;
+                yield break;
+            }
 
             if (s.FreeMode)
             {

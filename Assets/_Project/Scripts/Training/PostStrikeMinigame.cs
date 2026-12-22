@@ -63,6 +63,17 @@ namespace Gladiator.Training
             if (postPivot != null) postPivot.localRotation = Quaternion.AngleAxis(wobble, wobbleAxis);
         }
 
+        /// <summary>The post takes the blow: it wobbles and throws chips.</summary>
+        void Struck(float gained)
+        {
+            Vector3 hitPoint = transform.position + Vector3.up * 1.2f - PlayerFacing * 0.25f;
+            wobbleAxis = Vector3.Cross(Vector3.up, PlayerFacing).normalized;
+            wobbleVel += gained >= 1f ? 260f : gained > 0f ? 140f : 60f;
+            HitFeedback.Sparks(hitPoint, new Color(0.85f, 0.7f, 0.35f), gained >= 1f ? 12 : 6, gained >= 1f ? 4.5f : 3f);
+        }
+
+        public override void Watch(Fighter f, string what) { Watched++; Struck(what == "2" ? 1f : what == "1" ? 0.4f : 0f); }
+
         protected override IEnumerator Run()
         {
             float total = 0f;
@@ -108,10 +119,8 @@ namespace Gladiator.Training
                     player.TryAttack(gained >= 1f ? AttackType.Heavy : AttackType.Light);
                     // Wait for the swing to connect, then react.
                     for (float k = 0; k < 0.6f && player.State != FighterState.Active; k += Time.deltaTime) { Steer(PlayerSpot, 1f); yield return null; }
-                    Vector3 hitPoint = transform.position + Vector3.up * 1.2f - PlayerFacing * 0.25f;
-                    wobbleAxis = Vector3.Cross(Vector3.up, PlayerFacing).normalized;
-                    wobbleVel += gained >= 1f ? 260f : gained > 0f ? 140f : 60f;
-                    HitFeedback.Sparks(hitPoint, new Color(0.85f, 0.7f, 0.35f), gained >= 1f ? 12 : 6, gained >= 1f ? 4.5f : 3f);
+                    Struck(gained);
+                    Tell(gained >= 1f ? "2" : gained > 0f ? "1" : "0");
                     if (gained >= 1f && !Bot) { HitFeedback.HitStop(0.07f); ArenaCamera.Shake(0.2f); }
                 }
                 hud.SetMarker(v);

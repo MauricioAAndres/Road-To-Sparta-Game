@@ -76,6 +76,8 @@ namespace Gladiator.UI
         public void TrackHealth(Gladiator.Combat.Fighter f)
         {
             tracked = f;
+            if (hpFill != null) hpFill.parent.parent.gameObject.SetActive(f != null); // (null: no bar)
+            if (f == null) return;
             if (hpFill != null || canvasRoot == null) return;
             var frame = PS2UI.Anchored(PS2UI.Rect(canvasRoot, "HpFrame", new Color(0.02f, 0.01f, 0.01f, 0.9f)), new Vector2(0, 0), new Vector2(124, 34), new Vector2(224, 18));
             var bg = PS2UI.Rect(frame, "HpBg", new Color(0.32f, 0.08f, 0.06f));

@@ -410,6 +410,8 @@ namespace Gladiator.Net
         public string Phase { get; private set; } = PhaseLobby;
         /// <summary>Connected and the host has started (everybody is in the shared ludus).</summary>
         public bool InGame => Active && LocalId > 0 && Phase != PhaseLobby;
+        /// <summary>In one place with the others: a game on, or walking about the room's yard before it (LobbyYard).</summary>
+        public bool Together => InGame || (Active && LocalId > 0 && LobbyYard.Here);
         public readonly List<NetPlayer> Players = new List<NetPlayer>();
         public int Port { get; private set; } = DefaultPort;
 
@@ -519,6 +521,7 @@ namespace Gladiator.Net
             try { broadcaster = new UdpClient { EnableBroadcast = true }; } catch { broadcaster = null; }
             Debug.Log("[NET] hosting on port " + port + "  ips=" + string.Join(",", LocalAddresses()));
             RosterChanged?.Invoke();
+            LoadPhase(); // into the room's yard
             return true;
         }
 
@@ -532,7 +535,7 @@ namespace Gladiator.Net
             LoadPhase();
         }
 
-        /// <summary>Host: a chapter is over (or given up): everybody back to the room, over the title's scene, where the
+        /// <summary>Host: a chapter is over (or given up): everybody back to the room's yard, where the
         /// host picks the next one. Replaces the coliseum's shared ludus.</summary>
         public void BackToLobby()
         {
@@ -721,6 +724,7 @@ namespace Gladiator.Net
             if (colon > 0 && int.TryParse(address.Substring(colon + 1), out int p2)) { port = p2; address = address.Substring(0, colon); }
             Role = NetRole.Client;
             Connecting = true;
+            cameIn = false;
             ConnectTarget = address;
             LocalId = 0;
             Phase = PhaseLobby;
@@ -747,6 +751,8 @@ namespace Gladiator.Net
             Debug.Log("[NET] connecting to " + address + ":" + port);
             RosterChanged?.Invoke();
         }
+
+        bool cameIn;
 
         void ClientUpdate()
         {
@@ -803,6 +809,8 @@ namespace Gladiator.Net
                     RoundWins[0] = r.RoundsA; RoundWins[1] = r.RoundsB; Round = r.Round;
                     countdownEnd = r.Countdown < 0f ? -1f : Time.unscaledTime + r.Countdown;
                     RosterChanged?.Invoke();
+                    // the first word of the room: into its yard (a game already on sends its own START)
+                    if (!cameIn) { cameIn = true; if (Phase == PhaseLobby) LoadPhase(); }
                     break;
                 case "START":
                     Phase = body;
@@ -957,12 +965,16 @@ namespace Gladiator.Net
             Role = NetRole.None;
             Connecting = false;
             TownSeed = 0;
+            LobbyYard.ForgetRecords();
             LocalId = 0;
             Phase = PhaseLobby;
             Players.Clear();
             if (!silent) Say("SALISTE DE LA PARTIDA MULTIJUGADOR");
             RosterChanged?.Invoke();
         }
+
+        /// <summary>Into the room's yard (a room open, not started).</summary>
+        public void EnterYard() { if (LobbyYard.Wanted) LoadPhase(); }
 
         void LoadPhase()
         {
@@ -971,10 +983,11 @@ namespace Gladiator.Net
             Time.timeScale = 1f;
             if (Phase == PhaseLobby)
             {
-                // the room, over the title's scene: whatever chapter was on is over
+                // the room's yard: whatever chapter was on is over
                 Gladiator.Arena.Chapter1.Active = false; Gladiator.Arena.Thebes.Active = false; Gladiator.Arena.Prologue.Active = false; Gladiator.Arena.Journey.Active = false;
-                Gladiator.UI.TitleScreen.AllowAgain();
-                SceneManager.LoadScene(Gladiator.UI.TitleScreen.TitleScene);
+                Gladiator.Arena.SplitScreen.Stop();
+                LobbyYard.Loading = true;
+                SceneManager.LoadScene("Training");
             }
             else if (Phase == PhaseLudus) SceneManager.LoadScene("Town"); // the ludus is inside the town (the coliseum's; unused)
             else if (Phase == PhaseArena) SceneManager.LoadScene("Arena");

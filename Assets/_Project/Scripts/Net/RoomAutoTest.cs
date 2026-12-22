@@ -82,7 +82,7 @@ namespace Gladiator.Net
 
             // round two: back to the room, LISTO alone, the 30 seconds run out
             ns.BackToLobby();
-            yield return Until(() => UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == TitleScreen.TitleScene, 20f);
+            yield return Until(() => LobbyYard.Here, 20f);
             yield return Wait(3f);
             WaitingRoom.Show();
             yield return Wait(1f);

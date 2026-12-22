@@ -2009,6 +2009,7 @@ namespace Gladiator.Arena
                 Log($"wrestle {w.Name}: the bar {b0:0.00} -> {A.Bar:0.00} under way");
                 for (float t = 0f; t < 35f && A.Wrestling; t += 0.25f) yield return Wait(0.25f);
                 Log($"wrestle {w.Name}: won={A.LastWon} (expected True) in {A.LastSeconds:0.0} s, drachmas {d0} -> {Chapter1Loot.Drachmas} (expected +{w.Prize}); {ChoiceMenu.Instance?.Said}");
+                Log($"wrestle {w.Name}: hands {A.LastHands:0.00} m apart {(A.LastHands < 0.15f ? "ok" : "FAIL")}");
                 yield return Shot("ally_wrestle_" + w.Name + "_c");
                 ChoiceMenu.Instance?.ChooseLabel("¿UNA PULSEADA"); yield return Wait(0.3f);
                 Log($"wrestle {w.Name}: again the same day: wrestling={A.Wrestling} (expected False); {ChoiceMenu.Instance?.Said}");

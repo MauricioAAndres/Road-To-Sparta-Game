@@ -257,7 +257,7 @@ namespace Gladiator.Character
             menuBusyBefore = menuBusy;
             // the room closed and no chapter is loading: the title again, on its menu
             var room = Gladiator.Net.NetSession.Instance;
-            bool starting = room != null && room.Active && room.Phase != Gladiator.Net.NetSession.PhaseLobby; // the host started a chapter
+            bool starting = Gladiator.Net.LobbyYard.Loading || (room != null && room.Active && room.Phase != Gladiator.Net.NetSession.PhaseLobby); // to the room's yard, or the host started a chapter
             if (titleAgain && !starting && !TitleScreen.Open && !ScreenCard.Showing && !Gladiator.UI.WaitingRoom.Open && (Gladiator.UI.PauseMenu.Instance == null || !Gladiator.UI.PauseMenu.Instance.IsOpen))
             {
                 titleAgain = false;

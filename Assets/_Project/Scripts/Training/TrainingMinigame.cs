@@ -27,6 +27,14 @@ namespace Gladiator.Training
         [System.NonSerialized] public bool Occupied;
         protected bool BotPlays => AutoPlay || Bot;
 
+        /// <summary>Online (the room's yard): what our player does here, for the others' games to show (see <see cref="Watch"/>).</summary>
+        public event System.Action<string> Told;
+        protected void Tell(string what) { if (!Bot) Told?.Invoke(what); }
+        /// <summary>Shows what another player (<paramref name="f"/>, his copy) did at this station in his game.</summary>
+        public virtual void Watch(Fighter f, string what) { }
+        /// <summary>Tests: things shown of others.</summary>
+        public int Watched { get; protected set; }
+
         /// <summary>Round loop condition: a fixed number in training, until Esc in free practice.</summary>
         protected bool KeepGoing(int done, int total) => FreeMode ? !StopRequested : done < total;
 

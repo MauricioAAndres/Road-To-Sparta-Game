@@ -117,6 +117,7 @@ namespace Gladiator.Training
                 int b = doubleThrow ? (a + Random.Range(1, 3)) % 3 : -1;
                 laneWarn[a].SetActive(true);
                 if (b >= 0) laneWarn[b].SetActive(true);
+                Tell(a + "," + b + "," + Gladiator.Net.NetSession.F(speed) + "," + Gladiator.Net.NetSession.F(telegraph));
                 hud.SetCounter((FreeMode ? "LIBRE      " : "LANZAMIENTO " + (i + 1) + " / " + Throws + "      ") +
                                "RACHA " + Streak + "   VELOCIDAD x" + m.ToString("0.00") + "   MEJOR " + BestStreak + (FreeMode ? "      ESC: terminar" : ""));
 
@@ -157,6 +158,44 @@ namespace Gladiator.Training
             hud.SetCounter("ESQUIVADOS " + dodged + " / " + thrown + "      MEJOR RACHA " + BestStreak);
             yield return WaitWhileSteering(this, 0.8f);
         }
+
+        // ---- another player dodging (online): the same throws, which hit nobody here
+        public override void Watch(Fighter f, string what)
+        {
+            var p = what.Split(',');
+            if (p.Length < 4 || !int.TryParse(p[0], out int a) || !int.TryParse(p[1], out int b)) return;
+            Watched++;
+            StartCoroutine(Thrown(Mathf.Clamp(a, 0, 2), Mathf.Clamp(b, -1, 2), Mathf.Clamp(Gladiator.Net.NetSession.PF(p[2]), 4f, 30f), Mathf.Clamp(Gladiator.Net.NetSession.PF(p[3]), 0.05f, 1f)));
+        }
+
+        IEnumerator Thrown(int a, int b, float speed, float telegraph)
+        {
+            laneWarn[a].SetActive(true);
+            if (b >= 0) laneWarn[b].SetActive(true);
+            for (float t = 0f; t < telegraph; t += Time.deltaTime) { launcherArm.localRotation = Quaternion.Euler(Mathf.Lerp(-35f, -60f, t / telegraph), 0, 0); yield return null; }
+            launcherArm.localRotation = Quaternion.Euler(40f, 0, 0);
+            laneWarn[a].SetActive(false);
+            if (b >= 0) laneWarn[b].SetActive(false);
+            var mat = PS2Materials.Get("clay", PS2Textures.Sand, new Color(0.75f, 0.45f, 0.3f));
+            if (watchBall == null) watchBall = LowPolyMesh.Sphere(0.28f, 7, 5);
+            var shown = new List<(Transform t, Transform s, int lane)>();
+            foreach (int l in b >= 0 ? new[] { a, b } : new[] { a })
+                shown.Add((PS2Spawn.Mesh(transform, "ClayBall", watchBall, Vector3.zero, mat).transform, PS2Spawn.Blob(transform, 0.3f, Vector3.zero).transform, l));
+            float far = LauncherDistance - 1.5f;
+            for (float z = far; z > -6f; z -= speed * Time.deltaTime)
+            {
+                float h = 1.1f + Mathf.Sin(Mathf.Clamp01(Mathf.InverseLerp(far, 0f, z)) * Mathf.PI) * 1.4f;
+                foreach (var s in shown)
+                {
+                    Vector3 at = PlayerSpot + right * ((s.lane - 1) * LaneWidth) + PlayerFacing * z;
+                    s.t.position = at + Vector3.up * h; s.s.position = at + Vector3.up * 0.02f;
+                    s.t.Rotate(Vector3.right, 400f * Time.deltaTime, Space.Self);
+                }
+                yield return null;
+            }
+            foreach (var s in shown) { Destroy(s.t.gameObject); Destroy(s.s.gameObject); }
+        }
+        Mesh watchBall;
 
         void Launch(int laneIndex, float speed, Mesh mesh, Material mat)
         {

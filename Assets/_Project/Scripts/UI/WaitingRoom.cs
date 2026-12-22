@@ -71,7 +71,7 @@ namespace Gladiator.UI
             EndEdit(false);
             if (root != null) root.SetActive(false);
             if (PauseMenu.Instance == null || !PauseMenu.Instance.IsOpen) { GameInput.Paused = false; GameInput.SuppressFrame = Time.frameCount; }
-            if (toMulti && PauseMenu.Instance != null) PauseMenu.Instance.OpenMultiplayer();
+            if (toMulti && !LobbyYard.Here && !LobbyYard.Loading && PauseMenu.Instance != null) PauseMenu.Instance.OpenMultiplayer();
             Debug.Log("[ROOM] waiting room closed");
         }
 
@@ -214,7 +214,7 @@ namespace Gladiator.UI
             else
                 rows.Add(new Row { Label = meP != null && meP.Ready ? "ESTAS LISTO (ENTER: QUITAR)" : "LISTO", Value = () => counting ? Mathf.CeilToInt(ns.CountdownLeft) + " s" : "",
                                    Activate = () => { var me = ns.Local; if (me != null) ns.SetReady(!me.Ready); } });
-            rows.Add(new Row { Label = "VOLVER AL MENU", Value = () => "", Activate = () => Close(false) });
+            rows.Add(new Row { Label = LobbyYard.Here ? "VOLVER AL PATIO" : "VOLVER AL MENU", Value = () => "", Activate = () => Close(false) });
             rows.Add(new Row { Label = host ? "CERRAR LA SALA" : "SALIR DE LA SALA", Value = () => "", Activate = () => { ns.Leave(); Close(true); } });
         }
 
@@ -333,7 +333,7 @@ namespace Gladiator.UI
 
             string why = ns.IsHost ? ns.StartBlocker() : null;
             string help = editingTeam >= 0 ? "ESCRIBE EL NOMBRE Y PULSA ENTER (ESC: DEJARLO COMO ESTABA)"
-                        : "W / S  ELEGIR     A / D  CAMBIAR     ENTER  ACEPTAR     ESC  VOLVER AL MENU (SIGUES EN LA SALA)";
+                        : "W / S  ELEGIR     A / D  CAMBIAR     ENTER  ACEPTAR     ESC  VOLVER" + (LobbyYard.Here ? " AL PATIO" : " AL MENU (SIGUES EN LA SALA)");
             string state = ns.CountingDown
                 ? "EMPIEZA EN " + Mathf.CeilToInt(ns.CountdownLeft) + " s, O ANTES SI TODOS ESTAN LISTOS  (" + ns.Players.FindAll(p => p.Ready).Count + "/" + ns.Players.Count + " LISTOS)"
                 : ns.IsHost ? (why ?? "CUANDO QUIERAS: LISTO, Y LOS DEMAS TIENEN 30 s PARA PONERSE LISTOS")

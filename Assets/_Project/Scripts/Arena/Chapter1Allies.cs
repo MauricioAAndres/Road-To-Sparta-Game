@@ -153,7 +153,7 @@ namespace Gladiator.Arena
             if (Instance == this) Instance = null;
             foreach (var b in bands.Values) { foreach (var f in b.Foes) if (f != null) Destroy(f.gameObject); }
             if (propRoot != null) Destroy(propRoot.gameObject);
-            if (ui != null) Destroy(ui.gameObject);
+            ui?.Destroy();
         }
 
         static Gladiator.Net.NetSession Net { get { var n = Gladiator.Net.NetSession.Instance; return n != null && n.InGame ? n : null; } }
@@ -367,6 +367,28 @@ namespace Gladiator.Arena
                 Again = "YA ME GANASTE HOY, Y NO ME GUSTA. VUELVE MAÑANA, SI TE ATREVES.",
                 Win = "...NADIE ME GANA DOS VECES. TOMA. Y NO LO CUENTES.", Lose = "AFLOJO, Y CUANDO TE CONFIAS... ¡ZAS! ASI SE PULSEA EN TRACIA." },
         };
+        /// <summary>How a wrestler pulls through a match, each in his own way.</summary>
+        public class Puller
+        {
+            readonly Wrestler w; readonly System.Random rng; float surge, nextSurge = 2.5f;
+            public Puller(Wrestler wrestler, int seed) { w = wrestler; rng = new System.Random(seed); }
+            /// <summary>What the bar goes back by in this frame (<paramref name="t"/>: seconds into the match).</summary>
+            public float Pull(float t, float dt)
+            {
+                float pull = w.Base;
+                switch (w.Style)
+                {
+                    case "surges": if (t >= nextSurge) { surge = 1.1f; nextSurge = t + 3f + (float)rng.NextDouble() * 1.5f; } if (surge > 0f) { surge -= dt; pull += 0.28f; } break;
+                    case "tires": pull = Mathf.Lerp(0.12f, w.Base, Mathf.Exp(-t / 5f)); break;
+                    case "feints":
+                        if (t >= nextSurge) { surge = 1.6f; nextSurge = t + 2.4f + (float)rng.NextDouble() * 2f; }
+                        if (surge > 0.6f) { surge -= dt; pull = 0.06f; } // (he lets go a little...)
+                        else if (surge > 0f) { surge -= dt; pull += 0.38f; } // (...and slams)
+                        break;
+                }
+                return pull * dt;
+            }
+        }
         public static Wrestler WrestlerByName(string n) { foreach (var w in Wrestlers) if (w.Name == n) return w; return null; }
 
         readonly Dictionary<string, int> beatenOn = new Dictionary<string, int>();
@@ -381,7 +403,7 @@ namespace Gladiator.Arena
         /// <summary>The bar now (0 lost, 1 won), for the tests.</summary>
         public float Bar { get; private set; }
 
-        RectTransform ui; Image fillL; RectTransform knot; Text title, help, count;
+        WrestleBar ui;
         // (alternating 6 a second beats Lampon, 7 Polidamante, 8 Ctesifonte, 9 Bulis: the same button again hardly counts)
         const float Push = 0.035f, Same = 0.006f, Limit = 25f;
 
@@ -399,7 +421,9 @@ namespace Gladiator.Arena
             player.Move(Vector3.zero);
             // the two at the barrel, face to face
             Vector3 groundAt(Vector3 p) { p.y = Chapter1Land.HeightAt(p.x, p.z) + 0.05f; return p; }
-            Vector3 mine = groundAt(table - dir * 0.78f), his = groundAt(table + dir * 0.78f);
+            Vector3 mine = groundAt(Stand(table, dir)), his = groundAt(Stand(table, -dir));
+            var pp = player.GetComponent<Gladiator.Character.HumanoidPoser>(); var pm = man.GetComponent<Gladiator.Character.HumanoidPoser>();
+            void pose(float to) { Grip(player, pp, table, to); Grip(man, pm, table, 1f - to); }
             Vector3 hisWas = man.transform.position; Quaternion hisRot = man.transform.rotation;
             Chapter1Director.Put(player, mine); player.SetFacing(dir);
             man.transform.position = his; man.SetFacing(-dir);
@@ -418,47 +442,33 @@ namespace Gladiator.Arena
                 cam.enabled = false;
                 Vector3 mid = table + Vector3.up * 0.12f;
                 cam.transform.position = mid + side * 2.7f + Vector3.up * 0.5f - dir * 0.3f;
-                cam.transform.rotation = Quaternion.LookRotation(mid - Vector3.up * 0.55f - cam.transform.position); // (the barrel high on the screen, the bar below)
+                cam.transform.rotation = Quaternion.LookRotation(mid - Vector3.up * 0.4f - cam.transform.position); // (the barrel high on the screen, the bar below)
             }
-            MakeUI();
-            ui.gameObject.SetActive(true);
-            title.text = "PULSEADA CON " + man.DisplayName.ToUpperInvariant();
-            help.text = GameInput.UsingGamepad ? "ALTERNA X E Y LO MAS RAPIDO QUE PUEDAS" : "ALTERNA CLIC IZQUIERDO Y CLIC DERECHO LO MAS RAPIDO QUE PUEDAS";
+            if (ui == null || !ui.Alive) ui = new WrestleBar(hud != null && hud.Compass != null ? hud.Compass.transform.parent : null);
+            ui.Show("PULSEADA CON " + man.DisplayName.ToUpperInvariant());
             Debug.Log($"[WRESTLE] with {w.Name} ({w.Style}, pulls {w.Base:0.00}/s): table {table} me {player.transform.position} him {man.transform.position} camera {(cam != null ? cam.transform.position.ToString() : "none")}; my body seen: {Seen(player)} of {player.GetComponentsInChildren<Renderer>(true).Length}, active {player.gameObject.activeInHierarchy}");
             // the count
-            for (int i = 3; i > 0; i--) { count.text = i.ToString(); Pose(man, 0.5f, 0f); yield return new WaitForSeconds(0.55f); }
-            count.text = "¡YA!";
-            float v = 0.5f, t = 0f, botAcc = 0f, surge = 0f, nextSurge = 2.5f;
+            for (int i = 3; i > 0; i--) { ui.Count(i.ToString()); pose(0.5f); yield return new WaitForSeconds(0.55f); }
+            ui.Count("¡YA!");
+            float v = 0.5f, t = 0f, botAcc = 0f;
             int last = -1; bool won = false, decided = false;
-            var rng = new System.Random(w.Name.GetHashCode() ^ Chapter1.Day);
+            var puller = new Puller(w, w.Name.GetHashCode() ^ Chapter1.Day);
             while (t < Limit)
             {
                 float dt = Time.deltaTime; t += dt;
-                if (t > 0.6f) count.text = "";
+                if (t > 0.6f) ui.Count("");
                 // the player: left and right, in turn
                 int press = -1;
                 if (BotRate > 0f) { botAcc += dt * BotRate; if (botAcc >= 1f) { botAcc -= 1f; press = last == 0 ? 1 : 0; } }
                 else if (GameInput.LightAttackPressed) press = 0;
                 else if (GameInput.HeavyAttackPressed) press = 1;
                 if (press >= 0) { v += press != last ? Push : Same; last = press; }
-                // him: each pulls in his own way
-                float pull = w.Base;
-                switch (w.Style)
-                {
-                    case "surges": if (t >= nextSurge) { surge = 1.1f; nextSurge = t + 3f + (float)rng.NextDouble() * 1.5f; } if (surge > 0f) { surge -= dt; pull += 0.28f; } break;
-                    case "tires": pull = Mathf.Lerp(0.12f, w.Base, Mathf.Exp(-t / 5f)); break;
-                    case "feints":
-                        if (t >= nextSurge) { surge = 1.6f; nextSurge = t + 2.4f + (float)rng.NextDouble() * 2f; }
-                        if (surge > 0.6f) { surge -= dt; pull = 0.06f; } // (he lets go a little...)
-                        else if (surge > 0f) { surge -= dt; pull += 0.38f; } // (...and slams)
-                        break;
-                }
-                v -= pull * dt;
+                v -= puller.Pull(t, dt); // him: each pulls in his own way
                 v = Mathf.Clamp01(v);
                 Bar = v;
-                fillL.rectTransform.anchorMax = new Vector2(v, 1f);
-                knot.anchorMin = knot.anchorMax = new Vector2(v, 0.5f);
-                Pose(man, v, t);
+                ui.Set(v);
+                pose(v);
+                if (pp != null && pm != null) LastHands = Vector3.Distance(pp.Rig.Bones[Gladiator.Character.SomaSkeleton.RightHand].position, pm.Rig.Bones[Gladiator.Character.SomaSkeleton.RightHand].position);
                 if (v >= 1f) { won = true; decided = true; break; }
                 if (v <= 0f) { won = false; decided = true; break; }
                 yield return null;
@@ -467,14 +477,15 @@ namespace Gladiator.Arena
             LastWon = won; LastSeconds = t;
             Gladiator.Audio.AudioManager.At3D(won ? "hit_heavy" : "block", table, 0.5f);
             ArenaCamera.Shake(0.15f);
-            Pose(man, won ? 1f : 0f, t);
-            count.text = won ? "¡GANASTE!" : "¡PERDISTE!";
-            count.color = won ? new Color(1f, 0.85f, 0.3f) : new Color(0.9f, 0.35f, 0.3f);
+            pose(won ? 1f : 0f);
+            ui.Result(won ? 1 : -1);
             Debug.Log($"[WRESTLE] {(won ? "won" : "lost")} against {w.Name} in {t:0.0} s (bar {v:0.00})");
             yield return new WaitForSeconds(1.4f);
             // back as they were
-            ui.gameObject.SetActive(false); count.color = Color.white;
+            ui.Hide();
             player.ExternalArmControl = false; man.ExternalArmControl = false;
+            if (pp != null) pp.FistAt = null;
+            if (pm != null) pm.FistAt = null;
             if (wp != null) wp.gameObject.SetActive(true);
             if (wm != null) wm.gameObject.SetActive(true);
             if (sp != null && sp.Visual != null) sp.Visual.gameObject.SetActive(true);
@@ -496,22 +507,43 @@ namespace Gladiator.Arena
 
         static int Seen(Fighter f) { int n = 0; foreach (var r in f.GetComponentsInChildren<Renderer>(true)) if (r.enabled && r.gameObject.activeInHierarchy && !r.forceRenderingOff) n++; return n; }
 
-        /// <summary>The two right arms locked over the barrel, leaning toward who is losing (v: 1 the player wins).</summary>
-        void Pose(Fighter man, float v, float t)
-        {
-            float lean = (v - 0.5f) * 2f; // -1 .. 1
-            float shake = Mathf.Sin(t * 37f) * 1.5f;
-            if (player.ArmPivot != null) player.ArmPivot.localRotation = Quaternion.Euler(ArmPitch + shake, ArmYaw, ArmRoll + lean * 38f);
-            if (man.ArmPivot != null) man.ArmPivot.localRotation = Quaternion.Euler(ArmPitch - shake, ArmYaw, ArmRoll - lean * 38f);
-        }
-        /// <summary>The arm forward over the barrel (tuned from the tests' pictures).</summary>
-        public static float ArmPitch = 30f, ArmYaw = 20f, ArmRoll = 0f;
+        /// <summary>Where one stands to wrestle over a barrel, looking along <paramref name="dir"/>: close to it, his right shoulder before the grip.</summary>
+        public static Vector3 Stand(Vector3 table, Vector3 dir) => table - dir * 0.5f - Vector3.Cross(Vector3.up, dir) * 0.13f;
 
-        void MakeUI()
+        /// <summary>His right hand in the one grip the two share over the barrel (<paramref name="top"/>: the middle of its lid),
+        /// which goes down to the side of who is losing (v: 1 he wins, to his left).</summary>
+        public static void Grip(Fighter f, Gladiator.Character.HumanoidPoser poser, Vector3 top, float v)
         {
-            if (ui != null) return;
-            Transform root = hud != null && hud.Compass != null ? hud.Compass.transform.parent : null;
-            if (root == null) { var go = new GameObject("WrestleCanvas"); var cv = go.AddComponent<Canvas>(); cv.renderMode = RenderMode.ScreenSpaceOverlay; go.AddComponent<CanvasScaler>(); root = go.transform; }
+            if (f == null || f.ArmPivot == null || poser == null) return;
+            Vector3 dir = f.transform.forward; dir.y = 0f; dir.Normalize();
+            Vector3 right = Vector3.Cross(Vector3.up, dir);
+            float lean = (v - 0.5f) * 2f, shake = Mathf.Abs(lean) > 0.001f ? Mathf.Sin(Time.time * 37f) * 0.006f : 0f;
+            float a = lean * 72f * Mathf.Deg2Rad;
+            Vector3 up = Vector3.up * Mathf.Cos(a) - right * Mathf.Sin(a);
+            Vector3 grip = top + up * 0.24f + Vector3.up * (0.02f + shake);
+            f.ArmPivot.rotation = Quaternion.LookRotation(up + dir * 0.35f, -dir);
+            poser.FistAt = grip + Vector3.Cross(up, dir) * 0.02f - dir * 0.045f;
+        }
+        /// <summary>Tests: how far apart the wrists of the last two were in the middle of the match.</summary>
+        public float LastHands { get; private set; }
+    }
+
+    /// <summary>The arm-wrestling's bar on the screen (chapter I's camps and the online room's yard).</summary>
+    public class WrestleBar
+    {
+        readonly RectTransform ui, knot; readonly Image fillL; readonly Text title, help, count;
+        readonly GameObject own;
+        public bool Alive => ui != null;
+
+        /// <summary>Under <paramref name="root"/>, or on a canvas of its own (null).</summary>
+        public WrestleBar(Transform root)
+        {
+            if (root == null)
+            {
+                own = new GameObject("WrestleCanvas"); var cv = own.AddComponent<Canvas>(); cv.renderMode = RenderMode.ScreenSpaceOverlay; cv.sortingOrder = 60;
+                var sc = own.AddComponent<CanvasScaler>(); sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; sc.referenceResolution = new Vector2(1280f, 720f); sc.matchWidthOrHeight = 1f;
+                root = own.transform;
+            }
             ui = PS2UI.Anchored(PS2UI.Rect(root, "Wrestle", new Color(0.08f, 0.05f, 0.03f, 0.82f)), new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(560f, 110f));
             title = PS2UI.Text(ui, "", 20, TextAnchor.UpperCenter, new Vector2(0.5f, 1f), new Vector2(0f, -8f), new Vector2(540f, 26f), PS2UI.Gold);
             help = PS2UI.Text(ui, "", 13, TextAnchor.UpperCenter, new Vector2(0.5f, 1f), new Vector2(0f, -34f), new Vector2(540f, 18f), PS2UI.Parchment);
@@ -528,5 +560,25 @@ namespace Gladiator.Arena
             count.transform.SetParent(ui, true);
             ui.gameObject.SetActive(false);
         }
+
+        public void Show(string name)
+        {
+            ui.gameObject.SetActive(true);
+            title.text = name;
+            help.text = GameInput.UsingGamepad ? "ALTERNA X E Y LO MAS RAPIDO QUE PUEDAS" : "ALTERNA CLIC IZQUIERDO Y CLIC DERECHO LO MAS RAPIDO QUE PUEDAS";
+            count.color = Color.white; count.text = "";
+            Set(0.5f);
+        }
+        /// <summary>The bar (1: you win).</summary>
+        public void Set(float v) { fillL.rectTransform.anchorMax = new Vector2(v, 1f); knot.anchorMin = knot.anchorMax = new Vector2(v, 0.5f); }
+        public void Count(string s) { if (count.text != s) count.text = s; }
+        /// <summary>1 won, -1 lost, 0 a draw.</summary>
+        public void Result(int r)
+        {
+            count.text = r > 0 ? "¡GANASTE!" : r < 0 ? "¡PERDISTE!" : "EMPATE";
+            count.color = r > 0 ? new Color(1f, 0.85f, 0.3f) : r < 0 ? new Color(0.9f, 0.35f, 0.3f) : Color.white;
+        }
+        public void Hide() { if (ui != null) ui.gameObject.SetActive(false); }
+        public void Destroy() { if (own != null) Object.Destroy(own); else if (ui != null) Object.Destroy(ui.gameObject); }
     }
 }

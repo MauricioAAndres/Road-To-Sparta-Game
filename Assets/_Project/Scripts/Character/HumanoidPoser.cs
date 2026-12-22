@@ -24,6 +24,8 @@ namespace Gladiator.Character
         public Fighter Fighter;
         public Transform ArmPivot;
         public Transform WeaponSocket;
+        /// <summary>Where the right wrist goes in the world while the arm is moved from outside (the arm-wrestling); null: where the pivot points.</summary>
+        public Vector3? FistAt;
         /// <summary>Left hand: second weapon or the bow.</summary>
         public Transform LeftSocket;
 
@@ -1852,7 +1854,7 @@ namespace Gladiator.Character
             if (ArmPivot != null && WeaponSocket != null && !dead)
             {
                 TwoBone(b[SK.RightArm], b[SK.RightForeArm], b[SK.RightHand], M.Joints[SK.RightArm], M.Joints[SK.RightForeArm], M.Joints[SK.RightHand],
-                    WeaponSocket.position, body.TransformDirection(new Vector3(0.6f, -1f, -0.7f)), Vector3.right, Vector3.back);
+                    FistAt ?? WeaponSocket.position, body.TransformDirection(new Vector3(0.6f, -1f, -0.7f)), Vector3.right, Vector3.back);
                 b[SK.RightHand].rotation = ArmPivot.rotation * Quaternion.Euler(0, -90f, 0);
             }
             else if (!fromClips)

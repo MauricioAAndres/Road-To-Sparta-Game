@@ -108,7 +108,7 @@ namespace Gladiator.Net
         {
             var s = NetSession.Instance;
             Hook(s);
-            if (s == null || !s.InGame || local == null)
+            if (s == null || !s.Together || local == null)
             {
                 if (remotes.Count > 0) ClearRemotes();
                 return;
@@ -230,7 +230,7 @@ namespace Gladiator.Net
 
         void OnAttack(Fighter f, AttackType type)
         {
-            if (f != local || NetSession.Instance == null || !NetSession.Instance.InGame) return;
+            if (f != local || NetSession.Instance == null || !NetSession.Instance.Together) return;
             NetSession.Instance.Send("AT", (f.ShieldThrust ? 3 : (int)type) + "|" + PosYaw());
         }
 
@@ -238,7 +238,7 @@ namespace Gladiator.Net
 
         void OnMove(Fighter f, string kind)
         {
-            if (f != local || NetSession.Instance == null || !NetSession.Instance.InGame) return;
+            if (f != local || NetSession.Instance == null || !NetSession.Instance.Together) return;
             switch (kind)
             {
                 case "jump": case "vault": case "climb": case "dodge": case "dodge_back": case "taunt": case "cheer": case "gesture": case "knockdown": case "sheathe": case "draw": case "torch_on": case "torch_off": case "ride": case "unride":
@@ -262,7 +262,7 @@ namespace Gladiator.Net
         /// <summary>We claimed a horse, or called ours: the others do it to the same horse (the one nearest where it is).</summary>
         void OnHorseOrder(Fighter f, HorseRide h, string kind)
         {
-            if (f != local || h == null || NetSession.Instance == null || !NetSession.Instance.InGame) return;
+            if (f != local || h == null || NetSession.Instance == null || !NetSession.Instance.Together) return;
             Vector3 p = h.transform.position;
             NetSession.Instance.Send("HO", kind + "|" + NetSession.F(p.x) + "|" + NetSession.F(p.y) + "|" + NetSession.F(p.z));
         }
@@ -270,7 +270,7 @@ namespace Gladiator.Net
         /// <summary>Our weapon flew: the others see a copy fly the same way.</summary>
         void OnThrown(Fighter f, Weapon w)
         {
-            if (f != local || w == null || NetSession.Instance == null || !NetSession.Instance.InGame) return;
+            if (f != local || w == null || NetSession.Instance == null || !NetSession.Instance.Together) return;
             Vector3 p = w.transform.position, v = w.GetComponent<Rigidbody>() != null ? w.GetComponent<Rigidbody>().linearVelocity : f.transform.forward * 17f;
             NetSession.Instance.Send("TH", w.Stats.Id + "|" + NetSession.F(p.x) + "|" + NetSession.F(p.y) + "|" + NetSession.F(p.z) + "|" +
                                      NetSession.F(v.x) + "|" + NetSession.F(v.y) + "|" + NetSession.F(v.z));
@@ -279,7 +279,7 @@ namespace Gladiator.Net
         /// <summary>We hit a training partner: the others see that partner take the blow too.</summary>
         void OnHitLocal(HitResult r)
         {
-            if (r.Attacker != local || r.Target == null || NetSession.Instance == null || !NetSession.Instance.InGame) return;
+            if (r.Attacker != local || r.Target == null || NetSession.Instance == null || !NetSession.Instance.Together) return;
             var npc = r.Target.GetComponent<Gladiator.Training.TrainingNPC>();
             if (npc == null) return;
             Vector3 d = r.Target.transform.position - local.transform.position; d.y = 0f; d = d.sqrMagnitude > 0.01f ? d.normalized : local.transform.forward;
@@ -410,6 +410,9 @@ namespace Gladiator.Net
         }
 
         public void SetName(string n) { if (tagText != null) tagText.text = n.ToUpperInvariant(); }
+
+        /// <summary>The floating name smaller or bigger (1: as everywhere).</summary>
+        public void TagScale(float k) { if (tag != null) { tag.localScale = Vector3.one * 0.01f * k; tag.localPosition = Vector3.up * ((Fighter.Controller != null ? Fighter.Controller.height : 1.8f) + 0.45f * Mathf.Lerp(0.6f, 1f, k)); } }
 
         /// <summary>No floating name (AI rivals: their names are on the health bars).</summary>
         public void HideTag() { if (tag != null) tag.gameObject.SetActive(false); }

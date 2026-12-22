@@ -53,10 +53,10 @@ namespace Gladiator.Net
             if (a.Mounted != null && a.Mounted == b.Mounted) return false;
             var av = NetAvatars.Instance;
             var ns = NetSession.Instance;
-            if (av == null || ns == null || !ns.InGame) return false;
+            if (av == null || ns == null || !ns.Together) return false;
             bool pa = IsPlayer(av, a), pb = IsPlayer(av, b);
             if (!pa || !pb) return false;
-            if (FriendlyFire) return true;
+            if (FriendlyFire && !LobbyYard.Here) return true; // (the room's yard: only in a duel)
             if (Instance.Foe <= 0) return false;
             var foe = av.Remote(Instance.Foe);
             var me = av.Local;
@@ -78,11 +78,11 @@ namespace Gladiator.Net
         public void Challenge(int id)
         {
             var ns = NetSession.Instance;
-            if (ns == null || !ns.InGame || Foe > 0 || id == ns.LocalId) return;
+            if (ns == null || !ns.Together || Foe > 0 || id == ns.LocalId) return;
             ChallengeTo = id;
             challengeUntil = Time.unscaledTime + 30f;
             ns.Send("DREQ", id.ToString());
-            Say("HAS RETADO A " + NameOf(id) + " A DUELO: TIENE QUE ACEPTAR (ESC > MULTIJUGADOR)", 3.5f);
+            Say("HAS RETADO A " + NameOf(id) + " A DUELO: TIENE QUE ACEPTAR" + (LobbyYard.Here ? "" : " (ESC > MULTIJUGADOR)"), 3.5f);
         }
 
         public void Accept()
@@ -162,14 +162,14 @@ namespace Gladiator.Net
                 return;
             }
             // the host tells the room now and then (those who came in late learn it too)
-            if (ns.IsHost && ns.InGame && (ffClock -= Time.unscaledDeltaTime) <= 0f) { ffClock = 3f; ns.Send("FF", FriendlyFire ? "1" : "0"); }
+            if (ns.IsHost && ns.Together && (ffClock -= Time.unscaledDeltaTime) <= 0f) { ffClock = 3f; ns.Send("FF", FriendlyFire ? "1" : "0"); }
             if (ChallengeTo > 0 && Time.unscaledTime > challengeUntil) ChallengeTo = 0;
             if (ChallengeFrom > 0 && Time.unscaledTime > challengeUntil) ChallengeFrom = 0;
             if (Foe <= 0) return;
             var av = NetAvatars.Instance;
             var me = av != null ? av.Local : null;
             var foe = av != null ? av.Remote(Foe) : null;
-            if (!ns.InGame || me == null || me != localAtStart) { End(0, ""); return; } // a scene changed under us
+            if (!ns.Together || me == null || me != localAtStart) { End(0, ""); return; } // a scene changed under us
             if (foe == null || foe.Fighter == null) { End(0, "TU RIVAL SE HA IDO: DUELO TERMINADO"); return; }
             if (foe.Present && (foe.Fighter.transform.position - me.transform.position).sqrMagnitude > 70f * 70f)
             { ns.Send("DEND", "0"); End(0, "OS HABEIS ALEJADO: DUELO TERMINADO"); return; }
@@ -197,7 +197,7 @@ namespace Gladiator.Net
                     if (n != ns.LocalId || Foe > 0) return;
                     ChallengeFrom = from;
                     challengeUntil = Time.unscaledTime + 30f;
-                    Say(NameOf(from) + " TE RETA A DUELO:  ESC > MULTIJUGADOR > ACEPTAR DUELO", 5f);
+                    Say(NameOf(from) + (LobbyYard.Here ? " TE RETA A DUELO:  E PARA ACEPTAR" : " TE RETA A DUELO:  ESC > MULTIJUGADOR > ACEPTAR DUELO"), 5f);
                     break;
                 case "DACC":
                     if (n != ns.LocalId || ChallengeTo != from || Foe > 0) return;
@@ -220,6 +220,7 @@ namespace Gladiator.Net
         static void Say(string s, float t)
         {
             if (string.IsNullOrEmpty(s)) return;
+            if (LobbyYard.Here) { LobbyYard.Instance.Say(s, t); return; }
             var hud = FindAnyObjectByType<Gladiator.UI.GameHUD>();
             if (hud != null) hud.ShowMessage(s, t);
         }

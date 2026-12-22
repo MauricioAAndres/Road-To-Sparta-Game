@@ -43,6 +43,7 @@ namespace Gladiator.Training
         {
             Time.timeScale = 1f;
             var gm = GameManager.Ensure();
+            if (Gladiator.Net.LobbyYard.Loading || Gladiator.Net.LobbyYard.Wanted) { BuildRoomYard(gm); return; }
             gm.DayCycle.NotifySceneStarted(DayPhase.Training);
             if (RedirectToTown)
             {
@@ -117,6 +118,48 @@ namespace Gladiator.Training
             if (multi) gameObject.AddComponent<Gladiator.Net.NetAvatars>().Init(Player, cam, SlotSpawn, msg => hud.ShowMessage(msg, 3f));
 
             if (GameManager.AutoTest) gameObject.AddComponent<TrainingAutoTest>().Init(this);
+        }
+
+        /// <summary>The online room's yard: the same walled yard, by a Greek town (no colosseum), everybody in it with his
+        /// own character and a wooden sword (<see cref="Gladiator.Net.LobbyYard"/> does the rest).</summary>
+        void BuildRoomYard(GameManager gm)
+        {
+            Gladiator.Net.LobbyYard.Loading = false;
+            // the room closed while this was loading
+            if (!Gladiator.Net.LobbyYard.Wanted && !(Gladiator.Net.NetSession.Instance != null && Gladiator.Net.NetSession.Instance.Active)) { TitleScreen.BackToTitle(); return; }
+            PS2Materials.Init(PS2LitShader);
+            SetupRenderSettings();
+            var env = new GameObject("Environment").transform;
+            BuildLighting(env);
+            BuildYard(env);
+            BuildSurroundings(env, false);
+            BuildSky(env);
+            DayNightCycle.ForcedHour = 16.5f;
+            DayNightCycle.Attach(env);
+            Camera cam = BuildCamera();
+            var net = Gladiator.Net.NetSession.Instance;
+            Player = CharacterFactory.Create(gm.Profile.Name, gm.Profile.Appearance, Gladiator.Net.LobbyYard.SpawnFor(net.SlotOf(net.LocalId)), Quaternion.identity, 0, gm.Profile.ArmorSet);
+            Player.Equip(WeaponFactory.Create(WeaponLibrary.Rudis));
+            Player.DisarmResistance = 1f;
+            var pc = Player.gameObject.AddComponent<PlayerController>();
+            pc.AimCamera = cam;
+            var stations = new List<TrainingMinigame>
+            {
+                MakeStation<PostStrikeMinigame>("Station_Palus", new Vector3(-6.5f, 0, 4.5f), 90f),
+                MakeStation<WeightLiftMinigame>("Station_Pesas", new Vector3(-5.25f, 0, -2.5f), 180f),
+                MakeStation<DodgeMinigame>("Station_Esquiva", new Vector3(10.6f, 0, -5.5f), 0f, d => d.LauncherDistance = 6f), // (short of the fire's benches)
+            };
+            foreach (var s in stations) MakeStationMarker(env, s);
+            var camCtl = cam.GetComponent<ArenaCamera>();
+            camCtl.Player = Player;
+            camCtl.EnemyBias = 0f;
+            camCtl.SnapToTarget();
+            var hud = new GameObject("TrainingHUD", typeof(RectTransform)).AddComponent<TrainingHUD>();
+            hud.Init(cam);
+            Manager = new GameObject("TrainingManager").AddComponent<TrainingManager>();
+            Manager.RoomYard = true;
+            Manager.Init(Player, pc, hud, camCtl, stations, new Vector3(100000f, 0f, 100000f), new Vector3(100000f, 0f, 100000f));
+            gameObject.AddComponent<Gladiator.Net.LobbyYard>().Init(env, Player, pc, hud, Manager, cam);
         }
 
         /// <summary>Where each player of a multiplayer game appears (roster order), side by side in the south of the yard.</summary>
@@ -470,7 +513,7 @@ namespace Gladiator.Training
         }
 
         /// <summary>Sand plain outside the walls and the colosseum on the horizon (it's where you're going).</summary>
-        void BuildSurroundings(Transform parent)
+        void BuildSurroundings(Transform parent, bool colosseum = true)
         {
             Material sand = PS2Materials.Get("sand_far", PS2Textures.Sand, new Color(0.9f, 0.85f, 0.78f));
             Material stone = PS2Materials.Get("stone", PS2Textures.Stone, Color.white);
@@ -483,6 +526,8 @@ namespace Gladiator.Training
             gb.AddPolarDisc(160f, 6, 24, -0.02f, Color.white, 1f / 6f);
             PS2Spawn.Mesh(far, "Plain", gb.Build("Plain"), Vector3.zero, sand);
 
+            if (colosseum)
+            {
             // Colosseum: three arcade storeys (dark arch "holes" baked as vertex colour bands) + attic.
             var cb = new MeshBuilder();
             const float R = 34f;
@@ -502,6 +547,7 @@ namespace Gladiator.Training
                 }
             var colo = PS2Spawn.Mesh(far, "Colosseum", cb.Build("Colosseum"), new Vector3(10f, 0, 95f), stone);
             LowPolyMesh.BakeAmbient(colo, AmbientSky, AmbientGround);
+            }
 
             // A few city blocks between the ludus and the colosseum.
             for (int i = 0; i < 14; i++)

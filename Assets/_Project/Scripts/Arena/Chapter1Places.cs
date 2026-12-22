@@ -1381,11 +1381,11 @@ namespace Gladiator.Arena
             Model("greek_amphora", -6.2f, -5.2f, 0.8f, R(0f, 360f), null, G(-6.2f, -5.2f));
             // the arm-wrestling barrel, a crate to sit on at each side
             float tx = 5.2f, tz = 3.2f, ty = G(tx, tz);
-            Box(wood, tx, ty + 0.55f, tz, 0.62f, 1.1f, 0.62f, J(Timber * 0.85f));
-            Box(wood, tx, ty + 0.55f, tz, 0.68f, 1.1f, 0.5f, J(Timber * 0.85f), 45f, false);
-            Box(dark, tx, ty + 0.3f, tz, 0.7f, 0.06f, 0.7f, Iron, 0f, false); Box(dark, tx, ty + 0.85f, tz, 0.7f, 0.06f, 0.7f, Iron, 0f, false);
-            Box(wood, tx, ty + 1.14f, tz, 0.8f, 0.06f, 0.8f, J(Timber * 1.05f), 0f, false);
-            Mark(camp + "_table", tx, ty + 1.17f, tz);
+            Box(wood, tx, ty + 0.51f, tz, 0.42f, 1.02f, 0.42f, J(Timber * 0.85f)); // (narrow: the two stand close, their hands meet over it)
+            Box(wood, tx, ty + 0.51f, tz, 0.46f, 1.02f, 0.34f, J(Timber * 0.85f), 45f, false);
+            Box(dark, tx, ty + 0.28f, tz, 0.48f, 0.06f, 0.48f, Iron, 0f, false); Box(dark, tx, ty + 0.79f, tz, 0.48f, 0.06f, 0.48f, Iron, 0f, false);
+            Box(wood, tx, ty + 1.05f, tz, 0.56f, 0.06f, 0.56f, J(Timber * 1.05f), 0f, false);
+            Mark(camp + "_table", tx, ty + 1.08f, tz);
             Marks[camp + "_table_dir"] = Quaternion.Euler(0f, turn, 0f) * Vector3.right; // (the two face each other along it)
             Person(tx + 1.1f, tz, -1f, 0f, false, kind, wrestler);
             Person(-2.4f, 4.8f, 0.3f, -1f, false, kind, captain);
@@ -1403,9 +1403,9 @@ namespace Gladiator.Arena
         static void MercWrestle()
         {
             float tx = -5.5f, tz = -3.5f, ty = G(tx, tz);
-            Box(wood, tx, ty + 0.55f, tz, 0.62f, 1.1f, 0.62f, J(Timber * 0.7f));
-            Box(wood, tx, ty + 1.14f, tz, 0.8f, 0.06f, 0.8f, J(Timber * 0.9f), 0f, false);
-            Mark("mercs_table", tx, ty + 1.17f, tz);
+            Box(wood, tx, ty + 0.51f, tz, 0.42f, 1.02f, 0.42f, J(Timber * 0.7f)); // (narrow: the two stand close, their hands meet over it)
+            Box(wood, tx, ty + 1.05f, tz, 0.56f, 0.06f, 0.56f, J(Timber * 0.9f), 0f, false);
+            Mark("mercs_table", tx, ty + 1.08f, tz);
             Marks["mercs_table_dir"] = Quaternion.Euler(0f, turn, 0f) * Vector3.right;
             Person(tx + 1.1f, tz, -1f, 0f, false, "ally_mercs", "Bulis el tracio");
         }

@@ -65,7 +65,54 @@ namespace Gladiator.Training
             LowPolyMesh.BakeAmbient(gameObject, TrainingBootstrap.AmbientSky, TrainingBootstrap.AmbientGround);
         }
 
+        // ---- another player lifting (online): his arms and the bar, from what his game tells
+        Fighter watched; float watchTo, watchNow, watchT; Weapon watchedWeapon;
+        /// <summary>Tests: the highest we saw another lift it.</summary>
+        public float WatchedHigh { get; private set; }
+
+        public override void Watch(Fighter f, string what)
+        {
+            if (what == "end" || f == null) { Unwatch(); return; }
+            Watched++;
+            if (watched != f)
+            {
+                Unwatch();
+                watched = f; watchNow = 0f;
+                watchedWeapon = f.CurrentWeapon;
+                if (watchedWeapon != null) watchedWeapon.gameObject.SetActive(false);
+                f.ExternalArmControl = true;
+            }
+            watchTo = Gladiator.Net.NetSession.PF(what); watchT = 1.5f;
+            WatchedHigh = Mathf.Max(WatchedHigh, watchTo);
+        }
+
+        void Unwatch()
+        {
+            if (!ReferenceEquals(watched, null))
+            {
+                if (watched != null) watched.ExternalArmControl = false;
+                if (watchedWeapon != null) watchedWeapon.gameObject.SetActive(true);
+                barbell.SetPositionAndRotation(barbellRest, barbellRestRot);
+            }
+            watched = null; watchedWeapon = null;
+        }
+
+        void LateUpdate()
+        {
+            if (ReferenceEquals(watched, null)) return;
+            if (watched == null || (watchT -= Time.deltaTime) <= 0f) { Unwatch(); return; }
+            watchNow = Mathf.Lerp(watchNow, watchTo, 1f - Mathf.Exp(-14f * Time.deltaTime));
+            SetLift(watched, watchNow, 0.01f * watchNow);
+        }
+
+        float tellT;
         void SetLift(float h, float tremble)
+        {
+            SetLift(player, h, tremble);
+            if ((tellT -= Time.deltaTime) <= 0f) { tellT = 0.08f; Tell(Gladiator.Net.NetSession.F(h)); }
+        }
+
+        void SetLift(Fighter player, float h, float tremble)
         {
             // Arm from "hanging" (pitch +55) to "overhead" (pitch -105); barbell follows the fist.
             float pitch = Mathf.Lerp(55f, -82f, h);
@@ -136,6 +183,7 @@ namespace Gladiator.Training
 
         protected override void Cleanup()
         {
+            Tell("end");
             player.ExternalArmControl = false;
             var w = player.CurrentWeapon;
             if (w != null) w.gameObject.SetActive(true);

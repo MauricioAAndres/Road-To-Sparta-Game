@@ -153,7 +153,7 @@ namespace Gladiator.UI
                     Add("PROLOGO: LAS TERMOPILAS", () =>
                     {
                         var nsC = NetSession.Instance;
-                        if (nsC != null && nsC.InGame) { note.text = "En linea: el anfitrion elige el capitulo en MULTIJUGADOR (la sala)."; return; }
+                        if (nsC != null && nsC.Together) { note.text = "En linea: el anfitrion elige el capitulo en MULTIJUGADOR (la sala)."; return; }
                         Close();
                         Gladiator.Arena.Prologue.StartOffline();
                     });
@@ -161,14 +161,14 @@ namespace Gladiator.UI
                     Add(ch1 ? "CAPITULO I: CONTINUAR" : "CAPITULO I: EL CAMINO A TEBAS", () =>
                     {
                         var nsC = NetSession.Instance;
-                        if (nsC != null && nsC.InGame) { note.text = "En linea: el anfitrion elige el capitulo en MULTIJUGADOR (la sala)."; return; }
+                        if (nsC != null && nsC.Together) { note.text = "En linea: el anfitrion elige el capitulo en MULTIJUGADOR (la sala)."; return; }
                         Close();
                         Gladiator.Arena.Chapter1.StartOffline();
                     });
                     if (ch1) Add("CAPITULO I: EMPEZAR DE NUEVO", () =>
                     {
                         var nsC = NetSession.Instance;
-                        if (nsC != null && nsC.InGame) { note.text = "En linea: el anfitrion elige el capitulo en MULTIJUGADOR (la sala)."; return; }
+                        if (nsC != null && nsC.Together) { note.text = "En linea: el anfitrion elige el capitulo en MULTIJUGADOR (la sala)."; return; }
                         Gladiator.Progression.ChapterSave.ClearChapter1();
                         Gladiator.Progression.Blessings.ForgetArtemis();
                         Close();
@@ -177,14 +177,14 @@ namespace Gladiator.UI
                     Add(Gladiator.Progression.ChapterSave.Chapter2Label, () =>
                     {
                         var nsC = NetSession.Instance;
-                        if (nsC != null && nsC.InGame) { note.text = "En linea: el anfitrion elige el capitulo en MULTIJUGADOR (la sala)."; return; }
+                        if (nsC != null && nsC.Together) { note.text = "En linea: el anfitrion elige el capitulo en MULTIJUGADOR (la sala)."; return; }
                         Close();
                         if (Gladiator.Progression.ChapterSave.HasChapter2) Gladiator.Arena.Thebes.Continue(); else Gladiator.Arena.Thebes.FromMenu();
                     });
                     if (Gladiator.Progression.ChapterSave.HasChapter2) Add("CAPITULO II: EMPEZAR DE NUEVO", () =>
                     {
                         var nsC = NetSession.Instance;
-                        if (nsC != null && nsC.InGame) { note.text = "En linea: el anfitrion elige el capitulo en MULTIJUGADOR (la sala)."; return; }
+                        if (nsC != null && nsC.Together) { note.text = "En linea: el anfitrion elige el capitulo en MULTIJUGADOR (la sala)."; return; }
                         Close();
                         Gladiator.Arena.Thebes.FromMenu(); // from the wall, by the rope
                     });
@@ -387,7 +387,16 @@ namespace Gladiator.UI
                 return true;
             }
             // a room not started yet: the waiting room (its own screen: teams, choices, LISTO)
-            if (ns.Phase == NetSession.PhaseLobby) { roomNext = true; title.text = "SALA DE ESPERA"; return true; }
+            if (ns.Phase == NetSession.PhaseLobby)
+            {
+                title.text = "SALA DE ESPERA";
+                if (LobbyYard.Here) { roomNext = true; return true; }
+                // not in the room's yard yet (it is loading)
+                note.text = "Entrando al patio de la sala...";
+                Add("ENTRAR AL PATIO", () => ns.EnterYard());
+                Add(ns.IsHost ? "CERRAR LA SALA" : "SALIR DE LA SALA", () => { ns.Leave(); Show(Page.Multi); });
+                return true;
+            }
             title.text = "SALA  " + ns.Players.Count + "/" + NetSession.MaxPlayers;
             for (int i = 0; i < ns.Players.Count; i++)
             {
@@ -425,7 +434,7 @@ namespace Gladiator.UI
                 var duel = NetDuel.Instance;
                 if (ns.IsHost) AddValue("FUEGO AMIGO", () => NetDuel.FriendlyFire ? "SI" : "NO", d => { duel?.SetFriendlyFire(!NetDuel.FriendlyFire); });
                 else Add("FUEGO AMIGO: " + (NetDuel.FriendlyFire ? "SI" : "NO") + "  (LO ELIGE EL ANFITRION)", null);
-                if (duel != null && ns.InGame)
+                if (duel != null && ns.Together)
                 {
                     if (duel.Foe > 0) Add("TERMINAR EL DUELO CONTRA " + duel.NameOf(duel.Foe), () => { duel.CallOff(); Show(Page.Lobby); });
                     else
@@ -457,13 +466,13 @@ namespace Gladiator.UI
             return true;
         }
 
-        void HostGame()
+        internal void HostGame()
         {
             EndIpEdit();
-            if (NetSession.Ensure().Host()) Show(Page.Lobby);
+            NetSession.Ensure().Host(); // (into the room's yard: this menu closes; if it could not be made, the notice says why)
         }
 
-        void JoinGame(string address)
+        internal void JoinGame(string address)
         {
             EndIpEdit();
             if (string.IsNullOrWhiteSpace(address)) return;
