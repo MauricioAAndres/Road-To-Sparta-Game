@@ -69,7 +69,7 @@ namespace Gladiator.Arena
                     ThebesDirector.Put(Fanocles, at);
                     Fanocles.TryActivity(Fighter.ActSitGround, true);
                 }
-                Show(Fanocles, !Raiding && !Ambushing || Ambushing && Has("res_prisoner"));
+                Show(Fanocles, !Raiding && !Ambushing || Ambushing && Has("res_prisoner") && (Leads || !InFight));
             }
             Show(Glauco, day && Given && Thebes.Hour < 19f && !Has("at_thief"));
             Show(Cresilas, day && On("th_purse"));

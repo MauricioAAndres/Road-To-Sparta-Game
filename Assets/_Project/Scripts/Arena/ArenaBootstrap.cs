@@ -101,7 +101,7 @@ namespace Gladiator.Arena
                 if (Chapter1.Active) { Chapter1.Hour = Chapter1.SetOutHour; Chapter1.Day = 0; }
                 // chapter II together: Thebes from the wall (the way the host took over it)
                 Thebes.Active = OnlineCoop && net.ArenaMode == Gladiator.Net.NetSession.ModeChapter2;
-                if (Thebes.Active) { Thebes.Way = Thebes.Ways[Mathf.Clamp(net.ArenaStage, 0, Thebes.Ways.Length - 1)]; Thebes.Day = 1; Thebes.Hour = Thebes.ArriveHour; Thebes.Resume = false; }
+                if (Thebes.Active) { Thebes.Way = Thebes.Ways[Mathf.Clamp(net.ArenaStage, 0, Thebes.Ways.Length - 1)]; Thebes.Day = 1; Thebes.Hour = Thebes.ArriveHour; Thebes.JoinCampaign(net.Campaign); }
             }
             if (Thebes.Active) Chapter1.Active = false;
             if (Chapter1.Active || Thebes.Active) { Prologue.Active = false; Journey.Active = false; }

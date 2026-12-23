@@ -1695,7 +1695,7 @@ namespace Gladiator.Combat
             if (HitScale != null && attacker != null) damage *= HitScale(attacker, this);
             LastRawDamage = damage;
             // out cold on the ground: nothing more to do to him
-            if (state == FighterState.KnockedOut) return new HitResult { Attacker = attacker, Target = this, Type = type, Outcome = HitOutcome.Hit, Point = transform.position };
+            if (state == FighterState.KnockedOut || Time.time < UntouchableUntil) return new HitResult { Attacker = attacker, Target = this, Type = type, Outcome = HitOutcome.Hit, Point = transform.position };
             var r = new HitResult
             {
                 Attacker = attacker,
@@ -1919,6 +1919,9 @@ namespace Gladiator.Combat
 
         /// <summary>Never thrown to the ground (the defenders on a wall walk: a rag doll would go over the edge).</summary>
         [System.NonSerialized] public bool NoKnockDown;
+
+        /// <summary>No blow counts until then (just helped up in the middle of a fight).</summary>
+        [System.NonSerialized] public float UntouchableUntil = -1f;
 
         public bool KnockDown(Vector3 dir, float seconds)
         {

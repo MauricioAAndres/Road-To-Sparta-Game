@@ -201,8 +201,9 @@ namespace Gladiator.UI
                 case MenuPage.Solo:
                     entries.Add(new Entry { Label = "CONTINUAR", Act = () =>
                     {
-                        if (Gladiator.Progression.ChapterSave.HasChapter2) Leave(() => Gladiator.Arena.Thebes.Continue());
-                        else if (Gladiator.Progression.ChapterSave.HasChapter1) Leave(onRoad);
+                        int last = Gladiator.Progression.ChapterSave.Last; // (the chapter saved last)
+                        if (last == 2) Leave(() => Gladiator.Arena.Thebes.Continue());
+                        else if (last == 1) Leave(onRoad);
                         else help.text = "TODAVIA NO HAY PARTIDA GUARDADA: EMPIEZA EL CAPITULO I";
                     } });
                     entries.Add(new Entry { Label = "CAPITULOS", Act = () => ShowPage(MenuPage.Chapters) });

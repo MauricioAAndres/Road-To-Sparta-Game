@@ -90,12 +90,38 @@ namespace Gladiator.Arena
         public static void FromMenu()
         {
             ChapterSave.ClearChapter2();
+            NewKit();
+            Debug.Log("[TEB] chapter II from the menu: on the wall by the rope");
+            StartOffline("cart", false, true);
+        }
+
+        /// <summary>What one has on starting chapter II by itself.</summary>
+        static void NewKit()
+        {
             Villager = false; Past.Clear();
             Gladiator.Combat.Pack.Reset();
             Gladiator.Combat.Pack.Receive(Gladiator.Combat.Pack.KeyOf(Gladiator.Combat.WeaponLibrary.Encheiridion));
             Chapter1Loot.Drachmas = 40; // a purse to try the taverns and the pit with
-            Debug.Log("[TEB] chapter II from the menu: on the wall by the rope");
-            StartOffline("cart", false, true);
+        }
+
+        /// <summary>Online, before the city is built: a new chapter II from the wall (the room's CAPITULO II), the leader's
+        /// saved one (CONTINUAR), or straight on from chapter I.</summary>
+        public static void JoinCampaign(Gladiator.Net.NetCampaign c)
+        {
+            FromWall = c.Fresh; Resume = c.Resume;
+            var net = Gladiator.Net.NetSession.Instance;
+            if (c.Fresh || (c.Resume && !net.IsHost)) NewKit(); // (who joins a saved one comes with his own dagger and purse)
+            if (c.Resume) Villager = c.Villager;
+            Debug.Log($"[TEB] together: {(c.Fresh ? "a new chapter II, from the wall" : c.Resume ? "on from the leader's save, " + c.Facts.Count + " facts" : "on from chapter I, by " + Way)}");
+        }
+
+        /// <summary>The game to go on with: one's own save, or (joining another's) what the leader sent of his.</summary>
+        public static ChapterSave.Ch2 Saved()
+        {
+            var net = Gladiator.Net.NetSession.Instance;
+            if (net == null || !net.InGame || net.IsHost) return ChapterSave.LoadChapter2();
+            var c = net.Campaign;
+            return c.Resume ? new ChapterSave.Ch2 { Way = Way, Villager = c.Villager, Facts = c.Facts, Found = c.Found, Day = c.Day, Hour = c.Hour } : null;
         }
 
         public static Vector3 StartPos
@@ -104,7 +130,7 @@ namespace Gladiator.Arena
             {
                 var M = ThebesCity.Marks;
                 if (FromWall && M.TryGetValue("rope", out var r)) return r;
-                if (Resume) { var s = ChapterSave.LoadChapter2(); if (s != null && s.Facts.Contains("tavern") && M.TryGetValue("tavern_in", out var t)) return t; }
+                if (Resume) { var s = Saved(); if (s != null && s.Facts.Contains("tavern") && M.TryGetValue("tavern_in", out var t)) return t; }
                 return M.TryGetValue("arrive_" + Way, out var a) ? a : ThebesGen.At(652f, 196f, 0.2f);
             }
         }
@@ -202,7 +228,7 @@ namespace Gladiator.Arena
             // from the save: the facts, the clock; in the tavern with the four at their tables
             if (Thebes.Resume)
             {
-                var s = ChapterSave.LoadChapter2();
+                var s = Thebes.Saved();
                 if (s != null)
                 {
                     foreach (var f in s.Facts) facts.Add(f);
@@ -285,6 +311,7 @@ namespace Gladiator.Arena
                 // the night in: dawn finds them outside
                 if (!Has("tavern") && !Thebes.Night) StartCoroutine(Reset("AMANECE", "A PLENA LUZ OS VERIAN: VOLVEIS A LA MURALLA Y ESPERAIS A LA NOCHE", true));
                 else if (Has("tavern") && Thebes.Clock >= Thebes.Deadline) StartCoroutine(TimeUp());
+                else if (ThebesMain.Instance != null && ThebesMain.Instance.InFight) { } // the raid, the ambush: they see to the fallen themselves
                 else if (!ThebesInnLife.Busy && player.IsAlive && player.Health.Current <= 1.01f && Has("tavern") && ThebesAlarm.Instance != null && ThebesAlarm.Instance.ByGuards(player)) { if (!ThebesAlarm.Instance.Down) ThebesAlarm.Instance.Beaten(); }
                 else if (!ThebesInnLife.Busy && player.IsAlive && player.Health.Current <= 1.01f && (ThebesAlarm.Instance == null || !ThebesAlarm.Instance.Down)) StartCoroutine(Reset("HAS CAIDO", Has("tavern") ? "TE LLEVAN A RASTRAS A LA TABERNA" : "VUELVES A LA MURALLA", false));
                 Bounds(dt);
@@ -342,7 +369,7 @@ namespace Gladiator.Arena
             inPlace = now;
             if (now == "LA LLANURA DE TEBAS" || now == "LA MURALLA DE BEOCIA" || now == "TEBAS" && Found.Contains(now)) return;
             bool first = Found.Add(now);
-            if (!first || InScene) return;
+            if (!first || InScene || ThebesMain.Instance != null && ThebesMain.Instance.InFight) return;
             hud?.ShowBanner(now, "LUGAR DESCUBIERTO  (" + Found.Count + ")", new Color(1f, 0.8f, 0.25f));
             bannerOff = Time.time + 3f;
             Gladiator.Audio.AudioManager.Flat2D("horn_start", 0.3f);
@@ -461,7 +488,7 @@ namespace Gladiator.Arena
             fade.color = new Color(0f, 0f, 0f, to);
         }
 
-        PlayerController Freeze() { var pc = player.GetComponent<PlayerController>(); if (pc != null && pc.enabled) { pc.enabled = false; player.Move(Vector3.zero); return pc; } return null; }
+        PlayerController Freeze() { prompt = null; if (hud != null) hud.PromptOverride = null; var pc = player.GetComponent<PlayerController>(); if (pc != null && pc.enabled) { pc.enabled = false; player.Move(Vector3.zero); return pc; } return null; }
 
         /// <summary>Found, fallen or caught by the dawn: back to the last firm point (the wall's foot before the tavern,
         /// the tavern after it); at night again if the dawn came.</summary>
@@ -572,7 +599,7 @@ namespace Gladiator.Arena
             if (!Hold) hud?.ShowMessage("Y NO OS ACERQUEIS A LAS ANTORCHAS", 3.5f);
         }
 
-        int SlotOffset() { var n = Net; if (n == null) return 0; int s = n.SlotOf(n.LocalId); return s - (n.Players.Count - 1) / 2; }
+        public int SlotOffset() { var n = Net; if (n == null) return 0; int s = n.SlotOf(n.LocalId); return s - (n.Players.Count - 1) / 2; }
 
         IEnumerator RopeScene()
         {
@@ -739,6 +766,7 @@ namespace Gladiator.Arena
         {
             if (type == "TBT") { var a = payload.Split('|'); if (a.Length == 2 && int.TryParse(a[0], out int d)) { Thebes.Day = d; Thebes.Hour = Gladiator.Net.NetSession.PF(a[1]); } }
             else if (type == "TBACT") Run(payload);
+            else if (type == "TBFGT" || type == "TBBUSY") ThebesMain.Instance?.OnNet(from, type, payload);
             else if (type == "TBSEEN" && !InScene) StartCoroutine(Reset("¡OS HAN DESCUBIERTO!", payload.ToUpperInvariant() + " DA LA VOZ DE ALARMA", false));
         }
 

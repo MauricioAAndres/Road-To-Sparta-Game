@@ -608,6 +608,9 @@ namespace Gladiator.Net
             if (tag == null) return;
             var c = cam != null ? cam : Camera.main;
             if (c != null) tag.rotation = c.transform.rotation;
+            // the campaign: they walk side by side, so the name is small from near (and still read from far)
+            if (c != null && (Gladiator.Arena.Chapter1.Active || Gladiator.Arena.Thebes.Active))
+                TagScale(Mathf.Lerp(0.3f, 1f, Mathf.InverseLerp(4f, 18f, Vector3.Distance(c.transform.position, transform.position))));
         }
     }
 }

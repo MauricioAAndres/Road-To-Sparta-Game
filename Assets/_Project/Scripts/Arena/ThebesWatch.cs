@@ -137,6 +137,7 @@ namespace Gladiator.Arena
             var f = CharacterFactory.Create(name, look, at, Quaternion.identity, player.TeamId, Gladiator.Character.ArmorSet.Empty);
             f.Equip(WeaponFactory.Create(WeaponLibrary.Kopis));
             f.Health.Unkillable = true; f.Harmless = true; f.Spectator = true;
+            if (boot != null) boot.BotLooks[f] = look; // (a fight online shows him in the other games)
             return f;
         }
 
@@ -381,6 +382,7 @@ namespace Gladiator.Arena
 
         void Lead(float dt)
         {
+            if (ThebesMain.Instance != null && ThebesMain.Instance.InFight) return; // fighting: their own heads move them
             if (Mode != GroupMode.Follow) { foreach (var f in Group) if (f != null && !f.InActivity) f.Move(Vector3.zero); return; }
             var lead = Leader;
             if (lead == null) return;

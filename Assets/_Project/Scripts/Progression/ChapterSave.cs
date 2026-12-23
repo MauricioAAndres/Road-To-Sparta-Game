@@ -67,10 +67,34 @@ namespace Gladiator.Progression
             if (c == null) return;
             var old = LoadChapter2(); c.Saves = (old != null ? old.Saves : 0) + 1;
             PlayerPrefs.SetString(Key2, JsonUtility.ToJson(c));
+            PlayerPrefs.SetInt(KeyLast, 2);
             PlayerPrefs.Save();
         }
         public static void ClearChapter2() { PlayerPrefs.DeleteKey(Key2); PlayerPrefs.Save(); Debug.Log("[SAVE] chapter II cleared"); }
         static string KeyOpen => Prefix + "Gladiator.Chapters.v1";
+
+        static string KeyLast => Prefix + "Gladiator.LastChapter.v1";
+        /// <summary>CONTINUAR: the chapter saved last (1 or 2; 0: nothing saved).</summary>
+        public static int Last
+        {
+            get
+            {
+                int l = PlayerPrefs.GetInt(KeyLast, 0);
+                if (l == 1 && HasChapter1) return 1;
+                return HasChapter2 ? 2 : HasChapter1 ? 1 : 0;
+            }
+        }
+        /// <summary>What CONTINUAR goes on with, in words ("" when nothing is saved).</summary>
+        public static string LastLabel
+        {
+            get
+            {
+                if (Last == 2) { var c = LoadChapter2(); return c == null ? "" : "CAPITULO II, DIA " + c.Day + " " + Clock(c.Hour); }
+                if (Last == 1) { var c = LoadChapter1(); return c == null ? "" : "CAPITULO I, DIA " + (c.Day + 1) + " " + Clock(c.Hour); }
+                return "";
+            }
+        }
+        static string Clock(float h) { int m = Mathf.FloorToInt(Mathf.Repeat(h, 24f) * 60f); return (m / 60).ToString("00") + ":" + (m % 60).ToString("00"); }
 
         /// <summary>A chapter I under way (or finished) to go on with.</summary>
         public static bool HasChapter1 => PlayerPrefs.HasKey(Key1);
@@ -87,6 +111,7 @@ namespace Gladiator.Progression
             if (c == null) return;
             c.Saves++;
             PlayerPrefs.SetString(Key1, JsonUtility.ToJson(c));
+            PlayerPrefs.SetInt(KeyLast, 1);
             PlayerPrefs.Save();
         }
 
@@ -109,11 +134,14 @@ namespace Gladiator.Progression
             Debug.Log($"[SAVE] chapter {chapter} is open for this player");
         }
 
+        /// <summary>The tests that go on from a saved game: their copy is kept when chapter I opens.</summary>
+        public static bool TestKeeps => Array.IndexOf(Environment.GetCommandLineArgs(), "-ch1save2") >= 0 || Array.IndexOf(Environment.GetCommandLineArgs(), "-roomcamptest") >= 0;
+
         /// <summary>For the tests: their copy wiped.</summary>
         public static void ClearTest()
         {
             if (!Gladiator.UI.ScreenCard.ScriptedTest) return;
-            PlayerPrefs.DeleteKey(Key1); PlayerPrefs.DeleteKey(Key2); PlayerPrefs.DeleteKey(KeyOpen); PlayerPrefs.Save();
+            PlayerPrefs.DeleteKey(Key1); PlayerPrefs.DeleteKey(Key2); PlayerPrefs.DeleteKey(KeyOpen); PlayerPrefs.DeleteKey(KeyLast); PlayerPrefs.Save();
         }
 
         /// <summary>The menus' line for chapter II.</summary>

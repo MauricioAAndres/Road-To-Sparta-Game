@@ -117,6 +117,7 @@ namespace Gladiator.Arena
             FactionUpdate();
             AtaginoPeople();
             TuertoPeople();
+            TellBusy();
             CheckRaid();
             Watch(Time.deltaTime);
         }
@@ -293,6 +294,7 @@ namespace Gladiator.Arena
             var f = CharacterFactory.Create(name, a, at, Quaternion.LookRotation(face), player.TeamId, Gladiator.Character.ArmorSet.Empty);
             if (f == null) return null;
             f.Health.Unkillable = true; f.Harmless = true; f.Spectator = true;
+            if (boot != null) boot.BotLooks[f] = a;
             Portraits.Tag(f, kind);
             return f;
         }
@@ -320,16 +322,86 @@ namespace Gladiator.Arena
 
         void CheckRaid()
         {
-            if (!RaidDue || Raiding || D.InScene || D.Leaving || talking) return;
+            if (!RaidDue || Raiding || D.InScene || D.Leaving || talking || ThebesInnLife.Busy || OtherBusy) return;
             if (ThebesAlarm.Instance != null && ThebesAlarm.Instance.Hunting) return;
             var M = ThebesCity.Marks;
             if (!ThebesCity.InTavern(player.transform.position) && (!M.TryGetValue("tavern_door", out var door) || Flat(player.transform.position - door) > 25f)) return;
             D.Act("raid");
         }
 
+        // ---- the two fights online: the leader's game runs the Persians and Pantites's men (as NetArena's rivals); the
+        // others hide their own four, see copies, and wait for the leader's word ("TBFGT": which|won|purse).
+        static Gladiator.Net.NetSession Net { get { var n = Gladiator.Net.NetSession.Instance; return n != null && n.InGame ? n : null; } }
+        static bool Leads { get { var n = Net; return n == null || n.IsHost; } }
+        public bool Fighting => Raiding || Ambushing;
+        /// <summary>From the start of a fight until its outcome is known: falling in it does not send one to bed or to jail.</summary>
+        public bool InFight { get; private set; }
+        string word; // the leader's, on the other games
+        readonly HashSet<int> busy = new HashSet<int>();
+        bool toldBusy;
+
+        /// <summary>A companion in a bout of the pit: the Persians wait for him to finish.</summary>
+        bool OtherBusy { get { var n = Net; if (n != null) foreach (var p in n.Players) if (p.Id != n.LocalId && busy.Contains(p.Id)) return true; return false; } }
+
+        void TellBusy()
+        {
+            var n = Net;
+            if (n == null || ThebesInnLife.Busy == toldBusy) return;
+            toldBusy = ThebesInnLife.Busy;
+            n.Send("TBBUSY", toldBusy ? "1" : "0");
+        }
+
+        public void OnNet(int from, string type, string payload)
+        {
+            if (type == "TBFGT") word = payload;
+            else if (type == "TBBUSY") { if (payload == "1") busy.Add(from); else busy.Remove(from); }
+        }
+
+        /// <summary>One more Persian for each companion.</summary>
+        static int Companions { get { var n = Net; return n != null ? Mathf.Max(0, n.Players.Count - 1) : 0; } }
+
+        /// <summary>The fight itself, until one side is down. The leader decides and tells the others.</summary>
+        IEnumerator Fight(string which, List<Fighter> ours)
+        {
+            InFight = true;
+            won = purse = false;
+            var alarm = ThebesAlarm.Instance;
+            if (Leads)
+            {
+                if (Net != null) { var all = new List<Fighter>(Foes); all.AddRange(ours); Gladiator.Net.NetArena.Instance?.AddBots(all); }
+                float t = 0f;
+                while (!AllDown && t < 240f)
+                {
+                    if (PlayerDown) { if (Companions == 0 || alarm == null) break; alarm.Fall(); }
+                    if (alarm != null && alarm.Down && alarm.EverybodyDown) break;
+                    t += Time.deltaTime; Aim(Time.deltaTime);
+                    yield return null;
+                }
+                won = AllDown;
+                purse = won && officer != null;
+                Net?.Send("TBFGT", which + "|" + (won ? 1 : 0) + "|" + (purse ? 1 : 0));
+            }
+            else
+            {
+                foreach (var f in ours) if (f != null) f.gameObject.SetActive(false);
+                float t = 0f;
+                while ((word == null || !word.StartsWith(which + "|")) && t < 260f) { if (PlayerDown) alarm?.Fall(); t += Time.deltaTime; yield return null; }
+                var a = (word ?? "").Split('|');
+                won = a.Length > 2 && a[1] == "1"; purse = a.Length > 2 && a[2] == "1";
+                foreach (var f in ours) if (f != null) f.gameObject.SetActive(true);
+            }
+            foreach (var f in ours) Disarm(f);
+            if (Net != null && Leads) Gladiator.Net.NetArena.Instance?.RemoveBots(ours);
+            // the fight won, whoever lies there is helped up
+            if (won) { if (alarm != null && alarm.Down) alarm.GetUp(); else if (PlayerDown) { player.WakeUp(0.6f); player.Health.Heal(player.Health.Max * 0.3f); } }
+            Debug.Log($"[TEB] the {which}: won={won} purse={purse} (decided {(Leads ? "here" : "by the leader")})");
+        }
+        bool won, purse;
+
         /// <summary>Run in every game of the party (the director's "raid" / "ambush").</summary>
         public void RunScene(string what)
         {
+            if (!Fighting) word = null;
             if (what == "raid" && !Raiding && !Has("raid")) StartCoroutine(Raid());
             else if (what == "ambush" && !Ambushing) StartCoroutine(Ambush());
         }
@@ -366,10 +438,11 @@ namespace Gladiator.Arena
             foreach (var f in group)
             {
                 if (f == null || !f.gameObject.activeSelf || f.KnockedOut) continue;
-                Fighter best = null; float bd = 1e9f;
+                Fighter best = null; float bd = 1e9f; // (each to the nearest)
                 foreach (var e in Foes) if (e != null && e.IsAlive && !e.KnockedOut) { float d = (e.transform.position - f.transform.position).sqrMagnitude; if (d < bd) { bd = d; best = e; } }
                 var ai = f.GetComponent<EnemyAI>(); if (ai == null) continue;
                 ai.OnlyTarget = best; ai.enabled = best != null;
+                if (best == null) f.Move(Vector3.zero);
             }
         }
 
@@ -389,6 +462,7 @@ namespace Gladiator.Arena
 
         void ClearFoes()
         {
+            if (Net != null && Leads && Foes.Count > 0) Gladiator.Net.NetArena.Instance?.RemoveBots(new List<Fighter>(Foes));
             foreach (var f in Foes) if (f != null) { boot?.Enemies.Remove(f); Destroy(f.gameObject); }
             Foes.Clear();
         }
@@ -403,24 +477,20 @@ namespace Gladiator.Arena
             var M = ThebesCity.Marks;
             var group = ThebesWatch.Instance.Group;
             // all inside, on their feet; the Persians at the door
-            if (!ThebesCity.InTavern(player.transform.position)) ThebesDirector.Put(player, M["tavern_in"]);
+            if (!ThebesCity.InTavern(player.transform.position)) ThebesDirector.Put(player, M["tavern_in"] + Vector3.right * D.SlotOffset() * 1.2f);
             ThebesWatch.Instance.Mode = ThebesWatch.GroupMode.Tavern;
             foreach (var f in group) Arm(f);
             Vector3 door = InTavern(921.5f, 611.4f);
-            SpawnFoes(door, Vector3.forward, 4, "Oxatres, oficial persa");
+            if (Leads) SpawnFoes(door, Vector3.forward, Mathf.Min(6, 4 + Companions), "Oxatres, oficial persa");
             hud?.ShowBanner("¡LOS PERSAS EN LA TABERNA!", "ALGUIEN OS HA VENDIDO", new Color(1f, 0.4f, 0.3f));
             D.BannerFor(3.5f);
             Gladiator.Audio.AudioManager.Flat2D("horn_start", 0.4f);
             if (hud != null && hud.Dialogue != null) hud.Dialogue.Say("PANTITES", "¡ARRIBA, ESPARTANOS! ¡QUE NO SALGA NI UNO!", 3f);
             Debug.Log($"[TEB] the raid: {Foes.Count} Persians at Ismenias's door, day {Thebes.Day} {Journey.Clock(Thebes.Hour)}");
-            float t = 0f;
-            while (!AllDown && !PlayerDown && t < 240f) { t += Time.deltaTime; Aim(Time.deltaTime); yield return null; }
-            bool won = AllDown;
-            bool purse = won && officer != null;
-            foreach (var f in group) Disarm(f);
+            yield return Fight("raid", group);
             yield return new WaitForSeconds(won ? 1.5f : 0.2f);
             ClearFoes();
-            Raiding = false;
+            Raiding = InFight = false;
             ThebesWatch.Instance.SeatGroup();
             if (!won)
             {
@@ -458,29 +528,31 @@ namespace Gladiator.Arena
             Vector3 gate = M["electra_in"];
             Vector3 fw = ThebesCity.Faces.TryGetValue("electra_in", out var ef) ? ef : Vector3.back;
             ThebesWatch.Instance.Mode = ThebesWatch.GroupMode.Follow;
-            ThebesWatch.Instance.PutGroup(player.transform.position, Vector3.Cross(Vector3.up, fw));
+            // online: whoever is not at the gate comes to it with the rest
+            Vector3 side = Vector3.Cross(Vector3.up, fw);
+            if (Net != null && Flat(player.transform.position - gate) > 10f) { ThebesDirector.Put(player, gate + side * D.SlotOffset() * 1.3f); player.SetFacing(fw); }
+            ThebesWatch.Instance.PutGroup(player.transform.position, side);
             foreach (var f in group) Arm(f);
             if (Has("res_prisoner") && Fanocles != null) { Fanocles.gameObject.SetActive(true); Fanocles.StopActivity(); ThebesDirector.Put(Fanocles, player.transform.position - fw * 1.5f); if (Fanocles.CurrentWeapon == null) Fanocles.Equip(WeaponFactory.Create(WeaponLibrary.Kopis)); Arm(Fanocles); }
             // the fodder burnt: half the camp still out after the horses
-            SpawnFoes(gate + fw * 9f, Vector3.Cross(Vector3.up, fw), Has("res_fodder") ? 4 : 6, "Oxatres, oficial persa");
+            if (Leads) SpawnFoes(gate + fw * 9f, side, Mathf.Min(9, (Has("res_fodder") ? 4 : 6) + Companions), "Oxatres, oficial persa");
             hud?.ShowBanner("¡UNA EMBOSCADA EN LA PUERTA!", Has("traitor_wrong") ? "EUDORO OS HA VENDIDO OTRA VEZ: NO ERA EUTIMIA" : "EL TRAIDOR OS HA VENDIDO OTRA VEZ", new Color(1f, 0.4f, 0.3f));
             D.BannerFor(4f);
             Gladiator.Audio.AudioManager.Flat2D("horn_start", 0.4f);
             Debug.Log($"[TEB] the ambush at the Electra gate: {Foes.Count} Persians");
-            float t = 0f;
-            while (!AllDown && !PlayerDown && t < 240f) { t += Time.deltaTime; Aim(Time.deltaTime); yield return null; }
-            bool won = AllDown;
-            foreach (var f in group) Disarm(f);
-            if (Fanocles != null && Has("res_prisoner")) Disarm(Fanocles);
+            var ours = new List<Fighter>(group);
+            if (Fanocles != null && Has("res_prisoner")) ours.Add(Fanocles);
+            yield return Fight("ambush", ours);
+            D.Learn("ambush_done");
+            if (!won) D.Learn("alfeo_dead");
             yield return new WaitForSeconds(1.2f);
             ClearFoes();
-            D.Learn("ambush_done");
             if (!won)
             {
                 // Pantites drags him through the gate; Alfeo stays behind to hold them
+                ThebesAlarm.Instance?.Clear();
                 if (player.KnockedOut || player.Health.Current <= 1.01f) player.WakeUp(0f);
                 player.Health.Heal(player.Health.Max * 0.5f);
-                D.Learn("alfeo_dead");
                 if (group.Count > 2 && group[2] != null) group[2].gameObject.SetActive(false);
                 talking = true;
                 yield return Say("PANTITES", "¡ARRIBA, ESPARTANO, ARRIBA! ALFEO LOS DETIENE EN LA PUERTA... ¡NO MIRES ATRAS!");
@@ -489,6 +561,8 @@ namespace Gladiator.Arena
                 Debug.Log("[TEB] the ambush lost: Alfeo stays behind");
             }
             else Debug.Log("[TEB] the ambush won");
+            InFight = false;
+            if (!Leads) yield break; // the leader's game takes everybody out ("exit")
             Ambushing = false;
             D.Act("exit");
         }

@@ -151,7 +151,7 @@ namespace Gladiator.UI
                 rows.Add(new Row { Label = "MAPA", Value = () => V(RoomSettings.MapNames[r.Map]), Change = Ch((x, d) => x.Map = Wrap(x.Map + d, RoomSettings.MapNames.Length)) });
                 rows.Add(new Row { Label = "MEJORAS", Value = () => V(r.Upgrades ? "CON (EL NIVEL DE CADA UNO)" : "SIN (TODOS NIVEL 1)"), Change = Ch((x, d) => x.Upgrades = !x.Upgrades) });
             }
-            else rows.Add(new Row { Label = "CAPITULO", Value = () => V(RoomSettings.ChapterNames[r.Chapter]), Change = Ch((x, d) => x.Chapter = Wrap(x.Chapter + d, RoomSettings.ChapterNames.Length)) });
+            else rows.Add(new Row { Label = "CAMPAÑA", Value = () => V(r.ChapterLabel), Change = Ch((x, d) => x.Chapter = Wrap(x.Chapter + d, RoomSettings.ChapterNames.Length)) });
             if (r.Mode == RoomSettings.Waves || r.ByTeams)
             {
                 var duel = NetDuel.Instance;
@@ -315,7 +315,7 @@ namespace Gladiator.UI
             title.text = "SALA DE ESPERA   " + ns.Players.Count + "/" + NetSession.MaxPlayers;
             subtitle.text = (leader != null ? "LIDER (*): " + leader.G.Name.ToUpperInvariant() + "     " : "") + RoomSettings.ModeNames[r.Mode] +
                             (r.Mode == RoomSettings.Versus ? "  -  " + RoomSettings.KindNames[r.Kind] + "  -  " + r.TargetLabel + " " + r.Target : "") +
-                            (r.Mode != RoomSettings.Campaign ? "  -  " + RoomSettings.MapNames[r.Map] : "  -  " + RoomSettings.ChapterNames[r.Chapter]);
+                            (r.Mode != RoomSettings.Campaign ? "  -  " + RoomSettings.MapNames[r.Map] : "  -  " + r.ChapterLabel);
 
             for (int i = 0; i < MaxRows; i++)
             {
@@ -336,7 +336,7 @@ namespace Gladiator.UI
                         : "W / S  ELEGIR     A / D  CAMBIAR     ENTER  ACEPTAR     ESC  VOLVER" + (LobbyYard.Here ? " AL PATIO" : " AL MENU (SIGUES EN LA SALA)");
             string state = ns.CountingDown
                 ? "EMPIEZA EN " + Mathf.CeilToInt(ns.CountdownLeft) + " s, O ANTES SI TODOS ESTAN LISTOS  (" + ns.Players.FindAll(p => p.Ready).Count + "/" + ns.Players.Count + " LISTOS)"
-                : ns.IsHost ? (why ?? "CUANDO QUIERAS: LISTO, Y LOS DEMAS TIENEN 30 s PARA PONERSE LISTOS")
+                : ns.IsHost ? (why ?? (r.Mode == RoomSettings.Campaign && r.Chapter != RoomSettings.Continue && r.Chapter != RoomSettings.ChapterPrologue && !string.IsNullOrEmpty(r.Saved) ? "DE CERO: TU PARTIDA GUARDADA SOLO SE REEMPLAZA SI GUARDAS.  " : "") + "CUANDO QUIERAS: LISTO, Y LOS DEMAS TIENEN 30 s PARA PONERSE LISTOS")
                             : "ESPERANDO A QUE EL LIDER PULSE LISTO";
             string ips = "";
             if (ns.IsHost)

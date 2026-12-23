@@ -288,7 +288,7 @@ namespace Gladiator.Net
         {
             var r = session.Room;
             int ready = 0; foreach (var p in session.Players) if (p.Ready) ready++;
-            string game = RoomSettings.ModeNames[r.Mode] + "  -  " + (r.Mode == RoomSettings.Campaign ? RoomSettings.ChapterNames[r.Chapter]
+            string game = RoomSettings.ModeNames[r.Mode] + "  -  " + (r.Mode == RoomSettings.Campaign ? r.ChapterLabel
                         : r.Mode == RoomSettings.Versus ? RoomSettings.KindNames[r.Kind] + "  -  " + RoomSettings.MapNames[r.Map] : RoomSettings.MapNames[r.Map]);
             var duel = NetDuel.Instance;
             string second;

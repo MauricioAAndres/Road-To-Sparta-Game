@@ -37,12 +37,16 @@ namespace Gladiator.Arena
         /// <summary>The chapter as it was left (alone or hosting); the blessing in any case.</summary>
         void Restore()
         {
-            if (Gladiator.UI.ScreenCard.ScriptedTest && System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-ch1save2") < 0) ChapterSave.ClearTest();
+            if (Gladiator.UI.ScreenCard.ScriptedTest && !ChapterSave.TestKeeps) ChapterSave.ClearTest();
             var c = ChapterSave.LoadChapter1();
+            // the room's CAPITULO I: the leader's starts again (his save stays as it is until he saves this one)
+            startsAgain = Net != null && Net.IsHost && Net.Campaign.Fresh;
+            if (startsAgain) { c = null; Blessings.ForgetArtemis(); }
             Chapter1Loot.Clear();
             if (c != null && c.HasKit) Supplies.Set(c.Potions, c.Bandages, c.Whetstones); else Supplies.Reset();
             Gladiator.Combat.Pack.Restore(c != null ? c.Pack : null); // the backpack (and the clothes on)
             Gladiator.Combat.Pack.EdgesInHand(player); // (the edge of the weapons he holds, if they are the same)
+            if (Guest) FollowLeader();
             if (c == null) { Debug.Log("[SAVE] chapter I: nothing saved, it starts at the camp"); return; }
             if (c.Artemis) Blessings.GrantArtemis(player);
             if (c.Armor != null && c.Armor.Count > 0) Chapter1Loot.Dress(player, c.Armor);
@@ -70,6 +74,31 @@ namespace Gladiator.Arena
             Debug.Log($"[SAVE] chapter I as it was left: {c.Facts.Count} facts, day {c.Day} {Journey.Clock(c.Hour)}, at {(c.HasPos ? c.Pos.ToString() : c.HasRest ? c.Rest.ToString() : "the camp")}, trident={c.Trident}, blessed={c.Artemis}, finished={c.Finished}, drachmas={c.Drachmas}, armour=[{string.Join(",", c.Armor ?? new List<string>())}], chests looted={c.Looted?.Count ?? 0}");
         }
 
+        bool startsAgain;
+
+        /// <summary>Joining a leader who goes on with his saved chapter: his world's facts, his clock, and beside him.</summary>
+        void FollowLeader()
+        {
+            var g = Net.Campaign;
+            if (!g.Resume) return;
+            Chapter1Quests.Instance?.Restore(g.Facts);
+            Chapter1.Day = g.Day; Chapter1.Hour = g.Hour;
+            if (g.HasRest) dir.RestSpot = g.Rest;
+            if (g.HasPos)
+            {
+                Vector3 at = g.Pos;
+                Chapter1Land.Instance?.Prepare(at);
+                Chapter1Foes.Instance?.SetUnder(at);
+                // beside him in the open; indoors or underground, right where he is
+                Vector3 by = at + Quaternion.Euler(0f, 120f * Net.SlotOf(Net.LocalId), 0f) * Vector3.forward * 1.2f;
+                float here = Chapter1Land.HeightAt(at.x, at.z), there = Chapter1Land.HeightAt(by.x, by.z);
+                if (Mathf.Abs(at.y - here) < 0.6f && Mathf.Abs(there - here) < 0.8f && !Physics.CheckCapsule(new Vector3(by.x, there + 0.6f, by.z), new Vector3(by.x, there + 1.6f, by.z), 0.3f, ~0, QueryTriggerInteraction.Ignore))
+                    at = new Vector3(by.x, there + 0.15f, by.z);
+                Chapter1Director.Put(player, at);
+            }
+            Debug.Log($"[SAVE] chapter I: on with the leader's saved game: {g.Facts.Count} facts, day {g.Day} {Journey.Clock(g.Hour)}, at {player.transform.position}");
+        }
+
         /// <summary>Esc > GUARDAR PARTIDA: saved right where he stands (null), or why not.</summary>
         public string SaveHere()
         {
@@ -89,7 +118,8 @@ namespace Gladiator.Arena
         public void Save(bool finished = false, Vector3? at = null)
         {
             if (player == null) return;
-            var c = ChapterSave.LoadChapter1() ?? new ChapterSave.Ch1();
+            var c = (startsAgain ? null : ChapterSave.LoadChapter1()) ?? new ChapterSave.Ch1();
+            startsAgain = false;
             c.Artemis = c.Artemis || Blessings.Artemis;
             c.Finished = c.Finished || finished;
             c.Drachmas = Chapter1Loot.Drachmas;

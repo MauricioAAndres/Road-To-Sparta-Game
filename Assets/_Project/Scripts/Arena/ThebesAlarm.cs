@@ -372,20 +372,39 @@ namespace Gladiator.Arena
             int others = n != null ? n.Players.Count - 1 : 0;
             if (others <= 0) { D.ToJail(); return; }
             if (Down) return;
+            Fall();
+            AllDown();
+        }
+
+        /// <summary>Down online, until a companion raises him (or, in the raid and the ambush, the fight is over).</summary>
+        public void Fall()
+        {
+            var n = Net;
+            if (Down || n == null) return;
             Down = true;
             if (player.Mounted != null) player.Dismount();
             player.KnockDown(-player.transform.forward, 1e5f);
             hud?.ShowBanner("HAS CAIDO", "ESPERA A QUE UN COMPAÑERO TE LEVANTE (MANTENIENDO E 10 SEGUNDOS)", new Color(1f, 0.4f, 0.3f));
             n.Send("TBDN", "1");
-            Debug.Log("[TEB] the player is down, beaten by the guards");
-            AllDown();
+            Debug.Log("[TEB] the player is down");
+        }
+
+        /// <summary>This player and all his companions lie beaten.</summary>
+        public bool EverybodyDown
+        {
+            get
+            {
+                var n = Net;
+                if (!Down) return false;
+                if (n != null) foreach (var p in n.Players) if (p.Id != n.LocalId && !downIds.Contains(p.Id)) return false;
+                return true;
+            }
         }
 
         void AllDown()
         {
             var n = Net;
-            if (n == null || !Down) return;
-            foreach (var p in n.Players) if (p.Id != n.LocalId && !downIds.Contains(p.Id)) return;
+            if (n == null || !EverybodyDown || ThebesMain.Instance != null && ThebesMain.Instance.InFight) return;
             n.Send("TBJAIL", "1");
             Debug.Log("[TEB] all beaten: to the jail");
             D.ToJail();
@@ -398,11 +417,28 @@ namespace Gladiator.Arena
             if (revivePrompt) { revivePrompt = false; if (hud != null) hud.PromptOverride = null; }
         }
 
-        void GetUp()
+        /// <summary>The copies of the fallen stay on the ground here until their player is up again.</summary>
+        void KeepDown()
+        {
+            if (Down && player.IsAlive && !player.KnockedOut && !player.Ragdolled) player.KnockDown(-player.transform.forward, 1e5f);
+            var av = GetComponent<Gladiator.Net.NetAvatars>();
+            if (av == null) return;
+            foreach (var r in av.Remotes)
+            {
+                if (r == null || r.Fighter == null || !r.Fighter.IsAlive) continue;
+                bool lies = downIds.Contains(r.PlayerId);
+                if (lies && !r.Fighter.KnockedOut && !r.Fighter.Ragdolled) { r.Fighter.KnockDown(-r.Fighter.transform.forward, 1e5f); held.Add(r.PlayerId); }
+                else if (!lies && held.Remove(r.PlayerId)) r.Fighter.WakeUp(0.6f);
+            }
+        }
+        readonly HashSet<int> held = new HashSet<int>();
+
+        public void GetUp()
         {
             if (!Down) return;
             player.WakeUp(0.6f);
             player.Health.Heal(player.Health.Max * 0.3f);
+            player.UntouchableUntil = Time.time + 3f; // time to get his bearings
             Down = false;
             hud?.HideBanner();
             Net?.Send("TBDN", "0");
@@ -466,7 +502,7 @@ namespace Gladiator.Arena
             if (!cornersMade && CornerGuardsOn && D.Has("tavern")) MakeCorners();
             if (n == null || n.IsHost) Hunt(dt);
             Leave(dt);
-            if (n != null) Raise(dt);
+            if (n != null) { Raise(dt); KeepDown(); }
         }
 
         // ------------------------------------------------------------------ tests
