@@ -31,6 +31,7 @@ namespace Gladiator.Arena
         {
             Prologue.Active = false;
             Journey.Active = false;
+            Chapter3.Active = false;
             Active = true;
             Hour = SetOutHour; Day = 0;
             GameManager.Ensure().DayCycle.GoToArena(Progression.EncounterType.Waves);

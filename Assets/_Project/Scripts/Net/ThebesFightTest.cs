@@ -190,14 +190,16 @@ namespace Gladiator.Net
             float gate = Vector3.Distance(Me.transform.position, ThebesCity.Marks["electra_in"]);
             Check(MM.InFight && gate < 14f, $"the ambush: {gate:0} m from the gate");
             if (host) Check(MM.Foes.Count == 7, $"{MM.Foes.Count} Persians (expected 7)");
-            else Check(Copies == 12 && !MM.Fanocles.gameObject.activeSelf && CopiesOf(MM.Fanocles.DisplayName) == 1, $"{Copies} copies (expected 12: 7 Persians, Pantites's 4, Fanocles)");
+            else Check(Copies - CopiesOf("Guardia tebano") == 12 && !MM.Fanocles.gameObject.activeSelf && CopiesOf(MM.Fanocles.DisplayName) == 1, $"{Copies} copies (expected 12 and the roused guards of the city: 7 Persians, Pantites's 4, Fanocles): {string.Join(", ", System.Array.ConvertAll(FindObjectsByType<RemoteFighter>(), r => r.PlayerId + " " + r.Fighter.DisplayName + (r.Fighter.IsAlive ? "" : " (dead)")))}; Fanocles's own shown={MM.Fanocles.gameObject.activeSelf}");
             yield return Shot("emboscada");
             yield return Together("fighting at the gate");
-            if (host) KillFoes();
+            Chapter1Loot.Drachmas = host ? 33 : 57; if (host) KillFoes();
             yield return Until(() => D == null || D.Leaving, 20f);
             Check(D != null && D.Leaving && D.Has("ambush_done") && !D.Has("alfeo_dead"), "won: out of Thebes together");
-            yield return Until(() => ns.Phase == NetSession.PhaseLobby || !ns.Active, 40f);
-            Check(ns.Phase == NetSession.PhaseLobby, "back in the room");
+            // and straight on over Cithaeron, the whole party
+            yield return Until(() => Chapter3Main.Instance != null && Me != null && Other != null && Other.Present, 60f);
+            Check(Chapter3Main.Instance != null && Chapter3Main.Instance.Has("ch2_ambush_done") && Chapter3Main.Instance.Has("ch2_res_prisoner") && Chapter1Loot.Drachmas == (host ? 33 : 57), "in chapter III, with what was done in Thebes");
+            yield return Wait(2f); float apart = Vector3.Distance(Me.transform.position, Other.transform.position); Check(apart < 7f, $"beside the other: {apart:0.0} m, {Chapter1Loot.Drachmas} drachmas");
             yield return Wait(host ? 3f : 1f);
         }
 

@@ -1939,6 +1939,9 @@ namespace Gladiator.Combat
             return true;
         }
 
+        /// <summary>Already on the ground: stays there this long from now.</summary>
+        public void StayDown(float seconds) { if (state == FighterState.KnockedOut) SetState(FighterState.KnockedOut, seconds); }
+
         /// <summary>Comes round: the animator takes the body back, blending up from the floor in <paramref name="blend"/> seconds (0 = at once).</summary>
         public void WakeUp(float blend = 0.5f)
         {

@@ -466,6 +466,11 @@ namespace Gladiator.Net
         /// <summary>Times we saw this player knocked out (tests).</summary>
         public int Knockdowns { get; private set; }
 
+        /// <summary>The horse of a rider the leader's game runs: it goes when he does (unless somebody else rides it).</summary>
+        public HorseRide OwnHorse;
+        public void ShowHorse(bool on) { if (OwnHorse != null && (OwnHorse.Rider == null || OwnHorse.Rider == Fighter) && OwnHorse.gameObject.activeSelf != on) OwnHorse.gameObject.SetActive(on); }
+        void OnDestroy() { if (OwnHorse != null && (OwnHorse.Rider == null || OwnHorse.Rider == Fighter)) Destroy(OwnHorse.gameObject); }
+
         public void OnMove(string kind, int tauntKind, Vector3 pos, float yaw)
         {
             if (kind == "sheath_state")
@@ -477,6 +482,11 @@ namespace Gladiator.Net
             if (kind == "activity_end") pendingFurniture = null;
             if (kind == "ride")
             {
+                if (PlayerId >= NetArena.BotIdBase && Gladiator.Arena.Chapter3.Active)
+                {
+                    if (Fighter.Mounted == null) OwnHorse = Gladiator.Arena.Chapter3Cavalry.HorseFor(Fighter, pos, yaw, PlayerId); // a rider of the leader's: his own horse
+                    return;
+                }
                 // on horseback: the same horse if we have it there, else one of ours
                 Fighter.Dismount();
                 pendingCroup = null;
@@ -508,7 +518,7 @@ namespace Gladiator.Net
                 case "taunt": case "cheer": case "gesture": Fighter.TryTaunt(tauntKind); break;
                 case "activity": Fighter.TryActivity(tauntKind); break;
                 case "activity_end": Fighter.StopActivity(); break;
-                case "knockdown": Fighter.KnockDown(-fwd, 2.8f); Knockdowns++; break;
+                case "knockdown": Fighter.KnockDown(-fwd, PlayerId >= NetArena.BotIdBase ? 1e5f : 2.8f); Knockdowns++; break;
                 case "sheathe": if (!Fighter.SetSheathed(true)) Fighter.SetSheathed(true, true); break;
                 case "torch_on": Torch.Ensure(Fighter); Fighter.TorchOn = true; break;
                 case "torch_off": Fighter.TorchOn = false; break;
@@ -609,7 +619,7 @@ namespace Gladiator.Net
             var c = cam != null ? cam : Camera.main;
             if (c != null) tag.rotation = c.transform.rotation;
             // the campaign: they walk side by side, so the name is small from near (and still read from far)
-            if (c != null && (Gladiator.Arena.Chapter1.Active || Gladiator.Arena.Thebes.Active))
+            if (c != null && (Gladiator.Arena.Chapter1.Active || Gladiator.Arena.Thebes.Active || Gladiator.Arena.Chapter3.Active))
                 TagScale(Mathf.Lerp(0.3f, 1f, Mathf.InverseLerp(4f, 18f, Vector3.Distance(c.transform.position, transform.position))));
         }
     }

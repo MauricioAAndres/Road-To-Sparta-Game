@@ -383,7 +383,7 @@ namespace Gladiator.UI
             float pack = Pack.Load;
             string col = pack > Pack.MaxKg - 2f ? "#e07a5f" : "#e8dcc0";
             string s = "NIVEL " + Gladiator.Progression.Experience.Level;
-            if (Gladiator.Arena.Chapter1.Active || Gladiator.Arena.Thebes.Active) s += "    DRACMAS " + Gladiator.Arena.Chapter1Loot.Drachmas;
+            if (Gladiator.Arena.Chapter1.Active || Gladiator.Arena.Thebes.Active || Gladiator.Arena.Chapter3.Active) s += "    DRACMAS " + Gladiator.Arena.Chapter1Loot.Drachmas;
             s += "    MOCHILA <color=" + col + ">" + pack.ToString("0.#") + " / " + Pack.MaxKg.ToString("0") + " KG</color>";
             if (player.Armor != null && player.Armor.Count > 0) s += "    ARMADURA " + player.Armor.Weight.ToString("0.#") + " KG (-" + Mathf.RoundToInt(35f * player.ArmorLoad) + "% VEL)";
             s += "    VIDA " + Mathf.CeilToInt(player.Health.Current) + "/" + Mathf.CeilToInt(player.Health.Max);

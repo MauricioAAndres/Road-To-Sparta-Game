@@ -48,6 +48,10 @@ Shader "Gladiator/PS2_Lit"
         // Global: x the distance the people start to thin out at, y where they are gone (0: they never are)
         float4 _PS2_Fade;
 
+        // Global: a cloud round the camera (x where it begins, y where nothing is seen any more, z how thick; 0: none), its colour
+        float4 _PS2_Cloud;
+        half4 _PS2_CloudColor;
+
         // How much of the object is still there (1 all, 0 gone): by its origin's distance from the camera, flat.
         float PS2FadeAmount()
         {
@@ -245,6 +249,8 @@ Shader "Gladiator/PS2_Lit"
                 col = lerp(col, _FlashColor.rgb, _FlashColor.a);
                 half3 fogged = MixFog(col, i.fogFactor);
                 col = lerp(col, fogged, _FogAmount);
+                if (_PS2_Cloud.z > 0.0)
+                    col = lerp(col, _PS2_CloudColor.rgb, _FogAmount * _PS2_Cloud.z * smoothstep(_PS2_Cloud.x, _PS2_Cloud.y, distance(i.positionWS, _WorldSpaceCameraPos)));
                 return half4(col, 1);
             }
             ENDHLSL

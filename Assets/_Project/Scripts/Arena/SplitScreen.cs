@@ -44,7 +44,7 @@ namespace Gladiator.Arena
             Prologue.Active = false;
             Journey.Active = false;
             Chapter1.Active = false;
-            Thebes.Active = false;
+            Thebes.Active = false; Chapter3.Active = false;
             GameInput.SetSeatPad(null);
             GameManager.Ensure();
             Debug.Log("[SPLIT] start " + (coop ? "coop" : "versus"));

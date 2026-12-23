@@ -120,9 +120,10 @@ namespace Gladiator.Arena
         void RobbersUpdate(Vector3 pp)
         {
             if (boot == null || !ThebesCity.Marks.TryGetValue("tholos", out var tomb)) return;
+            if (!Leads) return; // online the leader's game runs them, for whoever goes in
             if (Robbers.Count == 0)
             {
-                if (Has("robbers_done") || D.InScene || Flat(pp - tomb) > 45f) return;
+                if (Has("robbers_done") || D.InScene || D.NearestPlayer(tomb) > 45f) return;
                 for (int i = 0; i < 3; i++)
                 {
                     var at = ThebesCity.Marks["tholos_robber" + i];
@@ -132,7 +133,8 @@ namespace Gladiator.Arena
                     f.DisplayName = i == 0 ? "Saqueador de tumbas" : "Saqueador";
                     Robbers.Add(f);
                 }
-                hud?.ShowMessage("¡HAY ALGUIEN DENTRO DE LA TUMBA!", 3f);
+                if (Net != null) Gladiator.Net.NetArena.Instance?.AddBots(new List<Fighter>(Robbers));
+                D.SayAll("¡HAY ALGUIEN DENTRO DE LA TUMBA!", 3f);
                 Debug.Log($"[TEB] the tomb robbers: {Robbers.Count}");
                 return;
             }
@@ -141,15 +143,27 @@ namespace Gladiator.Arena
             {
                 ClearRobbers();
                 D.Act("m_robbers_done");
-                hud?.ShowMessage("LOS SAQUEADORES YA NO MOLESTARAN A LOS MUERTOS", 3.5f);
+                D.SayAll("LOS SAQUEADORES YA NO MOLESTARAN A LOS MUERTOS", 3.5f);
                 return;
             }
             // gone far, or fallen: they go back to their digging (and wait for the next one)
-            if (Flat(pp - tomb) > 110f || PlayerDown) ClearRobbers();
+            if (D.NearestPlayer(tomb) > 110f || PlayerDown && Companions == 0) ClearRobbers();
+        }
+
+        /// <summary>The robbers on their feet, as this game sees them.</summary>
+        bool RobbersUp
+        {
+            get
+            {
+                var l = Leads || Gladiator.Net.NetArena.Instance == null ? Robbers : Gladiator.Net.NetArena.Instance.Rivals;
+                foreach (var f in l) if (f != null && f.IsAlive && !f.KnockedOut && f.DisplayName.StartsWith("Saqueador")) return true;
+                return false;
+            }
         }
 
         void ClearRobbers()
         {
+            if (Net != null && Robbers.Count > 0) Gladiator.Net.NetArena.Instance?.RemoveBots(new List<Fighter>(Robbers));
             foreach (var f in Robbers) if (f != null) { boot?.Enemies.Remove(f); Destroy(f.gameObject); }
             Robbers.Clear();
         }
@@ -163,7 +177,7 @@ namespace Gladiator.Arena
                 want = "ABRIR EL LARNAX DEL REY";
                 act = () =>
                 {
-                    foreach (var f in Robbers) if (f != null && f.IsAlive && !f.KnockedOut) { hud?.ShowMessage("LOS SAQUEADORES NO TE DEJAN ACERCARTE", 3f); return; }
+                    if (RobbersUp) { hud?.ShowMessage("LOS SAQUEADORES NO TE DEJAN ACERCARTE", 3f); return; }
                     StartCoroutine(OpenLarnax());
                 };
                 return true;
@@ -175,8 +189,10 @@ namespace Gladiator.Arena
 
         IEnumerator OpenLarnax()
         {
+            if (!Claim("tholos_found")) yield break;
             talking = true;
             yield return Say("EL LARNAX", "LEVANTAS LA TAPA DE BARRO PINTADO. DENTRO, ENTRE HUESOS MUY VIEJOS, BRILLA EL ORO: UNA MASCARA CON UN ROSTRO BARBADO, ANILLOS, UNA COPA.");
+            if (Taken("tholos_found")) { TooLate(); yield break; }
             hud?.Dialogue?.Hide();
             talking = false;
             Purse += 60;

@@ -103,12 +103,15 @@ namespace Gladiator.Arena
                 Thebes.Active = OnlineCoop && net.ArenaMode == Gladiator.Net.NetSession.ModeChapter2;
                 if (Thebes.Active) { Thebes.Way = Thebes.Ways[Mathf.Clamp(net.ArenaStage, 0, Thebes.Ways.Length - 1)]; Thebes.Day = 1; Thebes.Hour = Thebes.ArriveHour; Thebes.JoinCampaign(net.Campaign); }
             }
-            if (Thebes.Active) Chapter1.Active = false;
-            if (Chapter1.Active || Thebes.Active) { Prologue.Active = false; Journey.Active = false; }
+            // chapter III together: Cithaeron, from the Electra gate or from the leader's save
+            if (Online) { Chapter3.Active = OnlineCoop && net.ArenaMode == Gladiator.Net.NetSession.ModeChapter3; if (Chapter3.Active) Chapter3.JoinCampaign(net.Campaign); }
+            if (Chapter3.Active) Thebes.Active = false;
+            if (Thebes.Active || Chapter3.Active) Chapter1.Active = false;
+            if (Chapter1.Active || Thebes.Active || Chapter3.Active) { Prologue.Active = false; Journey.Active = false; }
             if (Journey.Active) Prologue.Active = false;
             Pass = Prologue.Active && (!Online || OnlineCoop);
             Road = Journey.Active && (!Online || OnlineCoop);
-            Open = Chapter1.Active || Thebes.Active;
+            Open = Chapter1.Active || Thebes.Active || Chapter3.Active;
             bool hoplite = Pass || Road || Open;
             // two players on one screen (the title's PANTALLA DIVIDIDA): the arena, or chapter I together
             bool split = SplitScreen.Active && !Online && (SplitScreen.Campaign ? Chapter1.Active && !Thebes.Active : !hoplite);
@@ -123,7 +126,7 @@ namespace Gladiator.Arena
             BuildLighting(env.transform);
             if (Open)
             {
-                if (Thebes.Active) Thebes.Build(env.transform); else Chapter1.Build(env.transform);
+                if (Thebes.Active) Thebes.Build(env.transform); else if (Chapter3.Active) Chapter3.Build(env.transform); else Chapter1.Build(env.transform);
                 RenderSettings.fogStartDistance = Thebes.Active ? 140f : 320f;
                 RenderSettings.fogEndDistance = Thebes.Active ? 1500f : 2900f;
             }
@@ -175,7 +178,7 @@ namespace Gladiator.Arena
                            : Open ? OpenStart + new Vector3((slot - (net.Players.Count - 1) * 0.5f) * 1.8f, 0f, 0f)
                                   : OnlineCoop && !VersusField.PassMap(net) ? Gladiator.Net.NetArena.SpawnFor(slot, net.Players.Count, true) : VersusField.StartSpot(net, me);
                 if (hoplite) lk = (SpartanBody(profile.Appearance, me != null ? (Color?)Gladiator.Net.NetSession.TeamColors[Mathf.Clamp(me.Color, 0, Gladiator.Net.NetSession.TeamColors.Length - 1)] : null), Prologue.SpartanArmor());
-                if (Thebes.Active) lk = (Thebes.Disguise(profile.Appearance, me != null ? (Color?)Gladiator.Net.NetSession.TeamColors[Mathf.Clamp(me.Color, 0, Gladiator.Net.NetSession.TeamColors.Length - 1)] : null), Gladiator.Character.ArmorSet.Empty);
+                if (Cloaked) lk = (Thebes.Disguise(profile.Appearance, me != null ? (Color?)Gladiator.Net.NetSession.TeamColors[Mathf.Clamp(me.Color, 0, Gladiator.Net.NetSession.TeamColors.Length - 1)] : null), Gladiator.Character.ArmorSet.Empty);
                 Player = CharacterFactory.Create(profile.Name, lk.look, at, Open ? Quaternion.LookRotation(OpenFacing) : hoplite ? Quaternion.LookRotation(Vector3.right) : OnlineCoop && !VersusField.PassMap(net) ? Quaternion.LookRotation(-new Vector3(at.x, 0f, at.z)) : VersusField.StartFacing(net, at), 0, lk.armor);
                 Player.TeamId = me != null ? Gladiator.Net.NetArena.TeamOf(net, me) : 100;
             }
@@ -186,8 +189,8 @@ namespace Gladiator.Arena
                 Player = CharacterFactory.Create(profile.Name, kit.Appearance, Journey.StartPos(Journey.Checkpoint), Quaternion.LookRotation(Vector3.right), 0, kit.ArmorSet);
             }
             else if (hoplite)
-                Player = CharacterFactory.Create(profile.Name, Thebes.Active ? Thebes.Disguise(profile.Appearance) : SpartanBody(profile.Appearance, null), Open ? OpenStart : Prologue.PlayerStart,
-                                                 Quaternion.LookRotation(Open ? OpenFacing : Vector3.right), 0, Thebes.Active ? Gladiator.Character.ArmorSet.Empty : Prologue.SpartanArmor());
+                Player = CharacterFactory.Create(profile.Name, Cloaked ? Thebes.Disguise(profile.Appearance) : SpartanBody(profile.Appearance, null), Open ? OpenStart : Prologue.PlayerStart,
+                                                 Quaternion.LookRotation(Open ? OpenFacing : Vector3.right), 0, Cloaked ? Gladiator.Character.ArmorSet.Empty : Prologue.SpartanArmor());
             else
                 Player = CharacterFactory.Create(profile.Name, profile.Appearance,
                     new Vector3(0, 0.05f, ffa ? -7f : -5f), Quaternion.identity, 0, profile.ArmorSet);
@@ -196,7 +199,7 @@ namespace Gladiator.Arena
                 Corinth.Arm(Player, Corinth.Kit);
                 StatEffects.ApplyToPlayer(Player, profile);
             }
-            else if (Thebes.Active)
+            else if (Cloaked)
             {
                 // over the wall in sellsword clothes: a kopis under the cloak, no spear or shield
                 Player.Equip(WeaponFactory.Create(WeaponLibrary.Kopis));
@@ -225,8 +228,8 @@ namespace Gladiator.Arena
             var pc = Player.gameObject.AddComponent<PlayerController>();
             pc.AimCamera = cam;
             // the clothes he starts in (the inventory's ROPA); over the wall of Boeotia, Kleandros's are on him
-            Gladiator.Combat.Pack.Wearing = Thebes.Active ? Thebes.Cloth : hoplite ? "tunica_espartana" : "propia";
-            if (Thebes.Active) { Gladiator.Combat.Pack.Items.Remove("c:ropa_mercenario"); Gladiator.Combat.Pack.Items.Remove("c:ropa_aldeano"); }
+            Gladiator.Combat.Pack.Wearing = Cloaked ? Thebes.Cloth : hoplite ? "tunica_espartana" : "propia";
+            if (Cloaked) { Gladiator.Combat.Pack.Items.Remove("c:ropa_mercenario"); Gladiator.Combat.Pack.Items.Remove("c:ropa_aldeano"); }
             if (!Open) Gladiator.Combat.Pack.QuestSource = null;
 
             day0 = day;
@@ -303,7 +306,7 @@ namespace Gladiator.Arena
                 var nav = gameObject.AddComponent<Gladiator.Net.NetAvatars>();
                 nav.SceneCode = 2;
                 nav.TeamFor = pl => Gladiator.Net.NetArena.TeamOf(net, pl);
-                if (hoplite) nav.LookFor = pl => Thebes.Active ? (Thebes.Disguise(pl.G.Appearance(), Gladiator.Net.NetSession.TeamColors[Mathf.Clamp(pl.Color, 0, Gladiator.Net.NetSession.TeamColors.Length - 1)]), Gladiator.Character.ArmorSet.Empty) : (SpartanBody(pl.G.Appearance(), null), Prologue.SpartanArmor()); // the others are hoplites too
+                if (hoplite) nav.LookFor = pl => Cloaked ? (Thebes.Disguise(pl.G.Appearance(), Gladiator.Net.NetSession.TeamColors[Mathf.Clamp(pl.Color, 0, Gladiator.Net.NetSession.TeamColors.Length - 1)]), Gladiator.Character.ArmorSet.Empty) : (SpartanBody(pl.G.Appearance(), null), Prologue.SpartanArmor()); // the others are hoplites too
                 else nav.LookFor = pl => OnlineLook(pl.G.Appearance(), pl.G.ArmorSet, net.ClothColorOf(pl), net.ArenaUpgrades);
                 nav.Init(Player, cam, slotIdx => Open ? OpenStart + new Vector3((slotIdx - (net.Players.Count - 1) * 0.5f) * 1.8f, 0f, 0f) : OnlineCoop && !VersusField.PassMap(net) ? Gladiator.Net.NetArena.SpawnFor(slotIdx, net.Players.Count, true) : VersusField.StartSpot(net, slotIdx < net.Players.Count ? net.Players[slotIdx] : null), msg => hud.ShowMessage(msg, 2.5f));
                 gameObject.AddComponent<Gladiator.Net.NetArena>().Init(Player, nav, hud, this);
@@ -313,6 +316,7 @@ namespace Gladiator.Arena
             if (Pass) gameObject.AddComponent<PrologueDirector>().Init(Player, hud);
             if (Road) gameObject.AddComponent<JourneyDirector>().Init(Player, hud);
             if (Open && Thebes.Active) gameObject.AddComponent<ThebesDirector>().Init(Player, hud);
+            else if (Open && Chapter3.Active) gameObject.AddComponent<Chapter3Director>().Init(Player, hud);
             else if (Open) gameObject.AddComponent<Chapter1Director>().Init(Player, hud);
             // the pass: the phalanx closes it from the cliff to the sea (ten shields a rank); the road: up to seven
             Phalanx.Spacing = Pass ? Prologue.LineSpacing : 1.2f;
@@ -325,7 +329,9 @@ namespace Gladiator.Arena
 
         // ------------------------------------------------------------------ setup
         /// <summary>The open maps' start: chapter I's camp, or chapter II's place inside the wall.</summary>
-        static Vector3 OpenStart => Thebes.Active ? Thebes.StartPos : Chapter1.StartPos;
+        static Vector3 OpenStart => Thebes.Active ? Thebes.StartPos : Chapter3.Active ? Chapter3.StartPos : Chapter1.StartPos;
+        /// <summary>In the clothes and with the blade he had in Thebes (chapters II and III).</summary>
+        static bool Cloaked => Thebes.Active || Chapter3.Active;
         static Vector3 OpenFacing => Thebes.Active ? Thebes.StartFacing : Vector3.back;
 
         void SetupRenderSettings()
@@ -376,7 +382,7 @@ namespace Gladiator.Arena
             Material iron = PS2Materials.Get("iron", PS2Textures.Metal, new Color(0.45f, 0.42f, 0.4f));
             Material flame = PS2Materials.Flat(new Color(1f, 0.62f, 0.15f), 0.3f);
             Material flameCore = PS2Materials.Flat(new Color(1f, 0.92f, 0.55f), 0.3f);
-            int torches = Pass || Journey.Active || Chapter1.Active || Thebes.Active ? 0 : 6; // the pass has its own light (the camp fire)
+            int torches = Pass || Journey.Active || Open ? 0 : 6; // the pass has its own light (the camp fire)
             for (int i = 0; i < torches; i++)
             {
                 float a = (i + 0.5f) / torches * Mathf.PI * 2f;
@@ -665,6 +671,7 @@ namespace Gladiator.Arena
                     break;
                 case Gladiator.Net.NetSession.ModeChapter1:
                 case Gladiator.Net.NetSession.ModeChapter2:
+                case Gladiator.Net.NetSession.ModeChapter3:
                     break; // the land's enemies come with its places (Chapter1Foes)
                 default:
                 {

@@ -24,7 +24,8 @@ namespace Gladiator.Arena
         static Texture2D map;
         /// <summary>The land's heights (made once, kept between visits).</summary>
         public static Chapter1Gen.Land Land => land ?? (land = Chapter1Gen.Make());
-        public static float HeightAt(float x, float z) => Land.AtWorld(x, z);
+        /// <summary>The ground of the open land one walks now (chapter III's places are built with chapter I's pieces).</summary>
+        public static float HeightAt(float x, float z) => Chapter3.Active ? Chapter3Land.HeightAt(x, z) : Land.AtWorld(x, z);
 
         static readonly Color Sky = new Color(0.52f, 0.52f, 0.58f), Ground = new Color(0.34f, 0.3f, 0.22f);
 
@@ -59,7 +60,7 @@ namespace Gladiator.Arena
         void OnDestroy() { if (Instance == this) Instance = null; }
 
         internal static Color32 C(float r, float g, float b) => new Color32((byte)Mathf.Clamp(r * 255f, 0, 255), (byte)Mathf.Clamp(g * 255f, 0, 255), (byte)Mathf.Clamp(b * 255f, 0, 255), 255);
-        static Color32 Lit(Color c, Vector3 n) { float t = n.y * 0.5f + 0.5f; return C(c.r * Mathf.Lerp(Ground.r, Sky.r, t), c.g * Mathf.Lerp(Ground.g, Sky.g, t), c.b * Mathf.Lerp(Ground.b, Sky.b, t)); }
+        internal static Color32 Lit(Color c, Vector3 n) { float t = n.y * 0.5f + 0.5f; return C(c.r * Mathf.Lerp(Ground.r, Sky.r, t), c.g * Mathf.Lerp(Ground.g, Sky.g, t), c.b * Mathf.Lerp(Ground.b, Sky.b, t)); }
 
         static readonly Dictionary<Texture2D, Texture2D> greys = new Dictionary<Texture2D, Texture2D>();
         /// <summary>A texture without its colour, light all over (so the vertex colours give it).</summary>
@@ -249,7 +250,7 @@ namespace Gladiator.Arena
             if (t.RockCol != null) t.RockCol.enabled = false;
         }
 
-        static void Kill(ref GameObject go)
+        internal static void Kill(ref GameObject go)
         {
             if (go == null) return;
             var mf = go.GetComponent<MeshFilter>();
@@ -267,7 +268,7 @@ namespace Gladiator.Arena
         public void Prepare(Vector3 p) { Refresh(p, 60); Physics.SyncTransforms(); }
 
         // ------------------------------------------------------------------ meshes
-        class Raw
+        internal class Raw
         {
             public readonly List<Vector3> V = new List<Vector3>(), N = new List<Vector3>();
             public readonly List<Vector2> U = new List<Vector2>();
@@ -410,11 +411,12 @@ namespace Gladiator.Arena
                 r.Tri(v[IcoT[i]], v[IcoT[i + 1]], v[IcoT[i + 2]], c * Mathf.Lerp(0.88f, 1.08f, (float)rng.NextDouble()));
         }
 
-        GameObject Plants(Tile t, bool full)
+        GameObject Plants(Tile t, bool full) => PlantsAt(root, t.Plants, t.Centre, full, leafMat);
+        /// <summary>The trees of a tile in one mesh: whole, or as bare cones from afar.</summary>
+        internal static GameObject PlantsAt(Transform root, List<Chapter1Gen.Tree> plants, Vector3 org, bool full, Material leafMat)
         {
             var r = new Raw();
-            Vector3 org = t.Centre;
-            foreach (var p in t.Plants)
+            foreach (var p in plants)
             {
                 var rng = new System.Random((int)(p.X * 131f) ^ (int)(p.Z * 757f));
                 float k = (float)rng.NextDouble(), turn = p.Yaw * Mathf.Deg2Rad, s = p.Size;
@@ -469,11 +471,12 @@ namespace Gladiator.Arena
         }
 
         // ------------------------------------------------------------------ rocks
-        GameObject Stones(Tile t)
+        GameObject Stones(Tile t) => StonesAt(root, t.Stones, t.Centre, rockMat);
+        internal static GameObject StonesAt(Transform root, List<Chapter1Gen.Rock> stones, Vector3 org, Material rockMat)
         {
             var r = new Raw();
-            foreach (var p in t.Stones) Rock(r, new Vector3(p.X, p.Y, p.Z) - t.Centre, p.R, p.Tall, p.Yaw, p.Seed);
-            return PS2Spawn.Mesh(root, "Rocks", r.Build("ch1_rocks"), t.Centre, rockMat);
+            foreach (var p in stones) Rock(r, new Vector3(p.X, p.Y, p.Z) - org, p.R, p.Tall, p.Yaw, p.Seed);
+            return PS2Spawn.Mesh(root, "Rocks", r.Build("ch1_rocks"), org, rockMat);
         }
 
         /// <summary>A crag in a mesh of somebody else's (the rock over the caves).</summary>
@@ -519,7 +522,7 @@ namespace Gladiator.Arena
         }
 
         // ------------------------------------------------------------------ water and the land beyond
-        static Material WaterMat()
+        internal static Material WaterMat()
         {
             var sh = Shader.Find("Gladiator/PS2_Water") ?? Shader.Find("Gladiator/PS2_Glass");
             if (sh == null) return PS2Materials.Get("ch1_water", PS2Textures.White, new Color(0.18f, 0.42f, 0.6f));

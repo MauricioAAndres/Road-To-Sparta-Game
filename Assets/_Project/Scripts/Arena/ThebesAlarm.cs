@@ -179,11 +179,17 @@ namespace Gladiator.Arena
         }
 
         bool Ours(Fighter f) => f == player || f.GetComponent<Gladiator.Net.RemoteFighter>() != null;
-        bool IsGuard(Fighter f) => Hunters.Contains(f) || watch.Guards.Exists(g => g.F == f);
+        bool IsGuard(Fighter f)
+        {
+            if (Hunters.Contains(f) || watch.Guards.Exists(g => g.F == f)) return true;
+            // on a guest's game: the leader's guards, shown here (not the tomb's robbers)
+            var rf = f.GetComponent<Gladiator.Net.RemoteFighter>();
+            return rf != null && rf.PlayerId >= Gladiator.Net.NetArena.BotIdBase && f.TeamId != player.TeamId && !f.DisplayName.StartsWith("Saqueador");
+        }
 
         void OnHit(HitResult r)
         {
-            if (Takedown.Silent || r.Attacker == null || r.Target == null || D == null || D.InScene || D.Leaving) return;
+            if (Takedown.Silent || r.Attacker == null || r.Target == null || D == null || D.InScene || D.Leaving || ThebesMain.Instance != null && ThebesMain.Instance.InFight) return;
             if (!Ours(r.Attacker)) return;
             bool civ = r.Target.Civilian;
             if (!civ && !IsGuard(r.Target)) return;
@@ -383,7 +389,7 @@ namespace Gladiator.Arena
             if (Down || n == null) return;
             Down = true;
             if (player.Mounted != null) player.Dismount();
-            player.KnockDown(-player.transform.forward, 1e5f);
+            if (!player.KnockDown(-player.transform.forward, 1e5f)) player.StayDown(1e5f);
             hud?.ShowBanner("HAS CAIDO", "ESPERA A QUE UN COMPAÑERO TE LEVANTE (MANTENIENDO E 10 SEGUNDOS)", new Color(1f, 0.4f, 0.3f));
             n.Send("TBDN", "1");
             Debug.Log("[TEB] the player is down");
@@ -427,7 +433,8 @@ namespace Gladiator.Arena
             {
                 if (r == null || r.Fighter == null || !r.Fighter.IsAlive) continue;
                 bool lies = downIds.Contains(r.PlayerId);
-                if (lies && !r.Fighter.KnockedOut && !r.Fighter.Ragdolled) { r.Fighter.KnockDown(-r.Fighter.transform.forward, 1e5f); held.Add(r.PlayerId); }
+                if (lies && r.Fighter.KnockedOut && held.Add(r.PlayerId)) r.Fighter.StayDown(1e5f); // (he fell for a moment first: a blow's knock-down)
+                else if (lies && !r.Fighter.KnockedOut && !r.Fighter.Ragdolled) { r.Fighter.KnockDown(-r.Fighter.transform.forward, 1e5f); held.Add(r.PlayerId); }
                 else if (!lies && held.Remove(r.PlayerId)) r.Fighter.WakeUp(0.6f);
             }
         }
@@ -469,10 +476,13 @@ namespace Gladiator.Arena
             hud?.ShowMessage("¡HAS LEVANTADO A " + who + "!", 2.5f);
         }
 
+        bool toldHunt; float huntT;
+
         void OnNet(int from, string type, string payload)
         {
             var n = Net;
             if (n == null) return;
+            if (type == "TBHUNT") { if (!n.IsHost) Hunting = payload == "1"; return; }
             if (type == "TBALM" && n.IsHost)
             {
                 var a = payload.Split('|');
@@ -501,11 +511,14 @@ namespace Gladiator.Arena
             if (n != hooked) { if (hooked != null) hooked.GameMessage -= OnNet; hooked = n; if (n != null) n.GameMessage += OnNet; }
             if (!cornersMade && CornerGuardsOn && D.Has("tavern")) MakeCorners();
             if (n == null || n.IsHost) Hunt(dt);
+            // the others know whether they are being hunted
+            if (n != null && n.IsHost && (toldHunt != Hunting || (huntT -= dt) <= 0f)) { toldHunt = Hunting; huntT = 1f; n.Send("TBHUNT", Hunting ? "1" : "0"); }
             Leave(dt);
             if (n != null) { Raise(dt); KeepDown(); }
         }
 
         // ------------------------------------------------------------------ tests
         public void DebugEndQuiet() => Stop();
+        public string DebugRaise => $"held {reviveT:0.0} s, down [{string.Join(",", downIds)}], me down {Down}";
     }
 }

@@ -30,6 +30,8 @@ namespace Gladiator.Net
         public int Str, Agi, Res;
         /// <summary>Co-op rivals: the side a host's AI fighter is on (the Spartans fight with the players).</summary>
         public int Team = 1;
+        /// <summary>Co-op rivals: lying knocked out.</summary>
+        public bool Down;
 
         public static NetGladiator FromProfile(PlayerProfile p)
         {
@@ -80,16 +82,26 @@ namespace Gladiator.Net
     public class NetCampaign
     {
         public bool Fresh, Resume, HasPos, Villager;
+        /// <summary>Whose game it is, from save to save: each guest keeps his own things of it by this.</summary>
+        public string Id = "";
         public int Day;
         public float Hour;
         public Vector3 Pos, Rest;
         public bool HasRest;
         public List<string> Facts = new List<string>(), Found = new List<string>();
+        /// <summary>Chapter III going on: the leader's save (without his own things), as it was written.</summary>
+        public string Ch3 = "";
 
         public static NetCampaign From(ChapterSave.Ch1 c) => c == null ? new NetCampaign() : new NetCampaign
         { Resume = true, HasPos = c.HasPos || c.HasRest, Pos = c.HasPos ? c.Pos : c.Rest, HasRest = c.HasRest, Rest = c.Rest, Day = c.Day, Hour = c.Hour, Facts = c.Facts };
         public static NetCampaign From(ChapterSave.Ch2 c) => c == null ? new NetCampaign() : new NetCampaign
-        { Resume = true, Day = c.Day, Hour = c.Hour, Villager = c.Villager, Facts = c.Facts, Found = c.Found };
+        { Resume = true, Id = c.Id, Day = c.Day, Hour = c.Hour, Villager = c.Villager, Facts = c.Facts, Found = c.Found };
+        public static NetCampaign From(ChapterSave.Ch3 c)
+        {
+            if (c == null) return new NetCampaign { Fresh = true };
+            c.Pack = new List<string>(); c.Loot = new List<string>(); c.Drachmas = -1;
+            return new NetCampaign { Resume = true, Id = c.Id, Day = c.Day, Hour = c.Hour, HasPos = c.HasPos, Pos = c.Pos, Ch3 = JsonUtility.ToJson(c) };
+        }
     }
 
     /// <summary>
@@ -107,9 +119,9 @@ namespace Gladiator.Net
         public static readonly string[] KindNames = { "RONDAS POR EQUIPOS", "TODOS CONTRA TODOS", "BAJAS POR EQUIPOS" };
         public const int MapArena = 0, MapPass = 1;
         public static readonly string[] MapNames = { "LA ARENA", "EL PASO DE LAS TERMOPILAS" };
-        public static readonly string[] ChapterNames = { "CONTINUAR", "CAPITULO I: EL CAMINO A TEBAS", "CAPITULO II: TEBAS", "PROLOGO: LAS TERMOPILAS" };
+        public static readonly string[] ChapterNames = { "CONTINUAR", "CAPITULO I: EL CAMINO A TEBAS", "CAPITULO II: TEBAS", "CAPITULO III: EL CITERON", "PROLOGO: LAS TERMOPILAS" };
         /// <summary>The campaign's choices: the leader's saved game, or a chapter from its beginning.</summary>
-        public const int Continue = 0, ChapterOne = 1, ChapterTwo = 2, ChapterPrologue = 3;
+        public const int Continue = 0, ChapterOne = 1, ChapterTwo = 2, ChapterThree = 3, ChapterPrologue = 4;
         /// <summary>What CONTINUAR goes on with (the leader's last save, in words; "" when he has none).</summary>
         public string Saved = "";
         public string ChapterLabel => Chapter == Continue ? "CONTINUAR" + (string.IsNullOrEmpty(Saved) ? "" : ": " + Saved) : ChapterNames[Mathf.Clamp(Chapter, 0, ChapterNames.Length - 1)] + (Chapter == ChapterPrologue ? "" : " (DE CERO)");
@@ -351,6 +363,8 @@ namespace Gladiator.Net
             else if (r.Chapter == RoomSettings.ChapterPrologue) StartArena(false, true, ModePrologue);
             else if (r.Chapter == RoomSettings.ChapterOne) StartArena(false, true, ModeChapter1, 0, new NetCampaign { Fresh = true });
             else if (r.Chapter == RoomSettings.ChapterTwo) StartArena(false, true, ModeChapter2, 0, new NetCampaign { Fresh = true }); // from the wall, by the rope
+            else if (r.Chapter == RoomSettings.ChapterThree) StartArena(false, true, ModeChapter3, 0, Gladiator.Arena.Chapter3.FreshCampaign());
+            else if (ChapterSave.Last == 3) StartArena(false, true, ModeChapter3, 0, NetCampaign.From(ChapterSave.LoadChapter3()));
             else if (ChapterSave.Last == 2)
             {
                 var c2 = ChapterSave.LoadChapter2();
@@ -417,8 +431,8 @@ namespace Gladiator.Net
         /// player), 2 waves, 3 the champion, 4 double (two rivals per player).
         /// </summary>
         public int ArenaMode { get; private set; }
-        public const int ModePvP = 0, ModeDuel = 1, ModeWaves = 2, ModeChampion = 3, ModeDouble = 4, ModePrologue = 5, ModeRoad = 6, ModeChapter1 = 7, ModeChapter2 = 8;
-        public static readonly string[] ModeNames = { "JUGADORES", "DUELO CONTRA BOTS", "OLEADAS", "CONTRA EL CAMPEON", "DOBLE DE RIVALES", "CAMPAÑA: TERMOPILAS", "CAMPAÑA: CAMINO A ESPARTA", "CAPITULO I: EL CAMINO A TEBAS", "CAPITULO II: TEBAS" };
+        public const int ModePvP = 0, ModeDuel = 1, ModeWaves = 2, ModeChampion = 3, ModeDouble = 4, ModePrologue = 5, ModeRoad = 6, ModeChapter1 = 7, ModeChapter2 = 8, ModeChapter3 = 9;
+        public static readonly string[] ModeNames = { "JUGADORES", "DUELO CONTRA BOTS", "OLEADAS", "CONTRA EL CAMPEON", "DOBLE DE RIVALES", "CAMPAÑA: TERMOPILAS", "CAMPAÑA: CAMINO A ESPARTA", "CAPITULO I: EL CAMINO A TEBAS", "CAPITULO II: TEBAS", "CAPITULO III: EL CITERON" };
         public bool ArenaCoop => ArenaMode != ModePvP;
         public int ArenaSeed { get; private set; }
         /// <summary>The campaign road: the city the journey starts from (0 = the pass).</summary>
@@ -514,8 +528,11 @@ namespace Gladiator.Net
         }
 
         // ------------------------------------------------------------------ host
+        /// <summary>"-netport N": rooms on another port (several tests at once).</summary>
+        static int PortOr(int port) { if (port != DefaultPort) return port; var a = Environment.GetCommandLineArgs(); int i = Array.IndexOf(a, "-netport"); return i > 0 && i + 1 < a.Length && int.TryParse(a[i + 1], out int p) ? p : port; }
         public bool Host(int port = DefaultPort)
         {
+            port = PortOr(port);
             if (Active) Leave();
             try
             {
@@ -586,6 +603,7 @@ namespace Gladiator.Net
             // chapter I from elsewhere (the prologue's end): on from the leader's save, if he has one
             if (campaign == null && mode == ModeChapter1 && (!ScreenCard.ScriptedTest || ChapterSave.TestKeeps)) campaign = NetCampaign.From(ChapterSave.LoadChapter1());
             Campaign = campaign ?? new NetCampaign();
+            if ((mode == ModeChapter2 || mode == ModeChapter3) && string.IsNullOrEmpty(Campaign.Id)) Campaign.Id = Guid.NewGuid().ToString("N");
             ArenaStage = stage;
             ArenaMode = Mathf.Clamp(mode, 0, ModeNames.Length - 1);
             ArenaTeams = teams && ArenaMode == ModePvP;
@@ -751,6 +769,7 @@ namespace Gladiator.Net
         // ------------------------------------------------------------------ client
         public void Join(string address, int port = DefaultPort)
         {
+            port = PortOr(port);
             if (Active) Leave();
             address = (address ?? "").Trim();
             int colon = address.LastIndexOf(':');
@@ -1018,7 +1037,7 @@ namespace Gladiator.Net
             if (Phase == PhaseLobby)
             {
                 // the room's yard: whatever chapter was on is over
-                Gladiator.Arena.Chapter1.Active = false; Gladiator.Arena.Thebes.Active = false; Gladiator.Arena.Prologue.Active = false; Gladiator.Arena.Journey.Active = false;
+                Gladiator.Arena.Chapter1.Active = false; Gladiator.Arena.Thebes.Active = false; Gladiator.Arena.Chapter3.Active = false; Gladiator.Arena.Prologue.Active = false; Gladiator.Arena.Journey.Active = false;
                 Gladiator.Arena.SplitScreen.Stop();
                 LobbyYard.Loading = true;
                 SceneManager.LoadScene("Training");

@@ -32,7 +32,7 @@ namespace Gladiator.UI
         float t, menuT;
 
         System.Action onContinue, onCreate, onPrologue, onRoad, onOptions, onOnline;
-        bool hasSave, confirmNew, confirmNew2;
+        bool hasSave, confirmNew, confirmNew2, confirmNew3;
 
         /// <summary>Puts the title up (once per run; never in the scripted tests unless asked with -titletest).
         /// <paramref name="onRoad"/> starts or continues chapter I (its save decides); <paramref name="onOptions"/>: OPCIONES.</summary>
@@ -202,7 +202,8 @@ namespace Gladiator.UI
                     entries.Add(new Entry { Label = "CONTINUAR", Act = () =>
                     {
                         int last = Gladiator.Progression.ChapterSave.Last; // (the chapter saved last)
-                        if (last == 2) Leave(() => Gladiator.Arena.Thebes.Continue());
+                        if (last == 3) Leave(() => Gladiator.Arena.Chapter3.Continue());
+                        else if (last == 2) Leave(() => Gladiator.Arena.Thebes.Continue());
                         else if (last == 1) Leave(onRoad);
                         else help.text = "TODAVIA NO HAY PARTIDA GUARDADA: EMPIEZA EL CAPITULO I";
                     } });
@@ -266,7 +267,7 @@ namespace Gladiator.UI
 
         const string BackLabel = "VOLVER";
 
-        /// <summary>CAPITULOS: PROLOGO, CAPITULO I, CAPITULO II (CONTINUAR is on the page above).</summary>
+        /// <summary>CAPITULOS: PROLOGO, CAPITULO I, CAPITULO II, CAPITULO III (CONTINUAR is on the page above).</summary>
         void AddChapters()
         {
             entries.Add(new Entry { Label = "PROLOGO", Act = () => Leave(onPrologue) });
@@ -297,6 +298,17 @@ namespace Gladiator.UI
                     return;
                 }
                 Leave(() => Gladiator.Arena.Thebes.FromMenu());
+            } });
+            // chapter III: from the Electra gate (a game of it under way: the first press warns)
+            entries.Add(new Entry { Label = "CAPITULO III", Act = () =>
+            {
+                if (Gladiator.Progression.ChapterSave.HasChapter3 && !confirmNew3)
+                {
+                    confirmNew3 = true;
+                    help.text = "YA TIENES UNA PARTIDA EN EL CITERON: PULSA OTRA VEZ PARA EMPEZAR DE CERO (O VUELVE Y ELIGE CONTINUAR)";
+                    return;
+                }
+                Leave(() => Gladiator.Arena.Chapter3.FromMenu());
             } });
         }
 
@@ -340,7 +352,7 @@ namespace Gladiator.UI
                 rows[i].color = on ? new Color(1f, 0.82f, 0.32f) : new Color(0.93f, 0.88f, 0.78f, 0.85f);
                 rows[i].fontSize = on ? 40 : 36;
             }
-            confirmNew = false; confirmNew2 = false;
+            confirmNew = false; confirmNew2 = false; confirmNew3 = false;
             help.text = GameInput.UsingGamepad ? "(CRUCETA) ELEGIR      (A) ACEPTAR" + (Page != MenuPage.Main ? "      (B) VOLVER" : "") : "W / S  ELEGIR      ENTER  ACEPTAR" + (Page != MenuPage.Main ? "      ESC  VOLVER" : "");
             if (sel < entries.Count && entries[sel].Slot >= 0)
             {

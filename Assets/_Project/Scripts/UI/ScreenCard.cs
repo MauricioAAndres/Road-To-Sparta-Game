@@ -26,6 +26,8 @@ namespace Gladiator.UI
         public static bool NoWait;
         static bool Quick => NoWait || ScriptedTest;
         static int scripted = -1;
+        /// <summary>Which test (its saves are its own, so that two may run at once).</summary>
+        public static string TestName { get; private set; }
         /// <summary>The game runs a scripted test (-autotest, -prologuetest, -roadtest...): nothing waits for a key.</summary>
         public static bool ScriptedTest
         {
@@ -35,7 +37,7 @@ namespace Gladiator.UI
                 {
                     scripted = 0;
                     foreach (var a in System.Environment.GetCommandLineArgs())
-                        if (a == "-autotest" || (a.StartsWith("-") && a.EndsWith("test") && a != "-titletest")) scripted = 1;
+                        if (a == "-autotest" || (a.StartsWith("-") && a.EndsWith("test") && a != "-titletest")) { scripted = 1; TestName ??= a.Substring(1); }
                 }
                 return scripted == 1;
             }
@@ -278,6 +280,8 @@ namespace Gladiator.UI
             {
                 if (Gladiator.Arena.Prologue.Active)
                     return ("ch_prologue", "PROLOGO:  LAS TERMOPILAS", "AGOSTO DEL 480 A.C.  TRESCIENTOS ESPARTANOS CIERRAN EL PASO AL REY JERJES", "prologue");
+                if (Gladiator.Arena.Chapter3.Active)
+                    return ("ch_one", "CAPITULO III:  EL CITERON", "DE TEBAS A MEGARA, POR LA LLANURA DE PLATEA Y LA MONTAÑA, CON LA CABALLERIA DETRAS", null);
                 if (Gladiator.Arena.Thebes.Active)
                     return ("ch_one", "CAPITULO II:  TEBAS", "DE NOCHE, POR LA MURALLA DE BEOCIA: DOS DIAS PARA ENTRAR Y SALIR DE LA CIUDAD DE CADMO", "two");
                 if (Gladiator.Arena.Chapter1.Active)

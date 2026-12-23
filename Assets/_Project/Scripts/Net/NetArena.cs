@@ -90,7 +90,7 @@ namespace Gladiator.Net
         bool prologueWon;
         /// <summary>The campaign road: rivals come in encounters along the way (the director spawns them), no end here.</summary>
         /// <summary>The road and chapter I: open land, their directors show the rivals at hand and there is no match to end.</summary>
-        bool RoadMode => session != null && (session.ArenaMode == NetSession.ModeRoad || session.ArenaMode == NetSession.ModeChapter1 || session.ArenaMode == NetSession.ModeChapter2);
+        bool RoadMode => session != null && (session.ArenaMode == NetSession.ModeRoad || session.ArenaMode == NetSession.ModeChapter1 || session.ArenaMode == NetSession.ModeChapter2 || session.ArenaMode == NetSession.ModeChapter3);
 
         /// <summary>Host: new rivals or companions (a road encounter): everybody gets their copies.</summary>
         public void AddBots(IEnumerable<Fighter> list)
@@ -205,10 +205,24 @@ namespace Gladiator.Net
             g.Off = f.OffWeapon != null ? f.OffWeapon.Stats.Id : "";
             g.Shield = f.EquippedShield != null ? f.EquippedShield.Stats.Id : "";
             g.Team = f.TeamId;
+            g.Down = f.KnockedOut;
             Vector3 p = f.transform.position;
             session.Send("BSP", id + "|" + NetSession.F(p.x) + "|" + NetSession.F(p.y) + "|" + NetSession.F(p.z) + "|" +
                                 NetSession.F(f.transform.eulerAngles.y) + "|" + NetSession.F(f.Health.Current) + "|" + NetSession.F(f.Health.Max) + "|" +
                                 JsonUtility.ToJson(g));
+            if (Chapter3.Active)
+            {
+                if (f.Mounted != null) session.Send("BMV", id + "|ride|0|" + PosYaw(f));
+                else if (f.InActivity) session.Send("BMV", id + "|activity|" + f.ActivityKind + "|" + PosYaw(f));
+            }
+        }
+
+        /// <summary>The copy (or, for the leader, the one himself) of a companion the leader's game runs, by the start of his name.</summary>
+        public Fighter Named(string start)
+        {
+            foreach (var b in bots.Values) if (b != null && b.DisplayName.StartsWith(start)) return b;
+            foreach (var c in copies.Values) if (c != null && c.Fighter.DisplayName.StartsWith(start)) return c.Fighter;
+            return null;
         }
 
         /// <summary>Host: where every rival is, how it moves and its health, in one message.</summary>
@@ -225,7 +239,7 @@ namespace Gladiator.Net
                 v.y = 0f;
                 if (v.magnitude > 12f) v = Vector3.zero;
                 botLastPos[kv.Key] = p;
-                int flags = (f.State == FighterState.Blocking ? 1 : 0) | (f.Crouching ? 2 : 0) | (f.MeleeCharging || f.Charging ? 4 : 0);
+                int flags = (f.State == FighterState.Blocking ? 1 : 0) | (f.Crouching ? 2 : 0) | (f.MeleeCharging || f.Charging ? 4 : 0) | (f.KnockedOut ? 8 : 0);
                 if (sb.Length > 0) sb.Append(';');
                 sb.Append(kv.Key).Append(',').Append(NetSession.F(p.x)).Append(',').Append(NetSession.F(p.y)).Append(',').Append(NetSession.F(p.z)).Append(',')
                   .Append(NetSession.F(f.transform.eulerAngles.y)).Append(',').Append(NetSession.F(v.x)).Append(',').Append(NetSession.F(v.z)).Append(',')
@@ -249,6 +263,9 @@ namespace Gladiator.Net
             {
                 case "jump": case "vault": case "climb": case "dodge": case "dodge_back": case "taunt": case "cheer": case "gesture": case "knockdown":
                     session.Send("BMV", id + "|" + kind + "|" + f.TauntKind + "|" + PosYaw(f));
+                    break;
+                case "ride": case "unride": case "activity": case "activity_end": // (chapter III: riders, and who sits down)
+                    if (Chapter3.Active) session.Send("BMV", id + "|" + kind + "|" + f.ActivityKind + "|" + PosYaw(f));
                     break;
             }
         }
@@ -281,7 +298,7 @@ namespace Gladiator.Net
             else if (g.Name == "Lobo" || g.Name == "Lobo alfa") { var wb = f.gameObject.AddComponent<Gladiator.Arena.WolfBody>(); if (g.Name == "Lobo alfa") wb.Size = 1.45f; }
             gotBots = true;
             if (hp <= 0f) KillCopy(r);
-            else f.Health.SetNet(hp, max);
+            else { f.Health.SetNet(hp, max); if (g.Down) f.KnockDown(-f.transform.forward, 1e5f); }
             RefreshBars();
             UpdateCoopStatus();
             Debug.Log($"[NETARENA] rival copy {id} {g.Name} hp={hp:0}/{max:0} weapon={g.Main}");
@@ -302,8 +319,20 @@ namespace Gladiator.Net
                 if (a.Length < 10 || !int.TryParse(a[0], out int id) || !copies.TryGetValue(id, out var r) || r == null) continue;
                 BotStatesReceived++;
                 if (!r.Fighter.IsAlive) continue;
+                if (Chapter3.Active && local != null) // (the mountain is big: who is far is not shown, there is no ground under him here)
+                {
+                    float fx = NetSession.PF(a[1]) - local.transform.position.x, fz = NetSession.PF(a[3]) - local.transform.position.z; bool near = fx * fx + fz * fz < 240f * 240f;
+                    r.ShowHorse(near); if (!near) { r.OnState(Vector3.zero, 0f, Vector3.zero, 0, false); continue; }
+                }
                 r.OnState(new Vector3(NetSession.PF(a[1]), NetSession.PF(a[2]), NetSession.PF(a[3])), NetSession.PF(a[4]),
                           new Vector3(NetSession.PF(a[5]), 0f, NetSession.PF(a[6])), int.TryParse(a[7], out int fl) ? fl : 0);
+                // knocked out: he lies here as long as he does in the host's game
+                var rb = r.Fighter;
+                if (rb.HauledBy == null)
+                {
+                    if ((fl & 8) != 0) { if (!rb.KnockedOut && !rb.Ragdolled) rb.KnockDown(-rb.transform.forward, 1e5f); }
+                    else if (rb.KnockedOut) rb.WakeUp(0.6f);
+                }
                 float hp = NetSession.PF(a[8]);
                 if (hp > 0f) r.Fighter.Health.SetNet(hp, NetSession.PF(a[9]));
             }

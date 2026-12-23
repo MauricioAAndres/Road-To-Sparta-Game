@@ -406,7 +406,9 @@ namespace Gladiator.Arena
         IEnumerator Later(float s, System.Action a) { yield return new WaitForSeconds(s); a(); }
 
         /// <summary>The chest's window: what it holds, one line each; take a thing, or all; closing leaves the rest in it.</summary>
-        public void ChestWindow(Ch1Thing t, string said)
+        public void ChestWindow(Ch1Thing t, string said) => ShowChest(t, said, player, hud);
+        /// <summary>(Chapter III's chests too.)</summary>
+        public static void ShowChest(Ch1Thing t, string said, Fighter player, GameHUD hud)
         {
             var inside = Chapter1Loot.Look(t);
             var opts = new List<ChoiceMenu.Option>();
@@ -417,7 +419,7 @@ namespace Gladiator.Arena
                 {
                     int sel = ChoiceMenu.Instance != null ? ChoiceMenu.Instance.Selected : 0;
                     string got = Chapter1Loot.Take(t, player, e);
-                    ChestWindow(t, got ?? "NO TE CABE EN LA MOCHILA: DEJA ALGO O EQUIPATELO (I).");
+                    ShowChest(t, got ?? "NO TE CABE EN LA MOCHILA: DEJA ALGO O EQUIPATELO (I).", player, hud);
                     ChoiceMenu.Instance?.Select(sel);
                 } });
             }
@@ -427,7 +429,7 @@ namespace Gladiator.Arena
                     var got = new List<string>(); int left = 0, d0 = Chapter1Loot.Drachmas;
                     foreach (var e in new List<string>(inside)) { var g = Chapter1Loot.Take(t, player, e); if (g != null) got.Add(g.Split(new[] { "   (TIENES" }, System.StringSplitOptions.None)[0]); else left++; }
                     if (left == 0) { ChoiceMenu.Instance?.Close(); hud?.ShowMessage("TOMAS " + (got.Count == 1 ? "UNA COSA" : got.Count + " COSAS") + (Chapter1Loot.Drachmas > d0 ? "   +" + (Chapter1Loot.Drachmas - d0) + " DRACMAS (TIENES " + Chapter1Loot.Drachmas + ")" : ""), 3.5f); }
-                    else ChestWindow(t, "TOMAS: " + string.Join(", ", got) + ". LO DEMAS NO TE CABE.");
+                    else ShowChest(t, "TOMAS: " + string.Join(", ", got) + ". LO DEMAS NO TE CABE.", player, hud);
                 } });
             opts.Add(new ChoiceMenu.Option { Label = "CERRAR", OnChoose = () => ChoiceMenu.Instance?.Close() });
             if (inside.Count == 0 && said == null) said = "EL COFRE ESTA VACIO.";

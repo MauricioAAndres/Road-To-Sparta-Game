@@ -48,7 +48,7 @@ namespace Gladiator.Arena
             hud = gameHud;
             Fighter.AnyDied += OnDied;
             Fighter.AnyHitResolved += OnHit;
-            if (Online || Journey.Active || Chapter1.Active || Thebes.Active) return; // NetArena / the road director show their own messages
+            if (Online || Journey.Active || Chapter1.Active || Thebes.Active || Chapter3.Active) return; // NetArena / the road director show their own messages
             if (Prologue.Active) { Wave = 1; waveEnemies.AddRange(Enemies); UpdateWaveStatus(); return; } // the director tells the story
             string day = GameManager.Instance != null && !SplitScreen.Active ? "DIA " + GameManager.Instance.DayCycle.Day + "  -  " : "";
             string title = encounter == EncounterType.Duel ? "DUELO  -  ¡LUCHA!" : encounter == EncounterType.Champion ? "¡EL CAMPEON TE ESPERA!" :
@@ -107,7 +107,7 @@ namespace Gladiator.Arena
             if (f != Player && f.LastAttacker == Player) PlayerKills++;
             // two together on one screen: the match is lost when both have fallen
             if (SplitScreen.Active && SplitScreen.Coop && !SplitScreen.Campaign && (f == Player || f == SplitScreen.Second)) { if (!SplitScreen.OtherStands(f, Player)) End(false); return; }
-            if (Journey.Active || Chapter1.Active || Thebes.Active) { if (f != Player && f.TeamId != Player.TeamId) EnemiesDown++; return; } // the road has no match to win
+            if (Journey.Active || Chapter1.Active || Thebes.Active || Chapter3.Active) { if (f != Player && f.TeamId != Player.TeamId) EnemiesDown++; return; } // the road has no match to win
             if (f != Player && f.TeamId == Player.TeamId) return; // a Spartan of the line fell: not an enemy down
             if (f != Player) EnemiesDown++;
             if (f == Player) { End(false); return; }

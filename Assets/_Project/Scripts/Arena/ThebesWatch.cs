@@ -166,12 +166,17 @@ namespace Gladiator.Arena
             float dt = Time.deltaTime;
             double clock = Thebes.Clock;
             Vector3 me = player.transform.position;
-            foreach (var g in Guards)
+            Share(dt);
+            bool party = Net != null && ThebesDirector.Leads && Thebes.Director != null;
+            for (int gi = 0; gi < Guards.Count; gi++)
             {
+                var g = Guards[gi];
                 var f = g.F;
                 if (f == null || !f.IsAlive) continue;
+                if (away.Contains(gi)) { if (f.gameObject.activeSelf) f.gameObject.SetActive(false); continue; } // the leader's game shows him
                 // far off: asleep (they keep their round, and take it up again where it has got to)
-                bool near = (f.transform.position - me).sqrMagnitude < 200f * 200f || (g.Path != null && (PatrolAt(g, clock, out _) - me).sqrMagnitude < 200f * 200f);
+                bool near = (f.transform.position - me).sqrMagnitude < 200f * 200f || (g.Path != null && (PatrolAt(g, clock, out _) - me).sqrMagnitude < 200f * 200f)
+                            || (party && Thebes.Director.NearestPlayer(f.transform.position) < 200f); // (online: near any of the party)
                 if (f.gameObject.activeSelf != near) f.gameObject.SetActive(near);
                 if (!near) continue;
                 if (g.Roused) continue; // fighting: its own wits
@@ -207,9 +212,101 @@ namespace Gladiator.Arena
             f.Controller.enabled = true;
         }
 
+        // ------------------------------------------------------------------ the guards online
+        // Calm, every game walks them by the clock and nobody needs telling. Roused, knocked out, dead or waking a comrade,
+        // the leader's own is the one that counts: he is shown to the others as the co-op rivals are, and theirs is put
+        // away ("TBG": which ones). The council's sentries are in it too (from SentryBase on).
+        const int SentryBase = 1000;
+        readonly HashSet<int> shared = new HashSet<int>(); // the leader's
+        readonly HashSet<int> away = new HashSet<int>();   // the others'
+        float shareT, tellT;
+        public int SharedNow => shared.Count;
+        public int AwayNow => away.Count;
+        public bool SentryAway(int k) => away.Contains(SentryBase + k);
+
+        Fighter ByIndex(int i)
+        {
+            if (i < SentryBase) return i >= 0 && i < Guards.Count ? Guards[i].F : null;
+            var m = ThebesMain.Instance; int k = i - SentryBase;
+            return m != null && k < m.Sentries.Count ? m.Sentries[k] : null;
+        }
+        public int IndexOf(Fighter f)
+        {
+            int i = Guards.FindIndex(g => g.F == f);
+            if (i >= 0) return i;
+            i = ThebesMain.Instance != null ? ThebesMain.Instance.Sentries.IndexOf(f) : -1;
+            return i >= 0 ? SentryBase + i : -1;
+        }
+
+        void Share(float dt)
+        {
+            var na = Gladiator.Net.NetArena.Instance;
+            if (Net == null || !ThebesDirector.Leads || na == null || (shareT -= dt) > 0f) return;
+            shareT = 0.1f;
+            bool news = false;
+            int sentries = ThebesMain.Instance != null ? ThebesMain.Instance.Sentries.Count : 0;
+            for (int n = 0; n < Guards.Count + sentries; n++)
+            {
+                int i = n < Guards.Count ? n : SentryBase + n - Guards.Count;
+                var f = ByIndex(i);
+                if (f == null) continue;
+                bool hot = !f.IsAlive || f.KnockedOut || Takedown.Helping(f) || i < SentryBase && Guards[i].Roused;
+                if (hot && shared.Add(i)) { na.AddBots(new List<Fighter> { f }); news = true; }
+                else if (!hot && shared.Remove(i)) { na.RemoveBots(new List<Fighter> { f }); news = true; }
+            }
+            if ((tellT -= 0.1f) > 0f && !news) return;
+            tellT = 2f;
+            Net.Send("TBG", string.Join(",", shared));
+        }
+
+        public void OnAway(string list)
+        {
+            if (ThebesDirector.Leads) return;
+            var now = new HashSet<int>();
+            foreach (var s in list.Split(',')) if (int.TryParse(s, out int i)) now.Add(i);
+            foreach (int i in away)
+            {
+                var f = now.Contains(i) ? null : ByIndex(i);
+                if (f == null) continue;
+                // calm again: back on his round here
+                f.gameObject.SetActive(true);
+                if (f.KnockedOut) f.WakeUp(0f);
+                f.Health.Heal(f.Health.Max);
+                if (i < SentryBase) Place(f, Guards[i].Sentry ? Guards[i].Post : PatrolAt(Guards[i], Thebes.Clock, out _));
+            }
+            away.Clear();
+            foreach (int i in now) { away.Add(i); var f = ByIndex(i); if (f != null && f.gameObject.activeSelf) f.gameObject.SetActive(false); }
+        }
+
+        /// <summary>A guest takes a guard from behind: the leader's game does it to its own.</summary>
+        public bool SendTakedown(Fighter f, bool kill, Vector3 dir)
+        {
+            int i = IndexOf(f);
+            if (i < 0 || Net == null) return false;
+            Net.Send("TBTKD", i + "|" + (kill ? 1 : 0) + "|" + Gladiator.Net.NetSession.F(dir.x) + "|" + Gladiator.Net.NetSession.F(dir.z));
+            return true;
+        }
+
+        public void OnTakedown(int from, string payload)
+        {
+            var a = payload.Split('|');
+            if (!ThebesDirector.Leads || a.Length < 4 || !int.TryParse(a[0], out int i)) return;
+            var f = ByIndex(i);
+            var r = Gladiator.Net.NetAvatars.Instance != null ? Gladiator.Net.NetAvatars.Instance.Remote(from) : null;
+            if (f == null || r == null || !f.IsAlive || f.KnockedOut) return;
+            if (!f.gameObject.activeSelf) f.gameObject.SetActive(true);
+            Takedown.Apply(r.Fighter, f, a[1] == "1", new Vector3(Gladiator.Net.NetSession.PF(a[2]), 0f, Gladiator.Net.NetSession.PF(a[3])));
+        }
+
         /// <summary>A guard struck (by day, as one of the city's men): those near turn on the striker.</summary>
         void Rouse()
         {
+            if (!ThebesDirector.Leads)
+            {
+                // (the leader's game rouses them: ThebesAlarm.Raise told it)
+                for (int i = 0; i < Guards.Count; i++) { var f = Guards[i].F; if (f != null && f.IsAlive && !away.Contains(i) && f.Health.Current < f.Health.Max - 0.01f) f.Health.Heal(f.Health.Max); }
+                return;
+            }
             foreach (var g in Guards)
             {
                 if (g.Roused || g.F == null || !g.F.IsAlive || g.F.Health.Current >= g.F.Health.Max - 0.01f) continue;

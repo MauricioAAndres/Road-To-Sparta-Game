@@ -56,6 +56,13 @@ namespace Gladiator.Arena
             // the bandits' den in the catacombs
             // the old silver mine: what the miners left when it fell on them
             ["mine_under"] = new Table { First = new[] { Item.Coins(8, 8, "PLATA EN BRUTO"), Item.Jewel("UNA PEPITA DE PLATA", 12) }, Again = null },
+            // chapter III
+            ["farm"] = new Table { First = new[] { Item.Coins(5, 5), Item.Food("PAN Y HIGOS SECOS") } },
+            ["horsecamp"] = new Table { First = new[] { Item.Coins(14, 14, "DARICOS PERSAS"), Item.Weapon("lanza_persa"), Item.Armor("hombreras_hierro") } },
+            ["hysiae"] = new Table { First = new[] { Item.Coins(4, 4), Item.Armor("botas_cuero") } },
+            ["den"] = new Table { First = new[] { Item.Coins(12, 12), Item.Jewel("UN ANILLO DE CORINTO", 10), Item.Weapon("majaira") } },
+            ["zeus"] = new Table { First = new[] { Item.Armor("casco_corintio"), Item.Jewel("UNA HOJA DE ROBLE DE ORO", 20) } },
+            ["eleutherae"] = new Table { First = new[] { Item.Coins(10, 10), Item.Armor("linotorax"), Item.Weapon("arco_griego") } },
             ["catacombs"] = new Table { First = new[] { Item.Coins(20, 20), Item.Jewel("UN COLLAR DE ORO", 15), Item.Weapon("majaira") } },
         };
 

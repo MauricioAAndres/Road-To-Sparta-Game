@@ -108,10 +108,13 @@ namespace Gladiator.Arena
 
         IEnumerator Sell(bool names)
         {
+            if (Has("at_refused") || Claimed("at_refused", out _)) { hud?.ShowMessage("ATAGINO YA NO QUIERE TRATOS CON VOSOTROS", 3f); yield break; }
+            if (!Claim(names ? "at_names" : "at_thief")) yield break;
             talking = true;
             if (names)
             {
                 yield return Say("ATAGINO", "HIPIAS... SIEMPRE LO SOSPECHE. TOMA TUS DRACMAS, Y ESTE SALVOCONDUCTO CON MI SELLO. Y A ESE MUCHACHO DE ISMENIAS LE DIRE QUE SE ESTE QUIETO.");
+                if (Taken("at_names")) { TooLate(); yield break; }
                 Purse += 40 + Bonus;
                 hud?.ShowMessage("ATAGINO TE PAGA " + (40 + Bonus) + " DRACMAS  (TIENES " + Purse + ")", 3.5f);
                 hud?.Dialogue?.Hide();
@@ -122,6 +125,7 @@ namespace Gladiator.Arena
             else
             {
                 yield return Say("ATAGINO", "GLAUCO, EL ZORRO. LA RONDA LLEVA UN AÑO DETRAS DE EL. TOMA: LO QUE VALE UN ZORRO.");
+                if (Taken("at_thief")) { TooLate(); yield break; }
                 Purse += 30 + Bonus;
                 hud?.ShowMessage("ATAGINO TE PAGA " + (30 + Bonus) + " DRACMAS  (TIENES " + Purse + ")", 3.5f);
                 hud?.Dialogue?.Hide();
@@ -132,8 +136,12 @@ namespace Gladiator.Arena
 
         IEnumerator Refuse()
         {
+            // (online: too late if a companion has sold, or is selling, a name)
+            if (Dark || Claimed("at_names", out _) || Claimed("at_thief", out _)) { hud?.ShowMessage("ATAGINO SE RIE: \"TU COMPAÑERO NO PIENSA LO MISMO\"", 3.5f); yield break; }
+            if (!Claim("at_refused")) yield break;
             talking = true;
             yield return Say("ATAGINO", "COMO QUIERAS. TEBAS ES PEQUEÑA, ESPARTANO, Y LAS PUERTAS SON POCAS. QUE TENGAS SUERTE EN LA TUYA.");
+            if (Dark || Taken("at_refused") || Claimed("at_names", out _) || Claimed("at_thief", out _)) { TooLate(); yield break; }
             hud?.Dialogue?.Hide();
             talking = false;
             D.Act("m_at_refused");

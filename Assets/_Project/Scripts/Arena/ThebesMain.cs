@@ -103,7 +103,7 @@ namespace Gladiator.Arena
         {
             if (player == null || D == null) return;
             bool night = Thebes.Night;
-            foreach (var f in Sentries) if (f != null && f.gameObject.activeSelf != night) f.gameObject.SetActive(night);
+            for (int k = 0; k < Sentries.Count; k++) { var f = Sentries[k]; bool on = night && !ThebesWatch.Instance.SentryAway(k); if (f != null && f.gameObject.activeSelf != on) f.gameObject.SetActive(on); }
             if (Carter != null)
             {
                 bool there = MarketHours && Given && !Has("carter");
@@ -224,7 +224,7 @@ namespace Gladiator.Arena
             m.Open(who, new List<ChoiceMenu.Option>
             {
                 new ChoiceMenu.Option { Label = "PAGARLE  (" + Price + " DRACMAS)", Blurb = "Al alba os espera en la puerta Electra con el carro, y no ha visto a nadie.", Enabled = Purse >= Price,
-                    OnChoose = () => { Purse -= Price; hud?.ShowMessage("PAGAS " + Price + " DRACMAS  (TE QUEDAN " + Purse + ")", 3f); D.Act("m_carter"); } },
+                    OnChoose = () => { if (Has("carter")) { TooLate(); return; } Purse -= Price; hud?.ShowMessage("PAGAS " + Price + " DRACMAS  (TE QUEDAN " + Purse + ")", 3f); D.Act("m_carter"); } },
                 new ChoiceMenu.Option { Label = "AHORA NO", Blurb = "Las peleas del foso, las tabernas, lo que se vende: en Tebas hay dracmas que ganar.", OnChoose = () => { } },
             }, null, Price + " DRACMAS, Y YO NO HE VISTO A NADIE.  (TIENES " + Purse + " DRACMAS)");
             talking = false;
@@ -354,8 +354,24 @@ namespace Gladiator.Arena
         public void OnNet(int from, string type, string payload)
         {
             if (type == "TBFGT") word = payload;
+            else if (type == "TBCLM") claims[payload] = (from, Time.time);
             else if (type == "TBBUSY") { if (payload == "1") busy.Add(from); else busy.Remove(from); }
         }
+
+        // ---- a talk that pays, or that decides something, is one player's: he says so as he begins ("TBCLM"). If two begin at
+        // the same moment, the one with the lower number has it, in both games alike.
+        readonly Dictionary<string, (int who, float at)> claims = new Dictionary<string, (int, float)>();
+        bool Claimed(string step, out int who) { who = 0; if (Net == null || !claims.TryGetValue(step, out var c) || Time.time > c.at + 40f || Net.Get(c.who) == null) return false; who = c.who; return true; }
+        /// <summary>May this player begin it? (And tells the others.)</summary>
+        bool Claim(string step)
+        {
+            if (Has(step) || Claimed(step, out _)) { hud?.ShowMessage("TU COMPAÑERO SE ESTA OCUPANDO DE ESO", 3f); return false; }
+            Net?.Send("TBCLM", step);
+            return true;
+        }
+        /// <summary>Somebody else has done it meanwhile.</summary>
+        bool Taken(string step) => Has(step) || Claimed(step, out int who) && who < Net.LocalId;
+        void TooLate() { hud?.Dialogue?.Hide(); talking = false; hud?.ShowMessage("TU COMPAÑERO SE TE HA ADELANTADO", 3f); }
 
         /// <summary>One more Persian for each companion.</summary>
         static int Companions { get { var n = Net; return n != null ? Mathf.Max(0, n.Players.Count - 1) : 0; } }
@@ -550,6 +566,7 @@ namespace Gladiator.Arena
             if (!won)
             {
                 // Pantites drags him through the gate; Alfeo stays behind to hold them
+                hud?.HideBanner();
                 ThebesAlarm.Instance?.Clear();
                 if (player.KnockedOut || player.Health.Current <= 1.01f) player.WakeUp(0f);
                 player.Health.Heal(player.Health.Max * 0.5f);
@@ -602,6 +619,7 @@ namespace Gladiator.Arena
 
         IEnumerator Blame(bool eudoro)
         {
+            if (Has("traitor_found") || Has("traitor_wrong") || !Claim("traitor")) yield break;
             talking = true;
             if (eudoro)
             {
@@ -609,6 +627,7 @@ namespace Gladiator.Arena
                 yield return Say("EUDORO", sure ? "¡NO, NO! ¡ME OBLIGARON! ATAGINO DIJO QUE ME HARIA COLGAR SI NO... ¡Y PAGABA TAN BIEN!" : "¿YO? ¿Y QUE PRUEBA TIENES? ... ESTA BIEN, ESTA BIEN, FUI YO. ¡PERO NO ME HAGAIS DAÑO!");
                 yield return Say("PANTITES", "LO DEJAREMOS ATADO EN LA BODEGA HASTA QUE ESTEMOS LEJOS. NADIE MAS SABRA POR DONDE SALIMOS.");
                 yield return Say("ISMENIAS, EL TABERNERO", "LE DI DE COMER COMO A UN HIJO... TOMA, ESPARTANO: ES LO QUE ATAGINO LE PAGO. QUE SIRVA PARA SACAROS DE AQUI.");
+                if (Taken("traitor")) { TooLate(); yield break; }
                 hud?.Dialogue?.Hide();
                 talking = false;
                 Purse += 30;
@@ -619,6 +638,7 @@ namespace Gladiator.Arena
             {
                 yield return Say("EUTIMIA", "¿YO? ¿DESPUES DE ESCONDEROS EN MI PROPIA CASA?");
                 yield return Say("ISMENIAS, EL TABERNERO", "¿MI MUJER? ... CALLA, ESPARTANO. NO QUIERO OIR UNA PALABRA MAS. COGED LO VUESTRO Y MARCHAOS CUANTO ANTES.");
+                if (Taken("traitor")) { TooLate(); yield break; }
                 hud?.Dialogue?.Hide();
                 talking = false;
                 D.Act("m_traitor_wrong");

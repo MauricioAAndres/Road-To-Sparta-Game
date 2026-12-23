@@ -29,7 +29,7 @@ namespace Gladiator.Arena
     /// <summary>A man of the camp: where he is, which way he looks, whether he sits by a fire, who he is.</summary>
     public struct Ch1Folk { public Vector3 At, Face; public bool Sit, Ally; public string Name; public string Kind; public Vector3 From; public int Door; } // Kind: "spartan", "ally", "hunter", "refugee", "fisher" (From: the door of his house he comes out of; Door: its index in PortDoors)
 
-    public static class Chapter1Places
+    public static partial class Chapter1Places
     {
         /// <summary>The chests, beds and benches of the map.</summary>
         public static readonly List<Ch1Thing> Things = new List<Ch1Thing>();
@@ -323,7 +323,8 @@ namespace Gladiator.Arena
                     if (hi - lo > 0.9f || lo + o.y < 0.6f) continue;
                     if (Physics.CheckBox(W(x + 2f, hi + 1.4f, z + 0.2f), new Vector3(3.5f, 0.95f, 2.2f), Q(), ~0, QueryTriggerInteraction.Ignore)) continue;
                     Horse(x, z, yaw);
-                    if (Chapter1Land.Instance != null) Chapter1Land.Instance.ClearTrees(W(x + 2f, 0f, z), 4.5f);
+                    if (Chapter3.Active) Chapter3Land.Instance?.ClearTrees(W(x + 2f, 0f, z), 4.5f);
+                    else if (Chapter1Land.Instance != null) Chapter1Land.Instance.ClearTrees(W(x + 2f, 0f, z), 4.5f);
                     Debug.Log($"[CH1] a horse at {where}, {r:0} m from where it was meant");
                     return;
                 }
@@ -1877,7 +1878,8 @@ namespace Gladiator.Arena
             doors.Add(null); // its door, once the houses are built
             // a bench on the terrace beside the door, to sit in the sun
             { float bx = dx + (dx <= 0f ? 2.4f : -2.4f); var b = L(bx, hzd + 0.75f); Bench(b.x, floor, b.z, yaw, 1.5f); }
-            if (Chapter1Land.Instance != null) Chapter1Land.Instance.ClearTrees(center, tx + 3f);
+            if (Chapter3.Active) Chapter3Land.Instance?.ClearTrees(center, tx + 3f);
+            else if (Chapter1Land.Instance != null) Chapter1Land.Instance.ClearTrees(center, tx + 3f);
             return (L(dx, hzd), q * Vector3.forward);
         }
 
@@ -2386,6 +2388,7 @@ B(cloth, px + pw * 0.5f, top + ph * 0.5f, fz + pd + 0.12f, 0.12f, ph * 0.95f, 0.
         /// <summary>The level of the water under a point, when a stream runs there (else null).</summary>
         static float? StreamUnder(Vector3 w, float reach)
         {
+            if (Chapter3.Active) return null;
             float px = Chapter1Gen.PixelX(w.x), py = Chapter1Gen.PixelY(w.z);
             float best = reach * reach; float? level = null;
             foreach (var s in Chapter1Gen.Streams)

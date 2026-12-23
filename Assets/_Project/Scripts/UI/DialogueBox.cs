@@ -153,7 +153,7 @@ namespace Gladiator.UI
             if (c < 3 || c > 16) return false;
             string who = line.Substring(0, c);
             for (int i = 0; i < who.Length; i++) if (!char.IsLetter(who[i]) || char.IsLower(who[i])) return false;
-            if (!Speakers.Contains(who) && FindFighter(who) == null) return false;
+            if (!Speakers.Contains(who) && FindFighter(who, false) == null) return false;
             speaker = who;
             text = line.Substring(c + 2);
             return true;
@@ -173,6 +173,10 @@ namespace Gladiator.UI
             bodyText.text = "";
             portrait.texture = Portraits.Get(speaker);
             portrait.color = portrait.texture != null ? Color.white : new Color(0, 0, 0, 0);
+            // nobody's words (a stone, a place): no empty frame, the text over the whole box
+            bool face = portrait.texture != null; portraitArea.parent.gameObject.SetActive(face); float tx = face ? PortraitSize + 20f : 20f;
+            nameText.rectTransform.anchoredPosition = new Vector2(tx, -9); nameText.rectTransform.sizeDelta = new Vector2(Width - tx - 12, 16);
+            bodyText.rectTransform.anchoredPosition = new Vector2(tx, -28); bodyText.rectTransform.sizeDelta = new Vector2(Width - tx - 14, Height - 34);
             if (hd != null) hd.texture = portrait.texture as Texture2D; // a painting (a face photographed in 3D stays in the frame)
             nextMark.enabled = false;
             panel.gameObject.SetActive(true);
@@ -287,7 +291,7 @@ namespace Gladiator.UI
             return k != null && (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame);
         }
 
-        internal static Fighter FindFighter(string upperName)
+        internal static Fighter FindFighter(string upperName, bool calmToo = true)
         {
             Fighter best = null;
             foreach (var f in Fighter.All)
@@ -296,7 +300,33 @@ namespace Gladiator.UI
                     best = f;
                     if (f.IsAlive) break;
                 }
-            return best;
+            if (best == null) foreach (var f in Fighter.All) if (Called(f, upperName)) { best = f; if (f.IsAlive) break; }
+            return best != null || !calmToo ? best : FindCalm(upperName);
+        }
+        /// <summary>Called by what comes before the comma ("PANTITES": Pantites, el mensajero).</summary>
+        static bool Called(Fighter f, string upperName)
+        {
+            if (f == null || f.DisplayName == null) return false; int c = f.DisplayName.IndexOf(',');
+            return c > 0 && c == upperName.Length && string.Compare(f.DisplayName, 0, upperName, 0, c, System.StringComparison.OrdinalIgnoreCase) == 0;
+        }
+
+        static string missed;
+        static float missedAt = -1f;
+        /// <summary>Those who take no part in fights (a companion at rest, a neighbour) are not in <see cref="Fighter.All"/>:
+        /// looked for among everybody, and one not found not again before a second.</summary>
+        static Fighter FindCalm(string upperName)
+        {
+            float now = Time.realtimeSinceStartup;
+            if (missed == upperName && now - missedAt < 1f) return null;
+            Fighter called = null;
+            foreach (var f in FindObjectsByType<Fighter>())
+            {
+                if (f.DisplayName != null && string.Equals(f.DisplayName, upperName, System.StringComparison.OrdinalIgnoreCase)) return f;
+                if (called == null && Called(f, upperName)) called = f;
+            }
+            if (called != null) return called;
+            missed = upperName; missedAt = now;
+            return null;
         }
     }
 
@@ -402,6 +432,7 @@ namespace Gladiator.UI
             return tex;
         }
 
+        static readonly int DimId = Shader.PropertyToID("_PS2_AmbientDim"), SunAtId = Shader.PropertyToID("_MainLightPosition"), SunColId = Shader.PropertyToID("_MainLightColor");
         /// <summary>No picture: the speaker's face, photographed from the front with only his body in the shot.</summary>
         static Texture Face(string upperName)
         {
@@ -413,17 +444,24 @@ namespace Gladiator.UI
             var rt = new RenderTexture(Px, Px, 16, RenderTextureFormat.ARGB32) { filterMode = FilterMode.Point, name = "Face_" + upperName };
             rt.Create();
             // drawn straight into the picture (no camera): the speaker's own renderers, seen from the front
-            Vector3 fwd = f.transform.forward; fwd.y = 0f; fwd = fwd.sqrMagnitude > 0.01f ? fwd.normalized : Vector3.forward;
+            Vector3 fwd = head.forward; fwd.y = 0f; // (where he looks: his head may be turned from his body)
+            if (fwd.sqrMagnitude < 0.05f) { fwd = f.transform.forward; fwd.y = 0f; } fwd = fwd.sqrMagnitude > 0.01f ? fwd.normalized : Vector3.forward;
             Vector3 right = Vector3.Cross(Vector3.up, fwd);
             Vector3 face = head.position + Vector3.up * 0.02f;
             Vector3 eye = face + fwd * 1.35f + right * 0.35f + Vector3.up * 0.02f;
             Quaternion look = Quaternion.LookRotation((face - Vector3.up * 0.14f) - eye, Vector3.up);
             var view = Matrix4x4.TRS(eye, look, new Vector3(1f, 1f, -1f)).inverse;
-            var proj = GL.GetGPUProjectionMatrix(Matrix4x4.Perspective(32f, 1f, 0.05f, 5f), false);
+            var proj = Matrix4x4.Perspective(32f, 1f, 0.05f, 5f); // (as a camera gives it: the command buffer turns it into the graphics card's own)
             var cb = new CommandBuffer { name = "Portrait" };
             cb.SetRenderTarget(rt);
             cb.ClearRenderTarget(true, true, new Color(0.2f, 0.11f, 0.05f, 1f));
             cb.SetViewProjectionMatrices(view, proj);
+            // by day or by night the picture has its own light, over the shoulder of who takes it
+            Vector4 dim = Shader.GetGlobalVector(DimId), sunAt = Shader.GetGlobalVector(SunAtId), sunCol = Shader.GetGlobalVector(SunColId);
+            Vector3 lamp = (fwd + right * 0.7f + Vector3.up * 0.8f).normalized;
+            cb.SetGlobalVector(DimId, new Vector4(-1.1f, -1.0f, -0.9f, 0f)); // (less than none: brighter than the day)
+            cb.SetGlobalVector(SunAtId, new Vector4(lamp.x, lamp.y, lamp.z, 0f));
+            cb.SetGlobalVector(SunColId, new Vector4(1.5f, 1.35f, 1.1f, 1f));
             var baked = new List<Mesh>();
             foreach (var r in f.GetComponentsInChildren<Renderer>())
             {
@@ -450,6 +488,7 @@ namespace Gladiator.UI
                     cb.DrawMesh(mesh, m2w, mat, m, 0);
                 }
             }
+            cb.SetGlobalVector(DimId, dim); cb.SetGlobalVector(SunAtId, sunAt); cb.SetGlobalVector(SunColId, sunCol);
             Graphics.ExecuteCommandBuffer(cb);
             cb.Release();
             foreach (var m in baked) Object.Destroy(m);

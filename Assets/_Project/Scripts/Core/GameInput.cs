@@ -171,7 +171,9 @@ namespace Gladiator.Core
 
         public static bool InteractPressed => Bound(GameAction.Interact);
         /// <summary>E held (the arrow volley: E covers like the block button).</summary>
-        public static bool InteractHeld => BoundHeld(GameAction.Interact);
+        public static bool InteractHeld => DebugInteract || BoundHeld(GameAction.Interact);
+        /// <summary>Tests: E held.</summary>
+        public static bool DebugInteract;
 
         public static bool RestartPressed =>
             (K != null && K.rKey.wasPressedThisFrame) || (G != null && G.startButton.wasPressedThisFrame);

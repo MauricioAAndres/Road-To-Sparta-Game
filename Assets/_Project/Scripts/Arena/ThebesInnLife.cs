@@ -14,7 +14,7 @@ namespace Gladiator.Arena
     /// bets on their fights with each other, with Lisandro, who keeps the money. The drachmas are the purse of the
     /// whole game (<see cref="Chapter1Loot.Drachmas"/>).
     /// </summary>
-    public class ThebesInnLife : MonoBehaviour
+    public partial class ThebesInnLife : MonoBehaviour
     {
         public static ThebesInnLife Instance { get; private set; }
         /// <summary>A fight on in the pit (the director lets the player's fall be the fight's, not a reset).</summary>
@@ -61,10 +61,11 @@ namespace Gladiator.Arena
             l.player = p; l.hud = h; l.D = d;
             Instance = l;
             l.Spawn();
+            Fighter.AnyAttackStarted += l.OnBoxerAttack; Fighter.AnyMove += l.OnBoxerMove;
             return l;
         }
 
-        void OnDestroy() { if (Instance == this) Instance = null; }
+        void OnDestroy() { Fighter.AnyAttackStarted -= OnBoxerAttack; Fighter.AnyMove -= OnBoxerMove; if (Instance == this) Instance = null; }
 
         // ------------------------------------------------------------------ the people
         static readonly Color[] Cloth = { new Color(0.8f, 0.76f, 0.66f), new Color(0.6f, 0.5f, 0.36f), new Color(0.5f, 0.56f, 0.6f), new Color(0.7f, 0.45f, 0.3f), new Color(0.75f, 0.7f, 0.5f), new Color(0.55f, 0.6f, 0.45f) };
@@ -202,6 +203,7 @@ namespace Gladiator.Arena
         {
             if (player == null) return;
             if (bout != null) Fight(Time.deltaTime);
+            NetUpdate(Time.deltaTime);
             if ((checkT -= Time.deltaTime) > 0f) return;
             checkT = 0.5f;
             Smiths();
@@ -213,7 +215,7 @@ namespace Gladiator.Arena
                 if (near != inn.Shown) { inn.Shown = near; Show(inn.Keeper, near); foreach (var (f, _) in inn.Folk) Show(f, near); }
                 if (near) foreach (var (f, s) in inn.Folk) Seat(f, s);
             }
-            bool ring = bout != null || ((ringAt - p).sqrMagnitude < 90f * 90f && RingOpen);
+            bool ring = bout != null || ((ringAt - p).sqrMagnitude < 90f * 90f && (RingOpen || seenBout != null));
             if (ring != ringShown)
             {
                 ringShown = ring;
@@ -222,7 +224,7 @@ namespace Gladiator.Arena
             if (ring)
             {
                 foreach (var (f, s) in crowd) if (s != null) Seat(f, s); else if (f != null && f.gameObject.activeSelf) f.SetFacing(Flat(ringAt - f.transform.position));
-                if (bout == null) foreach (var r in Rivals) if (r.F != null && !r.F.KnockedOut && Flat(r.F.transform.position - ThebesCity.Marks["ring_wait" + r.Slot]).magnitude > 1.5f) Back(r);
+                if (bout == null && seenBout == null) foreach (var r in Rivals) if (r.F != null && !r.F.KnockedOut && Flat(r.F.transform.position - ThebesCity.Marks["ring_wait" + r.Slot]).magnitude > 1.5f) Back(r);
             }
         }
 
@@ -246,7 +248,10 @@ namespace Gladiator.Arena
                 if (Flat(p - k).magnitude < 3.2f && Mathf.Abs(p.y - k.y) < 1.5f) { var i = inn; want = "HABLAR CON " + inn.KeeperName.ToUpperInvariant(); act = () => Counter(i); return; }
             }
             if (Boss != null && ringShown && Boss.gameObject.activeSelf && Flat(p - Boss.transform.position).magnitude < 3f)
-            { want = "HABLAR CON HIPODAMO (PELEAS Y APUESTAS)"; act = Pit; }
+            {
+                if (seenBout != null) { want = "HIPODAMO"; act = () => hud?.ShowMessage("HIPODAMO: ESPERA A QUE TERMINE ESTA PELEA", 2.5f); }
+                else { want = "HABLAR CON HIPODAMO (PELEAS Y APUESTAS)"; act = Pit; }
+            }
         }
 
         static int Purse { get => Chapter1Loot.Drachmas; set => Chapter1Loot.Drachmas = value; }
@@ -352,10 +357,11 @@ namespace Gladiator.Arena
         /// <summary>The player against one of the pit's men (bet 0: none).</summary>
         public bool StartFight(int rival, int bet)
         {
-            if (bout != null || rival < 0 || rival >= Rivals.Count || bet > Purse) return false;
+            if (bout != null || rival < 0 || rival >= Rivals.Count || bet > Purse || Taken()) return false;
             var r = Rivals[rival];
             Purse -= bet;
             bout = new Bout { A = player, B = r.F, Rb = r, PlayerIn = true, Bet = bet, Odds = r.Odds };
+            TellStart(bout);
             StartCoroutine(Begin(bout));
             return true;
         }
@@ -363,11 +369,12 @@ namespace Gladiator.Arena
         /// <summary>A bet on a fight of two of the pit's men.</summary>
         public bool StartBet(int a, int b, int pick, int bet)
         {
-            if (bout != null || a == b || bet > Purse || bet <= 0) return false;
+            if (bout != null || a == b || bet > Purse || bet <= 0 || Taken()) return false;
             var (oa, ob) = OddsOf(Rivals[a], Rivals[b]);
             Purse -= bet;
             bout = new Bout { A = Rivals[a].F, B = Rivals[b].F, Ra = Rivals[a], Rb = Rivals[b], Pick = Rivals[pick], Bet = bet, Odds = pick == a ? oa : ob };
             pairNext++;
+            TellStart(bout);
             StartCoroutine(Begin(bout));
             return true;
         }
@@ -477,6 +484,7 @@ namespace Gladiator.Arena
             Debug.Log($"[TEB] pit: {line} ({why}, {b.T:0} s); {(won ? "won" : "lost")} {(won ? gain : b.Bet)}; purse {Purse}");
             Last = b; Bouts++;
             bout = null;
+            TellEnd(b);
             if (b.PlayerIn && b.ForSeal) ThebesMain.Instance?.PitDone(won);
             StartCoroutine(After(b));
         }

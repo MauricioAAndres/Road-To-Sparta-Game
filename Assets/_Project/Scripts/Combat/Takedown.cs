@@ -7,7 +7,8 @@ namespace Gladiator.Combat
     /// From behind, crouching (C), with a dagger on you (in the hand, the second weapon or the pack): E taps to knock a
     /// foe out cold (ABATIR), E held to kill him (EJECUTAR). Only men who fight (with their own wits, an <see cref="EnemyAI"/>),
     /// not beasts, the city's people or the companions. Online only the host's game (it runs the foes); the
-    /// knock-downs and deaths reach the others as usual.
+    /// knock-downs and deaths reach the others as usual; but in Thebes, where a guest's guards are his own while they are
+    /// calm, he may too, and tells the host's game.
     /// </summary>
     public static class Takedown
     {
@@ -27,7 +28,9 @@ namespace Gladiator.Combat
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() { KnockedOut = 0; Executed = 0; }
 
-        static bool Here { get { var ns = Gladiator.Net.NetSession.Instance; return ns == null || !ns.Active || ns.IsHost; } }
+        static bool Here { get { var ns = Gladiator.Net.NetSession.Instance; return ns == null || !ns.Active || ns.IsHost || InThebes; } }
+        static bool InThebes => Gladiator.Arena.ThebesWatch.Instance != null;
+        static bool Guest { get { var ns = Gladiator.Net.NetSession.Instance; return ns != null && ns.Active && !ns.IsHost; } }
 
         static bool IsDagger(WeaponStats s) => s != null && s.Shape == WeaponShape.Dagger;
 
@@ -53,6 +56,7 @@ namespace Gladiator.Combat
             if (f == null || f == by || !f.gameObject.activeInHierarchy || !f.IsAlive || f.KnockedOut || f.Ragdolled) return false;
             if (f.TeamId == by.TeamId || f.Mounted != null || f.VanishWeaponsOnDeath || f.HauledBy != null) return false;
             if (f.GetComponent<EnemyAI>() == null || f.GetComponent<Gladiator.Net.RemoteFighter>() != null) return false;
+            if (Guest && (!InThebes || Gladiator.Arena.ThebesWatch.Instance.IndexOf(f) < 0)) return false;
             return true;
         }
 
@@ -87,6 +91,21 @@ namespace Gladiator.Combat
             Vector3 dir = f.transform.position - by.transform.position; dir.y = 0f;
             dir = dir.sqrMagnitude > 0.001f ? dir.normalized : by.transform.forward;
             by.SetFacing(dir);
+            if (Guest)
+            {
+                // he falls here at once; the host's game does it to its own, and shows him from then on
+                if (!Gladiator.Arena.ThebesWatch.Instance.SendTakedown(f, kill, dir)) return false;
+                f.NoKnockDown = false;
+                f.KnockDown(dir, OutCold);
+                if (Audio.AudioManager.Instance != null) Audio.AudioManager.Instance.Play(kill ? "swing_heavy" : "pickup", by.transform.position, 0.65f, 0.05f, kill ? 1.2f : 0.5f);
+                return true;
+            }
+            return Apply(by, f, kill, dir);
+        }
+
+        /// <summary>The thing itself (the game that runs the foes).</summary>
+        public static bool Apply(Fighter by, Fighter f, bool kill, Vector3 dir)
+        {
             if (kill)
             {
                 f.NoKnockDown = false;

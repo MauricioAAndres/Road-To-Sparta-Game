@@ -24,6 +24,7 @@ namespace Gladiator.Arena
         Transform hay; Ch1Blaze hayFire;
         bool drawing; // the round drawn off: the alarm raised for Glauco, not yet lost
         public bool Drawing => drawing;
+        bool drawSeen; float drawT; // they did come after him
 
         public static readonly string[] ResJobs = { "res_tablet", "res_prisoner", "res_fodder" };
         public static readonly string[] ThiefJobs = { "th_purse", "th_bundle", "th_round" };
@@ -147,9 +148,11 @@ namespace Gladiator.Arena
 
         IEnumerator Tablet()
         {
+            if (!Claim("res_tablet")) yield break;
             talking = true;
             Hipias.SetFacing(player.transform.position - Hipias.transform.position);
             yield return Say("HIPIAS", "¿DE ISMENIAS? BIEN... DILE QUE LOS DE LA CADMEA ESTAREMOS LISTOS CUANDO EL PERSA SE DESCUIDE. Y TOMA, POR LAS MOLESTIAS.");
+            if (Taken("res_tablet")) { TooLate(); yield break; }
             hud?.Dialogue?.Hide();
             talking = false;
             Purse += 15;
@@ -159,9 +162,11 @@ namespace Gladiator.Arena
 
         IEnumerator Free()
         {
+            if (!Claim("res_prisoner")) yield break;
             talking = true;
             if (Fanocles != null) Fanocles.SetFacing(player.transform.position - Fanocles.transform.position);
             yield return Say("FANOCLES DE FOCIDE", "¿UN ESPARTANO? ¡TE VI EN EL PASO, CON LEONIDAS! ... NO SALDRE POR LA PUERTA CONTIGO: POR EL TEJADO DE LA BODEGA LLEGO A LA TABERNA DE ISMENIAS.");
+            if (Taken("res_prisoner")) { TooLate(); yield break; }
             hud?.Dialogue?.Hide();
             talking = false;
             Gladiator.Combat.Pack.Receive(Gladiator.Combat.Pack.KeyOf(WeaponLibrary.Kopis));
@@ -224,13 +229,13 @@ namespace Gladiator.Arena
                 Label = "ENTREGAR EL FARDO DE GLAUCO",
                 Blurb = Thebes.Night ? "Polidoro mira a un lado y a otro antes de tomarlo." : "Polidoro no quiere ver el fardo a la luz del dia.",
                 Enabled = Thebes.Night,
-                OnChoose = () => { Purse += 20; hud?.ShowMessage("POLIDORO: \"DILE AL ZORRO QUE ESTA BIEN\".  (+20 DRACMAS, TIENES " + Purse + ")", 4f); D.Act("m_th_bundle"); },
+                OnChoose = () => { if (Has("th_bundle")) { TooLate(); return; } Purse += 20; hud?.ShowMessage("POLIDORO: \"DILE AL ZORRO QUE ESTA BIEN\".  (+20 DRACMAS, TIENES " + Purse + ")", 4f); D.Act("m_th_bundle"); },
             });
         }
 
         void Draw()
         {
-            drawing = true;
+            drawing = true; drawSeen = false; drawT = Time.time;
             hud?.ShowMessage("¡CRASH! LAS ANFORAS RUEDAN POR EL SUELO. ¡AHI VIENE LA RONDA!", 3f);
             if (ThebesAlarm.Instance != null) ThebesAlarm.Instance.Raise(player.transform.position, "the round drawn off for Glauco");
             Debug.Log("[TEB] the agora's round drawn off");
@@ -242,8 +247,11 @@ namespace Gladiator.Arena
             FactionPeople();
             if (!drawing) return;
             var al = ThebesAlarm.Instance;
-            if (al == null || al.Hunting) return;
+            if (al == null) return;
+            if (al.Hunting) { drawSeen = true; return; }
+            if (!drawSeen && Time.time < drawT + 5f) return; // (a guest: the leader's game has yet to send them after him)
             drawing = false;
+            if (!drawSeen) return;
             if (D.InScene) { hud?.ShowMessage("GLAUCO: LA PROXIMA VEZ, QUE NO TE COJAN", 3f); return; } // (the jail)
             Purse += 25;
             hud?.ShowMessage("LA RONDA TE HA PERDIDO EL RASTRO. GLAUCO TE MANDA 25 DRACMAS  (TIENES " + Purse + ")", 4f);

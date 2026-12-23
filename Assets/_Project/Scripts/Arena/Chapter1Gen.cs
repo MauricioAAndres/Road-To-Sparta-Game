@@ -300,8 +300,8 @@ namespace Gladiator.Arena
             float a = Hash(i, j, seed), b = Hash(i + 1, j, seed), c = Hash(i, j + 1, seed), d = Hash(i + 1, j + 1, seed);
             return (a + (b - a) * u) * (1f - v) + (c + (d - c) * u) * v;
         }
-        static float Fbm(float x, float y, int seed, int oct) { float s = 0f, a = 0.5f, t = 0f; for (int k = 0; k < oct; k++) { s += a * Noise(x, y, seed + k); t += a; a *= 0.5f; x *= 2.03f; y *= 2.03f; } return s / t; }
-        static float Ridge(float x, float y, int seed) { float n = 1f - Math.Abs(Noise(x, y, seed) * 2f - 1f); float m = 1f - Math.Abs(Noise(x * 2.1f, y * 2.1f, seed + 9) * 2f - 1f); return n * 0.7f + m * 0.3f; }
+        internal static float Fbm(float x, float y, int seed, int oct) { float s = 0f, a = 0.5f, t = 0f; for (int k = 0; k < oct; k++) { s += a * Noise(x, y, seed + k); t += a; a *= 0.5f; x *= 2.03f; y *= 2.03f; } return s / t; }
+        internal static float Ridge(float x, float y, int seed) { float n = 1f - Math.Abs(Noise(x, y, seed) * 2f - 1f); float m = 1f - Math.Abs(Noise(x * 2.1f, y * 2.1f, seed + 9) * 2f - 1f); return n * 0.7f + m * 0.3f; }
 
         public static float CoastX(float py)
         {

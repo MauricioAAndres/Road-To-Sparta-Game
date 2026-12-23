@@ -138,6 +138,13 @@ namespace Gladiator.UI
                             note.text = why == null ? "Partida guardada. Al volver, sigues desde aqui." : why;
                             AudioManager.UI("ui_select");
                         });
+                    else if (Gladiator.Arena.Chapter3.Active && Gladiator.Arena.Chapter3Main.Instance != null)
+                        Add("GUARDAR PARTIDA", () =>
+                        {
+                            string why = Gladiator.Arena.Chapter3Main.Instance != null ? Gladiator.Arena.Chapter3Main.Instance.SaveHere() : "AHORA NO SE PUEDE GUARDAR";
+                            note.text = why == null ? "Partida guardada. Al volver, sigues desde aqui." : why;
+                            AudioManager.UI("ui_select");
+                        });
                     else if (Gladiator.Arena.Chapter1.Active && Gladiator.Arena.Chapter1Saver.Instance != null)
                         Add("GUARDAR PARTIDA", () =>
                         {
@@ -313,7 +320,7 @@ namespace Gladiator.UI
                 }
                 case Page.ConfirmNew:
                     title.text = "MENU PRINCIPAL";
-                    note.text = Gladiator.Arena.Chapter1.Active || Gladiator.Arena.Thebes.Active ? "Lo que no hayas guardado (GUARDAR PARTIDA) se pierde." : "Se pierde el avance desde el ultimo punto de control.";
+                    note.text = Gladiator.Arena.Chapter1.Active || Gladiator.Arena.Thebes.Active || Gladiator.Arena.Chapter3.Active ? "Lo que no hayas guardado (GUARDAR PARTIDA) se pierde." : "Se pierde el avance desde el ultimo punto de control.";
                     Add("SI, VOLVER AL MENU", NewGame);
                     Add("NO", () => Show(Page.Main));
                     break;
@@ -422,6 +429,11 @@ namespace Gladiator.UI
                     var c2 = Gladiator.Progression.ChapterSave.LoadChapter2();
                     int way = System.Array.IndexOf(Gladiator.Arena.Thebes.Ways, c2 != null ? c2.Way : Gladiator.Arena.Thebes.Way);
                     Close(); ns.StartArena(false, true, NetSession.ModeChapter2, Mathf.Max(0, way));
+                });
+                Add("INICIAR: CAPITULO III, EL CITERON", () =>
+                {
+                    if (ns.Players.Count > 4) { note.text = "El Capitulo III es para 4 jugadores como mucho."; return; }
+                    Close(); ns.StartArena(false, true, NetSession.ModeChapter3, 0, Gladiator.Arena.Chapter3.FreshCampaign());
                 });
             }
             {
@@ -695,7 +707,7 @@ namespace Gladiator.UI
             // back to the title (the chapters' saves stay, and the hoplite)
             if (NetSession.Instance != null && NetSession.Instance.Active) NetSession.Instance.Leave();
             Gladiator.Arena.Chapter1.Active = false;
-            Gladiator.Arena.Thebes.Active = false;
+            Gladiator.Arena.Thebes.Active = false; Gladiator.Arena.Chapter3.Active = false;
             Gladiator.Arena.Prologue.Active = false;
             Gladiator.Arena.Journey.Active = false;
             TitleScreen.BackToTitle();
